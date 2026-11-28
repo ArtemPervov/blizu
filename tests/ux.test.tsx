@@ -1230,7 +1230,7 @@ test("delivery answers expose their expanded state and closing a save notificati
 test("an arbiter can open the listings tab and publish from the header", async () => {
   await agent.post("/api/auth/demo").send({ role: "arbiter" }).expect(200);
   mount("/dashboard?tab=listings");
-  await screen.findByRole("region", { name: "Мои предложения" });
+  await screen.findByRole("region", { name: "Мои объявления" });
   fireEvent.click(header().getByRole("button", { name: "Добавить объявление" }));
   const form = within(screen.getByRole("dialog", { name: "Ваше предложение" }));
   const title = "Настольная лампа для чтения";
@@ -1251,6 +1251,44 @@ test("an arbiter can open the listings tab and publish from the header", async (
   assert.ok(listings.some((item: { title: string }) => item.title === title));
 });
 
+test("a registered author can edit a listing from its primary action", async () => {
+  const registration = await agent.post("/api/auth/register").send({
+    name: "Владелец объявления",
+    email: "listing-owner@example.test",
+    password: "listing-edit-strong-password",
+    city: "Бар",
+    contact: "Связь через площадку",
+    role: "customer",
+  }).expect(201);
+  const { id } = (await agent.post("/api/listings").send({
+    title: "Настольная лампа в Баре",
+    description: "Лампа в хорошем состоянии, забрать можно в центре города.",
+    category: "goods",
+    city: "Бар",
+    price: 20,
+    unit: "товар",
+  }).expect(201)).body;
+
+  mount(`/listings/${id}`);
+  const edit = await screen.findByRole("button", {
+    name: "Редактировать объявление",
+  });
+  assert.ok(edit.closest(".listing-primary-action"));
+  fireEvent.click(edit);
+  const price = await screen.findByRole("spinbutton", { name: "Цена в евро" });
+  const dialog = within(screen.getByRole("dialog", {
+    name: "Редактировать объявление",
+  }));
+  assert.equal((price as HTMLInputElement).value, "20");
+  fireEvent.change(price, { target: { value: "35" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Сохранить изменения" }));
+  await screen.findByText("Объявление обновлено");
+
+  const { item } = (await agent.get(`/api/listings/${id}`).expect(200)).body;
+  assert.equal(item.price, 35);
+  assert.equal(item.providerId, registration.body.user.id);
+});
+
 test("personal workspace links to the order list and shows listings", async () => {
   await agent.post("/api/auth/demo").send({ role: "provider" }).expect(200);
   mount("/dashboard");
@@ -1259,9 +1297,11 @@ test("personal workspace links to the order list and shows listings", async () =
     screen.getByRole("navigation", { name: "Разделы кабинета" }),
   );
   assert.ok(!tabs.queryByRole("button", { name: /^Споры/ }));
-  fireEvent.click(tabs.getByRole("button", { name: /^Предложения/ }));
+  assert.ok(tabs.getByRole("button", { name: /^Мои объявления/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Меню аккаунта" }));
+  fireEvent.click(screen.getByRole("link", { name: "Мои объявления" }));
   const collection = within(
-    await screen.findByRole("region", { name: "Мои предложения" }),
+    await screen.findByRole("region", { name: "Мои объявления" }),
   );
   const response = await agent.get("/api/dashboard").expect(200);
   assert.equal(
@@ -1330,7 +1370,7 @@ test("private orders require sign-in and arbiter workspace exposes disputes", as
     await screen.findByRole("navigation", { name: "Разделы кабинета" }),
   );
   assert.equal(
-    tabs.getByRole("button", { name: /^Предложения/ }).getAttribute("aria-pressed"),
+    tabs.getByRole("button", { name: /^Мои объявления/ }).getAttribute("aria-pressed"),
     "false",
   );
   assert.equal(

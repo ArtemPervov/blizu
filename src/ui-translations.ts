@@ -393,8 +393,7 @@ JPG, PNG или WebP, до 5 МБ. Видно только участникам 
 Откройте заявку, чтобы сравнить отклики и выбрать исполнителя.|Open a request to compare replies and choose a provider.|Otvorite zahtjev da uporedite ponude i izaberete izvršioca.
 Пока без забот|No requests yet|Još nema zahtjeva
 Нужна помощь? Расскажите о задаче — исполнители предложат свои условия.|Need help? Post a request to receive offers.|Treba vam pomoć? Objavite zahtjev i dobićete ponude.
-Мои предложения|My listings|Moji oglasi
-Ваши предложения|Your listings|Vaši oglasi
+Мои объявления|My listings|Moji oglasi
 Услуги и товары, которые люди могут найти в каталоге.|Services and goods people can find in the catalog.|Usluge i proizvodi dostupni u katalogu.
 Покажите, чем можете помочь|Publish your first listing|Objavite prvi oglas
 Помогаем найти решение|Resolve disputes|Rješavanje sporova

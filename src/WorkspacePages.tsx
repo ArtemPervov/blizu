@@ -363,7 +363,7 @@ export function DashboardPage({
     { id: "requests", label: tr("Мои заявки"), count: data?.requests.length },
     {
       id: "listings",
-      label: tr("Предложения"),
+      label: tr("Мои объявления"),
       count: data?.listings.length,
     },
     ...(user.role === "arbiter"
@@ -616,10 +616,10 @@ export function DashboardPage({
         <section
           key={tab}
           className="workspace-collection"
-          aria-label={tr("Мои предложения")}
+          aria-labelledby="workspace-listings-title"
         >
           <div className="collection-heading">
-            <h2>{tr("Ваши предложения")}</h2>
+            <h2 id="workspace-listings-title">{tr("Мои объявления")}</h2>
             <p>{tr("Услуги и товары, которые люди могут найти в каталоге.")}</p>
           </div>
           {data.listings.length ? (

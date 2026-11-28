@@ -14,6 +14,7 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Bell,
+  ClipboardList,
   Heart,
   House,
   Leaf,
@@ -262,6 +263,13 @@ export default function App() {
                       <Link to="/dashboard">
                         <UserRound size={16} />
                         {tr("Личный кабинет")}
+                      </Link>
+                      <Link
+                        to="/dashboard?tab=listings"
+                        onClick={() => setUserMenu(false)}
+                      >
+                        <ClipboardList size={16} />
+                        {tr("Мои объявления")}
                       </Link>
                       {user.isOperator && (
                         <Link to="/operator">

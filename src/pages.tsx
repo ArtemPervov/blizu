@@ -661,7 +661,8 @@ function ListingDetail({
   const price = source ? tr(source.priceLabel) : euro(listing.price);
   const tags = listing.tags.filter((tag) => !source || tag !== "Из Telegram");
   const visible = !listing.hidden && !listing.ownerBlocked;
-  const canEdit = !!user && (user.id === listing.providerId || user.isOperator);
+  const owner = user?.id === listing.providerId;
+  const canEdit = owner || user?.isOperator === true;
   function toggleEditor(open: boolean) {
     const next = new URLSearchParams(params);
     if (open) next.set("edit", "1");
@@ -732,7 +733,7 @@ function ListingDetail({
                 : t.all}
         </Link>
         <div className="listing-detail-tools">
-          {canEdit && (
+          {canEdit && !owner && (
             <button
               type="button"
               className="button secondary listing-detail-edit"
@@ -827,7 +828,17 @@ function ListingDetail({
           <div className="listing-detail-actions">
             <div className="listing-primary-action">
               <strong className="listing-action-price">{price}</strong>
-              {source ? (
+              {owner ? (
+                <button
+                  type="button"
+                  className="button primary full"
+                  aria-label={tr("Редактировать объявление")}
+                  onClick={() => toggleEditor(true)}
+                >
+                  <Pencil size={17} aria-hidden="true" />
+                  {tr("Редактировать")}
+                </button>
+              ) : source ? (
                 <a
                   className="button primary full"
                   href={source.url}
@@ -836,7 +847,7 @@ function ListingDetail({
                 >
                   {t.openTelegram} <ExternalLink size={17} />
                 </a>
-              ) : visible && user?.id !== listing.providerId ? (
+              ) : visible ? (
                 <button
                   className="button primary full"
                   onClick={() => authorize(() => setMessageOpen(true))}
