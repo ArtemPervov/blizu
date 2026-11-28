@@ -23,6 +23,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Images,
+  Pencil,
   Send,
 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
@@ -163,12 +164,14 @@ export function ListingCard({
   onCompare,
   compared = false,
   leadPhoto = false,
+  editable = false,
 }: {
   listing: Listing;
   immersive?: boolean;
   onCompare?: () => void;
   compared?: boolean;
   leadPhoto?: boolean;
+  editable?: boolean;
 }) {
   const tr = useUiText();
   const location = useLocation();
@@ -396,6 +399,16 @@ export function ListingCard({
           {t.details}
           <ArrowUpRight size={16} />
         </Link>
+        {editable && (
+          <Link
+            className="listing-open listing-card-edit"
+            to={`${listingPath}?edit=1`}
+            state={listingState}
+            aria-label={`${tr("Редактировать")}: ${listing.title}`}
+          >
+            <Pencil size={15} /> {tr("Редактировать")}
+          </Link>
+        )}
         {onCompare && (
           <button
             className={`compare-choice ${compared ? "is-selected" : ""}`}

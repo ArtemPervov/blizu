@@ -68,6 +68,7 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   "user.unverify": "Отметка профиля снята",
   "listing.hide": "Предложение скрыто",
   "listing.restore": "Скрытие предложения снято",
+  "listing.edit": "Редактирование объявления",
   "report.resolved": "Жалоба рассмотрена",
   "report.dismissed": "Жалоба отклонена",
   "operator.provision": "Создан доступ оператора",

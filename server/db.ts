@@ -92,6 +92,10 @@ export class Store {
         listingId TEXT PRIMARY KEY REFERENCES listings(id) ON DELETE CASCADE,
         telegram TEXT NOT NULL DEFAULT '', viber TEXT NOT NULL DEFAULT ''
       );
+      CREATE TABLE IF NOT EXISTS listing_edits (
+        listingId TEXT PRIMARY KEY REFERENCES listings(id) ON DELETE CASCADE,
+        revision INTEGER NOT NULL CHECK(revision>0), photos TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS user_profiles (
         userId TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         bio TEXT NOT NULL DEFAULT '', telegram TEXT NOT NULL DEFAULT '',
@@ -110,7 +114,7 @@ export class Store {
         authorId TEXT NOT NULL REFERENCES users(id), text TEXT NOT NULL, createdAt TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS listing_messages_thread ON listing_messages(conversationId,createdAt);
-      PRAGMA user_version=6;
+      PRAGMA user_version=7;
     `),
     );
   }

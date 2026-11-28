@@ -622,6 +622,13 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
                             {tr("Просмотреть")}
                             <ArrowUpRight size={14} />
                           </Link>
+                          <Link
+                            className="button secondary"
+                            to={`/listings/${item.id}?edit=1`}
+                            state={{ from: `/operator?${params}` }}
+                          >
+                            {tr("Редактировать")}
+                          </Link>
                           <button
                             className="button secondary"
                             onClick={() =>
@@ -722,7 +729,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
                         data-label={tr("Действие")}
                       >
                         <strong>
-                          {AUDIT_ACTIONS[item.action] || item.action}
+                          {tr(AUDIT_ACTIONS[item.action] || item.action)}
                         </strong>
                         <span>{item.targetLabel}</span>
                         <small>{date(item.createdAt)}</small>

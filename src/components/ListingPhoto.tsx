@@ -4,9 +4,8 @@ import type { Listing } from "../../shared/types";
 export const photoPlaceholder = "/images/telegram-placeholder.svg";
 
 export function listingPhotos(listing: Listing) {
-  return listing.source?.photos.length
-    ? listing.source.photos
-    : [listing.image || photoPlaceholder];
+  const photos = listing.photos ?? listing.source?.photos;
+  return photos?.length ? photos : [listing.image || photoPlaceholder];
 }
 
 export function ListingPhoto({

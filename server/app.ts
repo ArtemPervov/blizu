@@ -43,6 +43,8 @@ import {
 } from "./moderation.js";
 import { registerOperatorRoutes } from "./operator.js";
 import { attachListingSources } from "./listing-sources.js";
+import { createListingEditor, isListingImageFile } from "./listing-editor.js";
+import { maxListingPhotoBytes, maxListingPhotos } from "../shared/listing-edit.js";
 import { createListingPreviews } from "./listing-previews.js";
 import { registerConversationRoutes } from "./listing-conversations.js";
 import { registerAssistant, type AssistantConfig } from "./assistant.js";
@@ -95,6 +97,25 @@ const viberNumber = z
         "Укажите номер Viber с кодом страны, например +382…",
       ),
   );
+const listingFields = z.object({
+  title: text(5, 120),
+  description: text(20, 5000),
+  category,
+  city,
+  unit: text(1, 40),
+  telegram: telegramUsername.default(""),
+  viber: viberNumber.default(""),
+});
+const listingUpdate = listingFields.extend({
+  title: text(1, 120),
+  description: text(1, 5000),
+  price: z.number().min(0).max(1000000).nullable(),
+  revision: z.number().int().nonnegative(),
+  photos: z.array(z.union([
+    z.strictObject({ keep: z.string().min(1).max(300) }),
+    z.strictObject({ upload: z.number().int().nonnegative() }),
+  ])).max(maxListingPhotos),
+}).strict();
 const accountProfile = z.strictObject({
   name: text(2, 80),
   city,
@@ -169,6 +190,7 @@ export function createApp(options: AppOptions = {}) {
   const uploadDir = resolve(dataDir, "uploads");
   mkdirSync(uploadDir, { recursive: true });
   const listingPreview = createListingPreviews(uploadDir);
+  const listingEditor = createListingEditor(store, uploadDir);
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", production ? 2 : 1);
@@ -685,6 +707,39 @@ export function createApp(options: AppOptions = {}) {
       ])[0],
     });
   });
+  app.get("/api/listings/:id/edit", requireUser, (req: AuthRequest, res) => {
+    res.set("Cache-Control", "no-store");
+    res.json(listingEditor.read(String(req.params.id), req.user!.id));
+  });
+  const receiveListingPhotos = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: maxListingPhotoBytes, files: maxListingPhotos, fields: 1, fieldSize: 64 * 1024 },
+  }).array("photos", maxListingPhotos);
+  app.patch(
+    "/api/listings/:id",
+    requireUser,
+    (req: AuthRequest, _res, next) => {
+      listingEditor.read(String(req.params.id), req.user!.id);
+      if (Number(req.get("content-length")) > maxListingPhotoBytes + 128 * 1024)
+        throw new HttpError(413, "Общий размер новых фотографий превышает 5 МБ.");
+      next();
+    },
+    receiveListingPhotos,
+    async (req: AuthRequest, res) => {
+      let body: unknown = req.body;
+      if (req.is("multipart/form-data")) {
+        try {
+          body = JSON.parse(req.body.data);
+        } catch {
+          throw new HttpError(400, "Некорректные данные объявления.");
+        }
+      }
+      const id = String(req.params.id);
+      await listingEditor.update(id, req.user!.id, listingUpdate.parse(body),
+        (req.files as Express.Multer.File[] | undefined) ?? []);
+      res.json({ id });
+    },
+  );
   app.get("/api/providers/:id", (req, res) => {
     const id = String(req.params.id);
     const provider = store.get<{
@@ -719,14 +774,17 @@ export function createApp(options: AppOptions = {}) {
   app.get("/api/listing-images/:id/:file", async (req: AuthRequest, res) => {
     const id = String(req.params.id),
       file = String(req.params.file);
-    if (!/^[a-f0-9]{64}\.(jpg|png|webp)$/.test(file))
+    if (!isListingImageFile(file))
       throw new HttpError(404, "Фото не найдено.");
     const item = store.get<{
       providerId: string;
       photos: string;
       visible: number;
     }>(
-      `SELECT l.providerId,ls.photos,(${VISIBLE_LISTING_SQL}) visible FROM listing_sources ls JOIN listings l ON l.id=ls.listingId JOIN users u ON u.id=l.providerId WHERE l.id=?`,
+      `SELECT l.providerId,COALESCE(e.photos,ls.photos,'[]') photos,(${VISIBLE_LISTING_SQL}) visible
+       FROM listings l JOIN users u ON u.id=l.providerId
+       LEFT JOIN listing_sources ls ON ls.listingId=l.id
+       LEFT JOIN listing_edits e ON e.listingId=l.id WHERE l.id=?`,
       id,
     );
     if (
@@ -750,16 +808,9 @@ export function createApp(options: AppOptions = {}) {
     "/api/listings",
     requireUser,
     (req: AuthRequest, res) => {
-      const input = z
-        .object({
-          title: text(5, 120),
-          description: text(20, 5000),
-          category,
-          city,
+      const input = listingFields
+        .extend({
           price: money,
-          unit: text(1, 40),
-          telegram: telegramUsername.default(""),
-          viber: viberNumber.default(""),
           image: z
             .enum([
               "repair",
@@ -1092,7 +1143,7 @@ export function createApp(options: AppOptions = {}) {
         `${requestsSelect} WHERE r.customerId=? ORDER BY r.createdAt DESC`,
         u.id,
       ),
-      listings: store
+      listings: attachListingSources(store, store
         .all(
           `SELECT l.*,u.name providerName,u.rating providerRating,u.verified providerVerified,EXISTS(SELECT 1 FROM listing_moderation lm WHERE lm.listingId=l.id) hidden,COALESCE((SELECT reason FROM listing_moderation lm WHERE lm.listingId=l.id),'') moderationReason FROM listings l JOIN users u ON u.id=l.providerId WHERE l.providerId=? ORDER BY l.createdAt DESC`,
           u.id,
@@ -1102,7 +1153,7 @@ export function createApp(options: AppOptions = {}) {
           tags: JSON.parse(l.tags),
           hidden: !!l.hidden,
           providerVerified: !!l.providerVerified,
-        })),
+        }))),
       incidents:
         u.role === "arbiter"
           ? store.all(

@@ -30,6 +30,7 @@ import {
   MapPin,
   MessageCircle,
   Package,
+  Pencil,
   Plus,
   Search,
   Send,
@@ -68,6 +69,7 @@ import { BrandIllustration } from "./components/BrandIllustration";
 import { getOrderAction } from "./order-state";
 import { ReportButton, type ReportTarget } from "./components/ReportButton";
 import { ListingGallery } from "./components/ListingGallery";
+import { ListingEditor } from "./components/ListingEditor";
 import { ListingConversationForm } from "./components/ListingConversationForm";
 import { listingAuthor, listingCity } from "./listing-format";
 import { useListingFavorite } from "./listing-favorite";
@@ -640,6 +642,7 @@ function ListingDetail({
   const { language, t } = useI18n();
   const { state } = useLocation();
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
   const [shareUrl, setShareUrl] = useState("");
   const [messageOpen, setMessageOpen] = useState(false);
   const from =
@@ -658,6 +661,13 @@ function ListingDetail({
   const price = source ? tr(source.priceLabel) : euro(listing.price);
   const tags = listing.tags.filter((tag) => !source || tag !== "Из Telegram");
   const visible = !listing.hidden && !listing.ownerBlocked;
+  const canEdit = !!user && (user.id === listing.providerId || user.isOperator);
+  function toggleEditor(open: boolean) {
+    const next = new URLSearchParams(params);
+    if (open) next.set("edit", "1");
+    else next.delete("edit");
+    setParams(next, { replace: true, state, preventScrollReset: true });
+  }
   const favoriteProps = {
     "aria-pressed": favorite.saved,
     "aria-label": favorite.saved
@@ -721,29 +731,41 @@ function ListingDetail({
                 ? t.backToList
                 : t.all}
         </Link>
-        {visible && (
-          <div className="listing-detail-quick-actions">
+        <div className="listing-detail-tools">
+          {canEdit && (
             <button
               type="button"
-              className="icon-button"
-              aria-label={t.shareListing}
-              onClick={shareListing}
+              className="button secondary listing-detail-edit"
+              aria-label={tr("Редактировать объявление")}
+              onClick={() => toggleEditor(true)}
             >
-              <Share2 size={20} aria-hidden="true" />
+              <Pencil size={17} /> <span>{tr("Редактировать")}</span>
             </button>
-            <button
-              type="button"
-              className="icon-button listing-detail-save"
-              {...favoriteProps}
-            >
-              <Heart
-                size={21}
-                fill={favorite.saved ? "currentColor" : "none"}
-                aria-hidden="true"
-              />
-            </button>
-          </div>
-        )}
+          )}
+          {visible && (
+            <div className="listing-detail-quick-actions">
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={t.shareListing}
+                onClick={shareListing}
+              >
+                <Share2 size={20} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="icon-button listing-detail-save"
+                {...favoriteProps}
+              >
+                <Heart
+                  size={21}
+                  fill={favorite.saved ? "currentColor" : "none"}
+                  aria-hidden="true"
+                />
+              </button>
+            </div>
+          )}
+        </div>
       </div>
       <header className="listing-detail-heading">
         <p className={`${priceClass} mobile-listing-detail-price`}>
@@ -793,7 +815,7 @@ function ListingDetail({
         </p>
       )}
       <div className="listing-detail-layout">
-        <ListingGallery key={listing.id} listing={listing} />
+        <ListingGallery key={`${listing.id}:${listing.image}`} listing={listing} />
         <aside
           className="listing-detail-panel"
           aria-label={tr("Цена и связь с автором")}
@@ -965,6 +987,13 @@ function ListingDetail({
         </section>
       </div>
       {visible && <SimilarListings listing={listing} />}
+      {canEdit && params.get("edit") === "1" && (
+        <ListingEditor
+          key={listing.id}
+          id={listing.id}
+          close={() => toggleEditor(false)}
+        />
+      )}
       {messageOpen && (
         <ListingConversationForm
           listing={listing}

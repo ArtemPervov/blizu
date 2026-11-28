@@ -2,25 +2,31 @@ import type { ListingSource } from "../shared/types.js";
 import { Store } from "./db.js";
 
 type SourceRow = Omit<ListingSource, "kind" | "photos" | "priceKnown"> & {
-  listingId: string;
-  photos: string;
+  id: string;
+  listingId: string | null;
+  effectivePhotos: string;
   priceKnown: number;
 };
 export function attachListingSources<T extends Record<string, unknown>>(
   store: Store,
   items: T[],
-): (T & { source?: ListingSource })[] {
+): (T & { source?: ListingSource; photos?: string[] })[] {
   if (!items.length) return [];
-  const sources = new Map(
+  const media = new Map(
     store
       .all<SourceRow>(
-        `SELECT * FROM listing_sources WHERE listingId IN (${items.map(() => "?").join(",")})`,
+        `SELECT l.id,s.*,COALESCE(e.photos,s.photos) effectivePhotos
+         FROM listings l LEFT JOIN listing_sources s ON s.listingId=l.id
+         LEFT JOIN listing_edits e ON e.listingId=l.id
+         WHERE l.id IN (${items.map(() => "?").join(",")})
+           AND (s.listingId IS NOT NULL OR e.listingId IS NOT NULL)`,
         ...items.map((item) => String(item.id)),
       )
-      .map(({ listingId, ...row }) => [
-        listingId,
-        {
-          kind: "telegram" as const,
+      .map((row) => {
+        const photos = JSON.parse(row.effectivePhotos) as string[];
+        if (!row.listingId) return [row.id, { photos }] as const;
+        const source: ListingSource = {
+          kind: "telegram",
           channel: row.channel,
           messageId: row.messageId,
           authorName: row.authorName,
@@ -29,14 +35,13 @@ export function attachListingSources<T extends Record<string, unknown>>(
           url: row.url,
           priceLabel: row.priceLabel,
           priceKnown: Boolean(row.priceKnown),
-          photos: JSON.parse(row.photos) as string[],
-        },
-      ]),
+          photos,
+        };
+        return [row.id, { source, photos }] as const;
+      }),
   );
   return items.map((item) => ({
     ...item,
-    ...(sources.has(String(item.id))
-      ? { source: sources.get(String(item.id)) }
-      : {}),
+    ...media.get(String(item.id)),
   }));
 }

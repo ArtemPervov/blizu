@@ -1,0 +1,27 @@
+export const maxListingPhotos = 12;
+export const maxListingPhotoBytes = 5 * 1024 * 1024;
+
+export type ListingEditFields = {
+  title: string;
+  description: string;
+  category: string;
+  city: string;
+  price: number | null;
+  unit: string;
+  telegram: string;
+  viber: string;
+};
+
+export type ListingEditorData = ListingEditFields & {
+  id: string;
+  revision: number;
+  photos: string[];
+  imported: boolean;
+};
+
+export type ListingPhotoSelection = { keep: string } | { upload: number };
+
+export type ListingUpdate = ListingEditFields & {
+  revision: number;
+  photos: ListingPhotoSelection[];
+};

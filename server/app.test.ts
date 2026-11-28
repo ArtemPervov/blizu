@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import request from "supertest";
+import sharp from "sharp";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -569,6 +570,101 @@ test("every signed-in role can publish a listing under its own account", async (
       ).body;
       assert.ok(items.some((listing: { id: string }) => listing.id === id));
     }
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("authors and operators can edit listings with photos, while other accounts cannot", async () => {
+  const f = fixture();
+  try {
+    const author = await login(f.app, "customer");
+    const other = await login(f.app, "provider");
+    const admin = await login(f.app, "operator");
+    const guest = request(f.app);
+    const published = await author.post("/api/listings").send({
+      title: "Настольная лампа",
+      description: "Настольная лампа для чтения, самовывоз из Бара.",
+      category: "goods",
+      city: "Бар",
+      price: 28,
+      unit: "товар",
+    }).expect(201);
+    const path = `/api/listings/${published.body.id}`;
+    const { id, imported, ...initial } = (await author.get(`${path}/edit`).expect(200)).body;
+    assert.equal(imported, false);
+    assert.equal(initial.revision, 0);
+    await guest.get(`${path}/edit`).expect(401);
+    await guest.patch(path).send(initial).expect(401);
+    await other.get(`${path}/edit`).expect(403);
+    await other.patch(path).send(initial).expect(403);
+
+    const png = await sharp({
+      create: { width: 48, height: 64, channels: 3, background: "#354940" },
+    }).png().toBuffer();
+    const change = {
+      ...initial,
+      title: "Лампа с регулировкой наклона",
+      description: "Рабочая настольная лампа. Можно проверить при встрече.",
+      city: "Будва",
+      price: 35.5,
+      viber: "+382 67 123 456",
+      photos: [{ upload: 0 }, { upload: 1 }],
+    };
+    await author.patch(path).field("data", JSON.stringify(change))
+      .attach("photos", png, "first.png")
+      .attach("photos", Buffer.from("Invalid image"), "bad.png")
+      .expect(400);
+    assert.equal((await author.get(`${path}/edit`).expect(200)).body.revision, 0);
+    await author.patch(path).field("data", JSON.stringify(change))
+      .attach("photos", png, "first.png")
+      .attach("photos", png, "second.png")
+      .expect(200);
+
+    const { item } = (await guest.get(path).expect(200)).body;
+    assert.equal(item.title, change.title);
+    assert.equal(item.description, change.description);
+    assert.equal(item.price, 35.5);
+    assert.equal(item.city, "Будва");
+    assert.equal(item.publicContact.viber, "+38267123456");
+    assert.equal(item.photos.length, 2);
+    const [first, second] = item.photos;
+    assert.equal(item.image, first);
+    await guest.get(`${first}?variant=card`).expect("Content-Type", /image\/webp/).expect(200);
+    assert.deepEqual(
+      (await author.get("/api/dashboard").expect(200)).body.listings.find(
+        (listing: { id: string }) => listing.id === id,
+      ).photos,
+      item.photos,
+    );
+
+    await author.patch(path).send(initial).expect(409);
+    const { id: operatorListing, imported: sourceListing, ...current } =
+      (await admin.get(`${path}/edit`).expect(200)).body;
+    assert.equal(operatorListing, id);
+    assert.equal(sourceListing, false);
+    await admin.patch(path).send({
+      ...current, photos: [{ keep: "/images/home.jpg" }],
+    }).expect(400);
+    await admin.patch(path).field("data", JSON.stringify({
+      ...current, price: 30, photos: [{ keep: second }, { upload: 0 }],
+    })).attach("photos", png, "replacement.png").expect(200);
+    const { item: edited } = (await guest.get(path).expect(200)).body;
+    assert.equal(edited.image, second);
+    assert.equal(edited.price, 30);
+    assert.notEqual(edited.photos[1], first);
+    await guest.get(first).expect(404);
+    await guest.get(edited.photos[1]).expect("Content-Type", /image\/webp/).expect(200);
+    assert.ok(f.store.get("SELECT id FROM operator_audit WHERE action='listing.edit' AND targetId=?", id));
+
+    await author.patch(path).send({
+      ...current, revision: current.revision + 1, price: 30, photos: [],
+    }).expect(200);
+    const { item: withoutPhotos } = (await guest.get(path).expect(200)).body;
+    assert.deepEqual(withoutPhotos.photos, []);
+    assert.ok(!withoutPhotos.image.startsWith("/api/listing-images/"));
+    await guest.get(second).expect(404);
+    await guest.get(edited.photos[1]).expect(404);
   } finally {
     f.cleanup();
   }

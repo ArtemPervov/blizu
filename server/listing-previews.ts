@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { access, mkdir, rename, rm } from "node:fs/promises";
+import { access, mkdir, readFile, rename, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import sharp from "sharp";
 
@@ -11,7 +11,8 @@ export function createListingPreviews(uploadDir: string) {
     await mkdir(previewDir, { recursive: true });
     const temporaryFile = `${preview}.${randomUUID()}.tmp`;
     try {
-      await sharp(resolve(uploadDir, "listings", file), {
+      const original = await readFile(resolve(uploadDir, "listings", file));
+      await sharp(original, {
         limitInputPixels: 24_000_000,
       })
         .autoOrient()

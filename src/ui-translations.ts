@@ -688,6 +688,33 @@ JPG, PNG или WebP, до 5 МБ. Видно только участникам 
 Создан доступ оператора|Operator access created|Pristup operatera je kreiran
 Выдан доступ оператора|Operator access granted|Pristup operatera je odobren
 Отозван доступ оператора|Operator access revoked|Pristup operatera je ukinut
+Редактировать|Edit|Uredi
+Редактировать объявление|Edit listing|Uredi oglas
+Редактирование объявления|Listing edited|Oglas je izmijenjen
+Объявление обновлено|Listing updated|Oglas je ažuriran
+Описание|Description|Opis
+Цена в евро|Price in euros|Cijena u eurima
+Единица цены|Pricing unit|Jedinica cijene
+JPEG, PNG или WebP|JPEG, PNG or WebP|JPEG, PNG ili WebP
+Фото {0}|Photo {0}|Fotografija {0}
+Обложка|Cover|Naslovna
+Добавить фото|Add photos|Dodaj fotografije
+Заменить фото|Replace photo|Zamijeni fotografiju
+Заменить фото {0}|Replace photo {0}|Zamijeni fotografiju {0}
+Удалить фото|Remove photo|Ukloni fotografiju
+Удалить фото {0}|Remove photo {0}|Ukloni fotografiju {0}
+Сделать обложкой|Use as cover|Postavi kao naslovnu
+Сделать фото {0} обложкой|Use photo {0} as cover|Postavi fotografiju {0} kao naslovnu
+Можно добавить не больше {0} фотографий.|You can add up to {0} photos.|Možete dodati do {0} fotografija.
+Сохранить изменения|Save changes|Sačuvaj izmjene
+Сохраняем…|Saving…|Čuvanje…
+Загрузите фотографии в формате JPEG, PNG или WebP.|Use JPEG, PNG or WebP photos.|Koristite fotografije u formatu JPEG, PNG ili WebP.
+Не удалось обработать фотографию. Выберите другой файл.|Couldn’t process this photo. Choose another file.|Fotografija nije obrađena. Izaberite drugu datoteku.
+Порог загрузки — 5 МБ. Выберите файлы меньшего размера.|The upload limit is 5 MB. Choose smaller files.|Ograničenje otpremanja je 5 MB. Izaberite manje datoteke.
+Общий размер новых фотографий превышает 5 МБ.|New photos exceed the 5 MB upload limit.|Nove fotografije prelaze ograničenje od 5 MB.
+Редактировать объявление может автор или администратор.|The listing author or an administrator can edit it.|Oglas može urediti autor ili administrator.
+Объявление уже изменилось. Откройте форму редактирования снова.|The listing has changed. Reopen the editor.|Oglas je u međuvremenu izmijenjen. Ponovo otvorite obrazac za uređivanje.
+Укажите цену объявления.|Enter the listing price.|Unesite cijenu oglasa.
 Новое сообщение:|New message:|Nova poruka:
 Новая заявка:|New request:|Novi zahtjev:
 Вас выбрали исполнителем:|You were selected as the provider:|Izabrani ste za izvršioca:

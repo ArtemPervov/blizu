@@ -305,6 +305,18 @@ test("Telegram import is idempotent, images and source metadata survive API/favo
     );
     const op = request.agent(f.app);
     await op.post("/api/auth/demo").send({ role: "operator" }).expect(200);
+    const path = `/api/listings/${item.id}`;
+    const { id, imported, ...edit } = (await op.get(`${path}/edit`).expect(200)).body;
+    assert.equal(id, item.id);
+    assert.equal(imported, true);
+    assert.deepEqual(edit.photos, [item.image]);
+    await op.patch(path).send({ ...edit, price: 20, photos: [{ keep: item.image }] }).expect(200);
+    const { item: updated } = (await customer.get(path).expect(200)).body;
+    assert.equal(updated.price, 20);
+    assert.equal(updated.source.priceKnown, true);
+    assert.match(updated.source.priceLabel, /20.*€/);
+    assert.equal(updated.source.url, item.source.url);
+    assert.deepEqual(updated.source.photos, [item.image]);
     await op
       .patch(`/api/operator/listings/${item.id}`)
       .send({

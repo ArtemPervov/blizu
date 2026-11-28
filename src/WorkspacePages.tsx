@@ -625,7 +625,7 @@ export function DashboardPage({
           {data.listings.length ? (
             <div className="listing-grid workspace-listings">
               {data.listings.map((item) => (
-                <ListingCard key={item.id} listing={item} />
+                <ListingCard key={item.id} listing={item} editable />
               ))}
             </div>
           ) : (
