@@ -378,7 +378,11 @@ export function DiscoverPage({
     ["price_desc", t.priceDesc],
     ["newest", t.newest],
   ];
-  const categoryButtons = (selected: string, select: (id: string) => void) =>
+  const categoryButtons = (
+    selected: string,
+    select: (id: string) => void,
+    illustrated = false,
+  ) =>
     CATEGORIES.map((item) => {
       const Icon = icons[item.id];
       return (
@@ -390,7 +394,9 @@ export function DiscoverPage({
           aria-pressed={selected === item.id}
           onClick={() => select(item.id)}
         >
-          <Icon size={21} strokeWidth={1.6} aria-hidden="true" />
+          {!illustrated && (
+            <Icon size={21} strokeWidth={1.6} aria-hidden="true" />
+          )}
           <span className="desktop-category-label">
             {language === "ru"
               ? shortNames[item.id]
@@ -399,7 +405,18 @@ export function DiscoverPage({
           <span className="mobile-category-label">
             {mobileCategoryNames[item.id][language]}
           </span>
-          {selected === item.id && <span className="category-active-dot" />}
+          {illustrated && (
+            <img
+              className="category-tile-image"
+              src={`/images/categories/${item.id}.webp`}
+              alt=""
+              decoding="async"
+              draggable={false}
+            />
+          )}
+          {!illustrated && selected === item.id && (
+            <span className="category-active-dot" />
+          )}
         </button>
       );
     });
@@ -798,13 +815,17 @@ export function DiscoverPage({
         </div>
       </section>
       <nav
-        className="discovery-categories category-tiles"
+        className="discovery-categories category-tiles category-tiles--illustrated"
         aria-label={t.categories}
       >
-        {categoryButtons(category, (id) => {
-          update({ category: id });
-          if (!matchMedia("(max-width: 760px)").matches) scrollResults();
-        })}
+        {categoryButtons(
+          category,
+          (id) => {
+            update({ category: id });
+            if (!matchMedia("(max-width: 760px)").matches) scrollResults();
+          },
+          true,
+        )}
       </nav>
       <section className="discovery-catalog" id="catalog">
         <div className="discovery-section-heading">

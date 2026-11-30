@@ -179,16 +179,20 @@
       inset 0 1px 0 #d0eee42e;
   }
   .discover-hero .adriatic-light {
-    inset: -18px -12px 19px;
-    opacity: 0.88;
-    filter: brightness(1.65) saturate(0.75);
+    --wave-teal: #75c0b5;
+    --wave-sand: #d4b582;
+    inset: -21px -12px 28px;
+    opacity: 0.96;
     mask-image: linear-gradient(
       90deg,
-      transparent 8%,
-      #000 54%,
+      transparent 5%,
+      #000 42%,
       #000 86%,
       transparent
     );
+  }
+  .discover-hero .adriatic-light-canvas {
+    filter: brightness(1.4) saturate(0.85);
   }
   .mobile-discovery-brand {
     display: flex;

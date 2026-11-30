@@ -18,6 +18,7 @@ import "./profile.css";
 import "./interface.css";
 import "./assistant.css";
 import "./desktop-marketplace.css";
+import "./category-tiles.css";
 import { MarketProvider } from "./market-state";
 const queryClient = new QueryClient({
   defaultOptions: {

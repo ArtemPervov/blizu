@@ -17,28 +17,29 @@ uniform vec3 uSand;
 uniform vec3 uPearl;
 void main() {
   vec2 p = (vUv - .5) * vec2(uAspect, 1.0);
-  float t = uTime * .16;
+  float t = uTime * .34;
   float threads = 0.0;
   float glow = 0.0;
-  // A small family of continuous, gently bending caustics, without particles.
+  float crest = .5 + .5 * sin(p.x * 1.32 - t * 1.55);
   for (int i = 0; i < 7; i++) {
     float f = float(i);
-    float curve = .12 * sin(p.x * 1.7 + t + f * .16)
-                + .025 * sin(p.x * 3.8 - t * .6 + f * .32)
-                - .13 + f * .043;
+    float curve = .16 * sin(p.x * 1.7 + t + f * .17)
+                + .045 * sin(p.x * 3.4 - t * .75 + f * .31)
+                - .15 + f * .048;
     float d = abs(p.y - curve);
-    float softness = max(fwidth(p.y) * 1.25, .0028);
-    threads += exp(-pow(d / softness, 2.0)) * .42;
-    glow += exp(-d * 38.0) * .045;
+    float accent = 1.0 - step(.1, mod(f, 3.0));
+    float softness = max(fwidth(p.y) * (1.45 + accent * .45), .0035);
+    threads += exp(-pow(d / softness, 2.0)) * (.40 + accent * .16 + crest * .20);
+    glow += exp(-d * 36.0) * (.040 + crest * .032);
   }
   float edge = smoothstep(0.0, .14, vUv.x) * smoothstep(0.0, .14, 1.0 - vUv.x);
   float vertical = smoothstep(0.0, .18, vUv.y) * smoothstep(0.0, .22, 1.0 - vUv.y);
-  float quietCenter = .1 + .9 * smoothstep(.12, .35, abs(vUv.x - .5));
+  float quietCenter = .23 + .77 * smoothstep(.08, .31, abs(vUv.x - .5));
   float span = p.x / max(uAspect * .47, .6);
   float reach = exp(-(span * span * span * span));
-  float alpha = clamp((threads + glow) * edge * vertical * quietCenter * reach, 0.0, .5);
-  vec3 tint = mix(uPetrol, uSand, .5 + .5 * sin(p.x * .8 + t * .3));
-  vec3 color = mix(tint, uPearl, .12);
+  float alpha = clamp((threads + glow) * edge * vertical * quietCenter * reach, 0.0, .68);
+  vec3 tint = mix(uPetrol, uSand, smoothstep(.14, .86, vUv.x + .11 * sin(t)));
+  vec3 color = mix(tint, uPearl, .04 + .15 * crest);
   gl_FragColor = vec4(color, alpha);
   #include <colorspace_fragment>
 }`;
@@ -57,8 +58,8 @@ function LightSurface({ active }: { active: boolean }) {
         uniforms: {
           uTime: { value: 0 },
           uAspect: { value: 1 },
-          uPetrol: { value: new Color("#326f75") },
-          uSand: { value: new Color("#b6996d") },
+          uPetrol: { value: new Color("#2d817d") },
+          uSand: { value: new Color("#bb9967") },
           uPearl: { value: new Color("#e8eee4") },
         },
       }),

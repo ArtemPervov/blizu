@@ -1,0 +1,147 @@
+.discover-page .category-tiles--illustrated {
+  --tile-color: #dbe9e0;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 8px;
+  overflow: visible;
+}
+
+.discover-page .category-tiles--illustrated > button {
+  --tile-surface: color-mix(in srgb, var(--surface) 30%, var(--tile-color));
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  align-items: start;
+  justify-content: stretch;
+  gap: 2px;
+  min-width: 0;
+  height: 7.25rem;
+  padding: 10px 5px 3px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--border), var(--tile-color) 35%);
+  border-radius: 14px;
+  background: linear-gradient(145deg, var(--surface), var(--tile-surface));
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--surface) 72%, transparent);
+  text-align: start;
+  white-space: normal;
+}
+
+.category-tiles--illustrated > [data-category="repair"] {
+  --tile-color: #e0e5d7;
+}
+.category-tiles--illustrated > [data-category="food"] {
+  --tile-color: #f1e3d1;
+}
+.category-tiles--illustrated > [data-category="auto"] {
+  --tile-color: #dde7ec;
+}
+.category-tiles--illustrated > [data-category="beauty"] {
+  --tile-color: #f0e1e0;
+}
+.category-tiles--illustrated > [data-category="business"] {
+  --tile-color: #e1ecea;
+}
+.category-tiles--illustrated > [data-category="goods"] {
+  --tile-color: #e9ebdc;
+}
+.category-tiles--illustrated > [data-category="delivery"] {
+  --tile-color: #eee3d4;
+}
+
+.discover-page .category-tiles--illustrated > button > span {
+  margin-inline: 5px;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  text-wrap: wrap;
+}
+
+.category-tile-image {
+  justify-self: end;
+  min-height: 0;
+  width: min(94%, 146px);
+  height: 100%;
+  object-fit: contain;
+  object-position: right bottom;
+  pointer-events: none;
+}
+
+.discover-page .category-tiles--illustrated > button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: linear-gradient(145deg, var(--surface), var(--accent-soft));
+  color: var(--accent-strong);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.discover-page .category-tiles--illustrated > button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+[data-theme="dark"] .discover-page .category-tiles--illustrated > button {
+  --tile-surface: color-mix(in srgb, var(--surface-subtle) 88%, var(--tile-color));
+  background: linear-gradient(145deg, var(--surface), var(--tile-surface));
+  border-color: var(--border);
+}
+
+[data-theme="dark"] .discover-page .category-tiles--illustrated > button[aria-pressed="true"] {
+  background: linear-gradient(145deg, var(--surface), var(--accent-soft));
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+@media (hover: hover) {
+  .discover-page .category-tiles--illustrated > button:hover {
+    border-color: var(--accent);
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .category-tile-image {
+    transform-origin: right bottom;
+    transition: transform 180ms ease-out;
+  }
+
+  .category-tiles--illustrated > button:hover .category-tile-image {
+    transform: scale(1.035);
+  }
+}
+
+@media (max-width: 1080px) {
+  .discover-page .category-tiles--illustrated {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .discover-page .category-tiles--illustrated {
+    gap: 6px;
+  }
+
+  .discover-page .category-tiles--illustrated > button {
+    height: clamp(84px, 23vw, 103px);
+    padding: 7px 3px 3px;
+    border-radius: 12px;
+  }
+
+  .discover-page .category-tiles--illustrated > button > span {
+    margin-inline: 3px;
+    font-size: clamp(10px, 2.9vw, 12px);
+  }
+
+  .category-tile-image {
+    width: min(96%, 102px);
+  }
+}
+
+@media (max-width: 360px) {
+  .discover-page .category-tiles--illustrated > button {
+    height: 90px;
+  }
+
+  .discover-page .category-tiles--illustrated > button > span {
+    margin-inline: 1px;
+    letter-spacing: -0.01em;
+  }
+}

@@ -41,12 +41,12 @@ function LightContours() {
     >
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stopColor="#397c83" stopOpacity="0" />
-          <stop offset="0.12" stopColor="#397c83" stopOpacity="0.7" />
-          <stop offset="0.42" stopColor="#709c96" stopOpacity="0.1" />
-          <stop offset="0.58" stopColor="#b49a70" stopOpacity="0.1" />
-          <stop offset="0.88" stopColor="#b49a70" stopOpacity="0.8" />
-          <stop offset="1" stopColor="#b49a70" stopOpacity="0" />
+          <stop offset="0" stopColor="var(--wave-teal)" stopOpacity="0" />
+          <stop offset="0.15" stopColor="var(--wave-teal)" stopOpacity="0.8" />
+          <stop offset="0.43" stopColor="var(--wave-teal)" stopOpacity="0.18" />
+          <stop offset="0.57" stopColor="var(--wave-sand)" stopOpacity="0.18" />
+          <stop offset="0.85" stopColor="var(--wave-sand)" stopOpacity="0.85" />
+          <stop offset="1" stopColor="var(--wave-sand)" stopOpacity="0" />
         </linearGradient>
       </defs>
       {[0, 1, 2, 3, 4, 5].map((line) => (
@@ -55,7 +55,7 @@ function LightContours() {
           d={`M -80 ${235 + line * 15} C 130 ${65 + line * 20}, 275 ${340 + line * 9}, 560 ${240 + line * 13} S 980 ${92 + line * 22}, 1280 ${220 + line * 15}`}
           fill="none"
           stroke={`url(#${id})`}
-          strokeWidth={line % 3 === 0 ? 1.7 : 1}
+          strokeWidth={line % 3 === 0 ? 1.9 : 1.15}
           vectorEffect="non-scaling-stroke"
         />
       ))}
