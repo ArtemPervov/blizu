@@ -107,6 +107,10 @@ const translated = `Перейти к содержимому|Skip to content|Pre
 Кажется, здесь пока тихо|No matching listings|Nema odgovarajućih oglasa
 Попробуйте другой запрос, расширьте бюджет или расскажите о задаче — подходящие люди смогут откликнуться.|Try another search, raise your budget or post a request for providers to answer.|Pokušajte sa drugom pretragom, povećajte budžet ili objavite zahtjev.
 Сбросить фильтры|Reset filters|Poništi filtere
+Очистить фильтры|Clear filters|Ukloni filtere
+Применённые фильтры|Applied filters|Primijenjeni filteri
+Город в фильтрах каталога|City in catalog filters|Grad u filterima kataloga
+Иллюстрация|Illustration|Ilustracija
 Страницы каталога|Catalog pages|Stranice kataloga
 Назад|Back|Nazad
 Дальше|Next|Dalje

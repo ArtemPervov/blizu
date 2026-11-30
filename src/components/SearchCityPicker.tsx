@@ -9,10 +9,12 @@ export function SearchCityPicker({
   value,
   onChange,
   className,
+  label,
 }: {
   value: string[];
   onChange: (cities: string[]) => void;
   className?: string;
+  label?: string;
 }) {
   const { t, language } = useI18n();
   const root = useRef<HTMLDivElement>(null);
@@ -20,6 +22,7 @@ export function SearchCityPicker({
   const id = useId();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<string[]>([]);
+  const pickerLabel = label ?? t.searchCity;
   const summary =
     value.length === 0
       ? t.everywhere
@@ -57,7 +60,7 @@ export function SearchCityPicker({
         type="button"
         className="city-picker-trigger"
         ref={trigger}
-        aria-label={`${t.searchCity} — ${summary}`}
+        aria-label={`${pickerLabel} — ${summary}`}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => {
@@ -74,7 +77,7 @@ export function SearchCityPicker({
           className="city-picker-options search-city-options"
           role="group"
           id={id}
-          aria-label={t.searchCity}
+          aria-label={pickerLabel}
         >
           <div className="search-city-checks">
             <label className="city-picker-option">

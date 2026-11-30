@@ -721,6 +721,18 @@ test("catalog applies bookmarked search, city and budget through the real API", 
       "",
     ),
   );
+  const filters = within(screen.getByRole("complementary", { name: "Фильтры каталога" }));
+  fireEvent.click(filters.getByRole("button", { name: "Город в фильтрах каталога — Бар" }));
+  const cities = within(filters.getByRole("group", { name: "Город в фильтрах каталога" }));
+  fireEvent.click(cities.getByLabelText("Будва"));
+  fireEvent.click(cities.getByRole("button", { name: "Применить фильтры" }));
+  await screen.findByRole("button", { name: "Убрать фильтр: Будва" });
+  const applied = within(screen.getByRole("group", { name: "Применённые фильтры" }));
+  fireEvent.click(applied.getByRole("button", { name: "Очистить фильтры" }));
+  await filters.findByRole("button", { name: "Город в фильтрах каталога — Вся Черногория" });
+  assert.equal((screen.getByLabelText("Что вы ищете?") as HTMLInputElement).value, "Кондиционер");
+  assert.equal((screen.getByLabelText("Сортировка предложений") as HTMLSelectElement).value, "price");
+  assert.equal(applied.queryByRole("button", { name: "Очистить фильтры" }), null);
 });
 
 test("header city picker supports keyboard navigation, dismissal and catalogue filtering", async () => {

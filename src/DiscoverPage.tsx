@@ -239,6 +239,8 @@ export function DiscoverPage({
       },
       { preventScrollReset: true },
     );
+  const selectCities = (value: string[]) =>
+    update({ city: "", cities: value.join(",") });
   const rememberSearch = (term: string) => {
     if (!term) return;
     const next = [term, ...history.filter((item) => item !== term)].slice(0, 4);
@@ -259,6 +261,21 @@ export function DiscoverPage({
   const reset = () => {
     setParams({});
     setSearch("");
+    setMinDraft("");
+    setMaxDraft("");
+    setPriceError("");
+  };
+  const clearRefinements = () => {
+    update({
+      category: "",
+      city: "",
+      cities: "",
+      minPrice: "",
+      maxPrice: "",
+      minRating: "",
+      source: "",
+      verified: "",
+    });
     setMinDraft("");
     setMaxDraft("");
     setPriceError("");
@@ -353,6 +370,7 @@ export function DiscoverPage({
   ];
   const filterCount =
     chips.length - Number(!!q) + Number(sort !== "recommended");
+  const hasRefinements = chips.length > Number(!!q);
   const sortingOptions = [
     ["recommended", t.recommended],
     ["rating", t.byRating],
@@ -388,8 +406,8 @@ export function DiscoverPage({
   const filterPanel = (draft: typeof mobileFilters = null) => (
     <div className="filter-panel">
       <div className="filter-panel-title">
-        <h3>{tr("Точнее под вашу задачу")}</h3>
-        <SlidersHorizontal size={17} />
+        <h3>{draft ? tr("Точнее под вашу задачу") : t.filters}</h3>
+        <SlidersHorizontal size={17} aria-hidden="true" />
       </div>
       <form onSubmit={applyPrice}>
         {draft && (
@@ -408,6 +426,17 @@ export function DiscoverPage({
               onChange={(cities) => setMobileFilters({ ...draft, cities })}
             />
           </>
+        )}
+        {!draft && (
+          <fieldset className="catalog-city-filter">
+            <legend>{t.filterCity}</legend>
+            <SearchCityPicker
+              className="catalog-city-picker"
+              label={tr("Город в фильтрах каталога")}
+              value={cities}
+              onChange={selectCities}
+            />
+          </fieldset>
         )}
         <fieldset aria-label={tr("Стоимость в евро")}>
           <legend>{t.cost}</legend>
@@ -658,9 +687,7 @@ export function DiscoverPage({
             <SearchCityPicker
               className="discovery-city"
               value={cities}
-              onChange={(value) =>
-                update({ city: "", cities: value.join(",") })
-              }
+              onChange={selectCities}
             />
             <button
               className="discovery-search-submit"
@@ -705,66 +732,68 @@ export function DiscoverPage({
               {filterCount > 0 && <span aria-hidden="true">{filterCount}</span>}
             </button>
           </form>
-          <div className="discovery-suggestions">
-            <span>
-              {history.length ? (
-                <>
-                  <Clock3 size={13} />
-                  {tr("Недавнее:")}
-                </>
-              ) : (
-                tr("Например:")
-              )}
-            </span>
-            {(history.length
-              ? history.slice(0, 3)
-              : [tr("Уборка"), tr("Домашняя еда"), tr("Кондиционер")]
-            ).map((term) => (
-              <button key={term} onClick={() => find(term)}>
-                {term}
-              </button>
-            ))}
-            {history.length > 0 && (
-              <button
-                className="clear-history"
-                aria-label={tr("Очистить историю поиска")}
-                onClick={() => {
-                  setHistory([]);
-                  try {
-                    localStorage.removeItem("blizu.search-history");
-                  } catch {}
-                }}
-              >
-                <X size={13} />
-              </button>
-            )}
-          </div>
-          <div className="discovery-hero-links">
-            <button onClick={() => create("request")}>
-              {t.needHelp}{" "}
+          <div className="discovery-search-support">
+            <div className="discovery-suggestions">
               <span>
-                {t.createRequestPrompt}
-                <ArrowUpRight size={14} />
+                {history.length ? (
+                  <>
+                    <Clock3 size={13} />
+                    {tr("Недавнее:")}
+                  </>
+                ) : (
+                  tr("Например:")
+                )}
               </span>
-            </button>
-            <span className="hero-link-divider" />
-            {deliveryEnabled ? (
-              <Link to="/delivery">
-                <span>{t.deliveryPrompt}</span>{" "}
+              {(history.length
+                ? history.slice(0, 3)
+                : [tr("Уборка"), tr("Домашняя еда"), tr("Кондиционер")]
+              ).map((term) => (
+                <button key={term} onClick={() => find(term)}>
+                  {term}
+                </button>
+              ))}
+              {history.length > 0 && (
+                <button
+                  className="clear-history"
+                  aria-label={tr("Очистить историю поиска")}
+                  onClick={() => {
+                    setHistory([]);
+                    try {
+                      localStorage.removeItem("blizu.search-history");
+                    } catch {}
+                  }}
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+            <div className="discovery-hero-links">
+              <button onClick={() => create("request")}>
+                {t.needHelp}{" "}
                 <span>
-                  <span>{t.deliveryAction}</span>
+                  {t.createRequestPrompt}
                   <ArrowUpRight size={14} />
                 </span>
-              </Link>
-            ) : (
-              <Link to={orderHelpPath}>
-                <span>
-                  <Package size={19} aria-hidden="true" />
-                  <span className="hero-order-help">{t.orderHelp}</span>
-                  <ArrowUpRight size={14} />
-                </span>
-              </Link>
-            )}
+              </button>
+              <span className="hero-link-divider" />
+              {deliveryEnabled ? (
+                <Link to="/delivery">
+                  <span>{t.deliveryPrompt}</span>{" "}
+                  <span>
+                    <span>{t.deliveryAction}</span>
+                    <ArrowUpRight size={14} />
+                  </span>
+                </Link>
+              ) : (
+                <Link to={orderHelpPath}>
+                  <span>
+                    <Package size={19} aria-hidden="true" />
+                    <span className="hero-order-help">{t.orderHelp}</span>
+                    <ArrowUpRight size={14} />
+                  </span>
+                </Link>
+              )}
+            </div>
           </div>
         </div>
       </section>
@@ -808,40 +837,6 @@ export function DiscoverPage({
             <ArrowUpRight size={16} />
           </Link>
         </div>
-        {(!!meta?.stats.imported || meta?.demo) && (
-          <div
-            className="catalog-source-switch"
-            role="group"
-            aria-label={tr("Источник предложений")}
-          >
-            <button
-              type="button"
-              aria-pressed={!filteredSource}
-              onClick={() => update({ source: "" })}
-            >
-              {t.all}
-            </button>
-            {!!meta?.stats.imported && (
-              <button
-                type="button"
-                aria-pressed={telegramOnly}
-                onClick={() => update({ source: "telegram", sort: "newest" })}
-              >
-                <Send size={14} /> {t.fromTelegram}{" "}
-                <span>{meta.stats.imported}</span>
-              </button>
-            )}
-            {meta?.demo && (
-              <button
-                type="button"
-                aria-pressed={demoOnly}
-                onClick={() => update({ source: "demo" })}
-              >
-                {t.demoListings}
-              </button>
-            )}
-          </div>
-        )}
         <div className="catalog-layout">
           <aside
             className="catalog-sidebar"
@@ -851,48 +846,88 @@ export function DiscoverPage({
           </aside>
           <div className="catalog-results" aria-busy={isFetching}>
             <div className="catalog-toolbar">
-              <label className="catalog-sort">
-                <span>{tr("Показывать")}</span>
-                <select
-                  aria-label={t.sortListings}
-                  value={sort}
-                  onChange={(event) => update({ sort: event.target.value })}
+              {(!!meta?.stats.imported || meta?.demo) && (
+                <div
+                  className="catalog-source-switch"
+                  role="group"
+                  aria-label={tr("Источник предложений")}
                 >
-                  {sortingOptions.map(([value, label]) => (
-                    <option value={value} key={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div
-                className="view-switch"
-                role="group"
-                aria-label={tr("Вид каталога")}
-              >
-                {["grid", "list"].map((mode) => (
                   <button
-                    key={mode}
-                    aria-label={mode === "grid" ? tr("Плитка") : tr("Список")}
-                    aria-pressed={view === mode}
-                    onClick={() => {
-                      setView(mode);
-                      try {
-                        localStorage.setItem("blizu.catalog-view", mode);
-                      } catch {}
-                    }}
+                    type="button"
+                    aria-pressed={!filteredSource}
+                    onClick={() => update({ source: "" })}
                   >
-                    {mode === "grid" ? (
-                      <LayoutGrid size={17} />
-                    ) : (
-                      <List size={18} />
-                    )}
+                    {t.all}
                   </button>
-                ))}
+                  {!!meta?.stats.imported && (
+                    <button
+                      type="button"
+                      aria-pressed={telegramOnly}
+                      onClick={() => update({ source: "telegram", sort: "newest" })}
+                    >
+                      <Send size={14} /> {t.fromTelegram}{" "}
+                      <span>{meta.stats.imported}</span>
+                    </button>
+                  )}
+                  {meta?.demo && (
+                    <button
+                      type="button"
+                      aria-pressed={demoOnly}
+                      onClick={() => update({ source: "demo" })}
+                    >
+                      {t.demoListings}
+                    </button>
+                  )}
+                </div>
+              )}
+              <div className="catalog-display-controls">
+                <label className="catalog-sort">
+                  <span>{t.filterSort}</span>
+                  <select
+                    aria-label={t.sortListings}
+                    value={sort}
+                    onChange={(event) => update({ sort: event.target.value })}
+                  >
+                    {sortingOptions.map(([value, label]) => (
+                      <option value={value} key={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div
+                  className="view-switch"
+                  role="group"
+                  aria-label={tr("Вид каталога")}
+                >
+                  {["grid", "list"].map((mode) => (
+                    <button
+                      key={mode}
+                      aria-label={mode === "grid" ? tr("Плитка") : tr("Список")}
+                      aria-pressed={view === mode}
+                      onClick={() => {
+                        setView(mode);
+                        try {
+                          localStorage.setItem("blizu.catalog-view", mode);
+                        } catch {}
+                      }}
+                    >
+                      {mode === "grid" ? (
+                        <LayoutGrid size={17} />
+                      ) : (
+                        <List size={18} />
+                      )}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
             {chips.length > 0 && (
-              <div className="discovery-filter-chips">
+              <div
+                className="discovery-filter-chips"
+                role="group"
+                aria-label={tr("Применённые фильтры")}
+              >
                 {chips.map((chip) => (
                   <button
                     key={chip.label}
@@ -903,6 +938,15 @@ export function DiscoverPage({
                     <X size={13} />
                   </button>
                 ))}
+                {hasRefinements && (
+                  <button
+                    type="button"
+                    className="catalog-clear-filters"
+                    onClick={clearRefinements}
+                  >
+                    {tr("Очистить фильтры")}
+                  </button>
+                )}
               </div>
             )}
             {isPending ? (
@@ -927,6 +971,7 @@ export function DiscoverPage({
                     key={item.id}
                     listing={item}
                     leadPhoto={index === 0}
+                    labelIllustration
                     compared={market.compared.some(
                       (other) => other.id === item.id,
                     )}

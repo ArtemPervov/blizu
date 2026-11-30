@@ -165,6 +165,7 @@ export function ListingCard({
   compared = false,
   leadPhoto = false,
   editable = false,
+  labelIllustration = false,
 }: {
   listing: Listing;
   immersive?: boolean;
@@ -172,6 +173,7 @@ export function ListingCard({
   compared?: boolean;
   leadPhoto?: boolean;
   editable?: boolean;
+  labelIllustration?: boolean;
 }) {
   const tr = useUiText();
   const location = useLocation();
@@ -240,6 +242,12 @@ export function ListingCard({
             fetchPriority={leadPhoto && activeIndex === 0 ? "high" : undefined}
           />
         </Link>
+        {labelIllustration &&
+          !listing.source &&
+          !listing.photos?.length &&
+          image.startsWith("/images/") && (
+            <span className="catalog-photo-credit">{tr("Иллюстрация")}</span>
+          )}
         {immersive && photoActive && (
           <Suspense fallback={null}>
             <ParticleScene variant="photo" imageUrl={image} />
