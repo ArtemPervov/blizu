@@ -888,6 +888,11 @@ test("request → private offer → atomic selection → order, contacts and ser
       })
       .expect(201);
     const offerId = submitted.body.id;
+    const savedOffer = f.store.get<{ createdAt: string }>("SELECT createdAt FROM offers WHERE id=?", offerId)!;
+    assert.equal(
+      (await customer.get(`/api/requests/${id}`).expect(200)).body.item.firstResponseAt,
+      savedOffer.createdAt,
+    );
     await provider
       .post(`/api/requests/${id}/offers`)
       .send({
@@ -1020,6 +1025,9 @@ test("photo evidence is private, invalid photos rejected, arbiter resolution is 
     await arbiter.post(`/api/incidents/${id}/resolve`).send(body).expect(409);
     const detail = (await customer.get("/api/orders/order-demo")).body;
     assert.equal(detail.order.status, "resolved");
+    assert.equal(detail.order.closedAt, detail.order.updatedAt);
+    assert.equal(detail.incident.initiatorId, "demo-customer");
+    assert.deepEqual(JSON.parse(detail.incident.photoUrls), [`/api/incidents/${id}/evidence`]);
     assert.equal(detail.incident.refundAmount, 48);
     assert.equal(detail.incident.status, "closed");
     assert.equal(
@@ -1129,6 +1137,9 @@ test("a delivery follows the whole route and only its customer confirms receipt"
       .expect(200);
     const detail = (await customer.get(`/api/orders/${id}`)).body;
     assert.equal(detail.order.status, "completed");
+    assert.equal(detail.order.logisticianId, "demo-provider");
+    assert.equal(detail.order.logisticsStatus, "handed_over");
+    assert.equal(detail.order.closedAt, detail.order.updatedAt);
     assert.equal(detail.events.length, 5);
     assert.equal(f.checkStaleOrders(), 0);
   } finally {

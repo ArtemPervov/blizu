@@ -7,6 +7,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   BadgeCheck,
+  BarChart3,
   BookOpen,
   Check,
   Eye,
@@ -30,6 +31,7 @@ import {
 } from "../shared/operator";
 import { api, date, json, useAuth, useToast } from "./lib";
 import { listingPrice, listingCity } from "./listing-format";
+import { OperatorMetrics } from "./components/OperatorMetrics";
 import {
   Empty,
   ErrorState,
@@ -153,6 +155,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
   const tr = useUiText();
   const { user, loading } = useAuth();
   const [params, setParams] = useSearchParams();
+  const showMetrics = params.get("tab") === "metrics";
   const tab = (
     tabs.some((t) => t.id === params.get("tab"))
       ? params.get("tab")!
@@ -185,7 +188,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
   const { data, isPending, isFetching, error, refetch } = useQuery({
     queryKey: ["operator", tab, query.toString(), user?.id],
     queryFn: () => api<OperatorPageResult<Row>>(`/operator/${tab}?${query}`),
-    enabled: !!user?.isOperator,
+    enabled: !!user?.isOperator && !showMetrics,
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[1] === tab &&
       previousQuery.queryKey[3] === user?.id
@@ -343,7 +346,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
         {tabs.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
-            aria-pressed={tab === id}
+            aria-pressed={!showMetrics && tab === id}
             onClick={() => selectTab(id)}
           >
             <Icon size={16} />
@@ -353,7 +356,13 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
             )}
           </button>
         ))}
+        <button aria-pressed={showMetrics} onClick={() => setParams({ tab: "metrics" })}>
+          <BarChart3 size={16} aria-hidden="true" />
+          {tr("ui.productMetrics")}
+        </button>
       </nav>
+      {showMetrics && <OperatorMetrics userId={user.id} />}
+      <div hidden={showMetrics}>
       <div className="operator-toolbar glass-panel">
         <form
           role="search"
@@ -784,6 +793,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
           "ui.blocksAndVisibilityChangesAreReversibleOrder",
         )}
       </p>
+      </div>
       {change && (
         <ChangeModal change={change} onClose={() => setChange(null)} />
       )}

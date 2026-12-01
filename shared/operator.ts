@@ -55,6 +55,25 @@ export type OperatorSummary = {
   openReports: number;
   totalReports: number;
 };
+export const metricPeriods = ["7", "30", "90"] as const;
+export type MetricPeriod = (typeof metricPeriods)[number];
+export type ProductMetrics = {
+  from: string;
+  to: string;
+  newAccounts: number;
+  newListings: number;
+  requests: number;
+  offers: number;
+  deals: number;
+  closedDeals: number;
+  response: {
+    answered: number;
+    averageMinutes: number | null;
+    measured: number;
+    withinFourHours: number;
+    overdueWithoutReply: number;
+  };
+};
 export type OperatorPageResult<T> = {
   items: T[];
   total: number;

@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { randomUUID, randomBytes, scryptSync } from "node:crypto";
 import { createCatalogMatcher } from "./catalog-keywords.js";
+import { migrateCoreSchema } from "./core-schema.js";
 
 export class Store {
   db: DatabaseSync;
@@ -62,7 +63,7 @@ export class Store {
       CREATE INDEX IF NOT EXISTS orders_parties ON orders(customerId,providerId);
       CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expiresAt);
     `);
-    this.transaction(() =>
+    this.transaction(() => {
       this.db.exec(`
       CREATE TABLE IF NOT EXISTS operator_access (userId TEXT PRIMARY KEY REFERENCES users(id), createdAt TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS account_restrictions (userId TEXT PRIMARY KEY REFERENCES users(id), operatorId TEXT NOT NULL REFERENCES users(id), reason TEXT NOT NULL, createdAt TEXT NOT NULL);
@@ -134,9 +135,9 @@ export class Store {
         expiresAt TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS auth_denials_expiry ON auth_denials(expiresAt);
-      PRAGMA user_version=8;
-    `),
-    );
+    `);
+      migrateCoreSchema(this.db);
+    });
   }
   all<T>(sql: string, ...params: SQLInputValue[]): T[] {
     return this.db.prepare(sql).all(...params) as T[];
@@ -315,7 +316,7 @@ export function seedDemo(store: Store) {
       verified,
     ] of users)
       store.run(
-        "INSERT INTO users VALUES (?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO users (id,name,email,password,city,role,contact,rating,verified,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?)",
         id,
         name,
         email,
@@ -447,7 +448,7 @@ export function seedDemo(store: Store) {
       reviews,
     ] of listings)
       store.run(
-        "INSERT INTO listings VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO listings (id,providerId,title,description,category,city,price,unit,image,tags,reviewCount,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
         String(id),
         String(provider),
         String(title),
@@ -508,7 +509,7 @@ export function seedDemo(store: Store) {
       origin,
     ] of requests)
       store.run(
-        "INSERT INTO requests VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO requests (id,customerId,title,description,category,city,budget,kind,productUrl,origin,status,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
         id,
         "demo-customer",
         title,
@@ -523,7 +524,7 @@ export function seedDemo(store: Store) {
         now(),
       );
     store.run(
-      "INSERT INTO offers VALUES (?,?,?,?,?,?,?)",
+      "INSERT INTO offers (id,requestId,providerId,price,message,eta,createdAt) VALUES (?,?,?,?,?,?,?)",
       "offer-demo",
       "r-ac",
       "demo-provider",
@@ -533,7 +534,7 @@ export function seedDemo(store: Store) {
       now(),
     );
     store.run(
-      "INSERT INTO orders VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+      "INSERT INTO orders (id,customerId,providerId,requestId,title,kind,city,price,status,createdAt,updatedAt,logisticianId,logisticsStatus) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
       "order-demo",
       "demo-customer",
       "demo-logistic",
@@ -545,7 +546,10 @@ export function seedDemo(store: Store) {
       "in_transit",
       now(),
       now(),
+      "demo-logistic",
+      "in_transit",
     );
+    store.run("UPDATE users SET canDeliver=1 WHERE id='demo-logistic'");
     store.event(
       "order-demo",
       "confirmed",

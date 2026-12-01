@@ -13,8 +13,9 @@ import {
   operatorAccessSql,
   VISIBLE_LISTING_SQL,
 } from "./moderation.js";
-import { AUDIT_ACTIONS, REPORT_CATEGORIES } from "../shared/operator.js";
+import { AUDIT_ACTIONS, REPORT_CATEGORIES, metricPeriods } from "../shared/operator.js";
 import { attachListingSources } from "./listing-sources.js";
+import { readProductMetrics } from "./product-metrics.js";
 
 const reason = z
   .string()
@@ -153,6 +154,10 @@ export function registerOperatorRoutes(
       totalReports: count("SELECT COUNT(*) total FROM reports"),
     }),
   );
+  router.get("/metrics", (req, res) => {
+    const days = z.enum(metricPeriods).default("30").parse(req.query.days);
+    res.json(readProductMetrics(store, days));
+  });
   router.get("/users", (req, res) => {
     const input = pageQuery
       .extend({

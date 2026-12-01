@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "./app.js";
 import { Store } from "./db.js";
+import { coreSchemaVersion } from "./core-schema.js";
 import { provisionOperator } from "./provision-operator.js";
 
 const reason = "Проверено командой: обнаружено нарушение правил сервиса.";
@@ -54,11 +55,11 @@ test("operator access is separate from public roles and enforced on every route"
     } finally {
       isolated.close();
     }
-    for (const path of ["summary", "users", "listings", "reports", "audit"])
+    for (const path of ["summary", "metrics", "users", "listings", "reports", "audit"])
       await request(f.app).get(`/api/operator/${path}`).expect(401);
     for (const role of ["customer", "provider", "arbiter"]) {
       const agent = await login(f.app, role);
-      for (const path of ["summary", "users", "listings", "reports", "audit"])
+      for (const path of ["summary", "metrics", "users", "listings", "reports", "audit"])
         await agent.get(`/api/operator/${path}`).expect(403);
       await agent
         .patch("/api/operator/users/demo-provider")
@@ -70,6 +71,10 @@ test("operator access is separate from public roles and enforced on every route"
     assert.equal(me.isOperator, true);
     assert.equal(me.role, "customer");
     await op.get("/api/orders/order-demo").expect(403);
+    const metrics = (await op.get("/api/operator/metrics?days=7").expect(200)).body;
+    assert.equal(metrics.newAccounts, 0);
+    assert.equal(metrics.requests, 0);
+    await op.get("/api/operator/metrics?days=365").expect(400);
     const users = (await op.get("/api/operator/users").expect(200)).body;
     assert.ok(users.items.length > 0);
     assert.ok(
@@ -471,7 +476,7 @@ test("operator search and pagination are bounded, stable and parameterized", asy
   }
 });
 
-test("schema upgrade preserves existing data and sessions; operator provisioning is explicit and persistent", async () => {
+test("schema initialization restores missing operator tables and preserves data and sessions", async () => {
   const dir = mkdtempSync(join(tmpdir(), "blizu-operator-upgrade-"));
   const path = join(dir, "data.sqlite");
   let store = new Store(path);
@@ -481,13 +486,13 @@ test("schema upgrade preserves existing data and sessions; operator provisioning
     const session = (await customer.get("/api/auth/me").expect(200)).body.user
       .id;
     store.db.exec(
-      "DROP TABLE auth_flows; DROP TABLE auth_denials; DROP TABLE auth_identities; DROP TABLE charter_acceptances; DROP TABLE listing_edits; DROP TABLE user_profiles; DROP TABLE operator_audit; DROP TABLE reports; DROP TABLE listing_moderation; DROP TABLE account_restrictions; DROP TABLE operator_access; DELETE FROM users WHERE id='demo-operator'; PRAGMA user_version=1;",
+      "DROP TABLE operator_audit; DROP TABLE reports; DROP TABLE listing_moderation; DROP TABLE account_restrictions; DROP TABLE operator_access; DELETE FROM users WHERE id='demo-operator';",
     );
     store.close();
     store = new Store(path);
     assert.equal(
       store.get<{ user_version: number }>("PRAGMA user_version")!.user_version,
-      8,
+      coreSchemaVersion,
     );
     assert.ok(store.get("SELECT id FROM users WHERE id=?", session));
     assert.ok(store.get("SELECT token FROM sessions WHERE userId=?", session));

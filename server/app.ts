@@ -344,21 +344,23 @@ export function createApp(options: AppOptions = {}) {
       throw new HttpError(403, "У вас нет доступа к этому заказу.");
     return order;
   }
-  function openIncident(order: Order, description: string, evidence = "") {
+  function openIncident(order: Order, description: string, evidence = "", initiatorId: string | null = null) {
     if (store.get("SELECT id FROM incidents WHERE orderId=?", order.id))
       throw new HttpError(409, "Инцидент по этому заказу уже существует.");
     const id = randomUUID();
     store.run(
-      "INSERT INTO incidents (id,orderId,description,evidence,previousStatus,createdAt) VALUES (?,?,?,?,?,?)",
+      "INSERT INTO incidents (id,orderId,description,evidence,previousStatus,createdAt,initiatorId,photoUrls) VALUES (?,?,?,?,?,?,?,?)",
       id,
       order.id,
       description,
       evidence,
       order.status,
       now(),
+      initiatorId,
+      JSON.stringify(evidence ? [`/api/incidents/${id}/evidence`] : []),
     );
     store.run(
-      "UPDATE orders SET status=?,updatedAt=? WHERE id=?",
+      "UPDATE orders SET status=?,updatedAt=?,closedAt=NULL WHERE id=?",
       "disputed",
       now(),
       order.id,
@@ -698,21 +700,22 @@ export function createApp(options: AppOptions = {}) {
       String(item.id),
     );
     const ownerBlocked = isBlocked(store, String(item.providerId));
+    const unavailable = hidden || ownerBlocked || item.status !== "published";
     if (
-      (hidden || ownerBlocked) &&
+      unavailable &&
       viewer?.id !== item.providerId &&
       !viewer?.isOperator
     )
       throw new HttpError(404, "Предложение не найдено.");
     const listingContact =
-      !hidden && !ownerBlocked
+      !unavailable
         ? store.get<{ telegram: string; viber: string }>(
             "SELECT telegram,viber FROM listing_contacts WHERE listingId=?",
             String(item.id),
           )
         : undefined;
     const providerProfile =
-      !hidden && !ownerBlocked
+      !unavailable
         ? profileDetails(String(item.providerId))
         : undefined;
     const publicContact =
@@ -1009,7 +1012,7 @@ export function createApp(options: AppOptions = {}) {
     const id = randomUUID();
     store.transaction(() => {
       store.run(
-        "INSERT INTO requests VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO requests (id,customerId,title,description,category,city,budget,kind,productUrl,origin,status,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
         id,
         req.user!.id,
         input.title,
@@ -1094,7 +1097,7 @@ export function createApp(options: AppOptions = {}) {
       const id = randomUUID();
       store.transaction(() => {
         store.run(
-          "INSERT INTO offers VALUES (?,?,?,?,?,?,?)",
+          "INSERT INTO offers (id,requestId,providerId,price,message,eta,createdAt) VALUES (?,?,?,?,?,?,?)",
           id,
           item.id,
           req.user!.id,
@@ -1140,7 +1143,7 @@ export function createApp(options: AppOptions = {}) {
       );
       if (!changed.changes) throw new HttpError(409, "Исполнитель уже выбран.");
       store.run(
-        "INSERT INTO orders VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO orders (id,customerId,providerId,requestId,title,kind,city,price,status,createdAt,updatedAt,logisticianId,logisticsStatus) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
         id,
         item.customerId,
         offer.providerId,
@@ -1152,7 +1155,11 @@ export function createApp(options: AppOptions = {}) {
         "confirmed",
         now(),
         now(),
+        item.kind === "delivery" ? offer.providerId : null,
+        item.kind === "delivery" ? "pending" : null,
       );
+      if (item.kind === "delivery")
+        store.run("UPDATE users SET canDeliver=1 WHERE id=? AND canDeliver=0", offer.providerId);
       store.event(
         id,
         "confirmed",
@@ -1246,10 +1253,19 @@ export function createApp(options: AppOptions = {}) {
           : "Этот статус обновляет исполнитель.",
       );
     store.transaction(() => {
+      const updatedAt = now();
+      const deliveryStatuses = {
+        in_progress: "pending",
+        in_transit: "in_transit",
+        arrived: "ready_for_pickup",
+        completed: "handed_over",
+      } as const;
       store.run(
-        "UPDATE orders SET status=?,updatedAt=? WHERE id=?",
+        "UPDATE orders SET status=?,updatedAt=?,logisticsStatus=?,closedAt=? WHERE id=?",
         input.status,
-        now(),
+        updatedAt,
+        order.kind === "delivery" ? deliveryStatuses[input.status] : null,
+        input.status === "completed" ? updatedAt : null,
         order.id,
       );
       store.event(
@@ -1334,7 +1350,7 @@ export function createApp(options: AppOptions = {}) {
         writeFileSync(resolve(uploadDir, evidence), b);
       }
       const id = store.transaction(() =>
-        openIncident(order, description, evidence),
+        openIncident(order, description, evidence, req.user!.id),
       );
       res.status(201).json({ id });
     },
@@ -1387,6 +1403,7 @@ export function createApp(options: AppOptions = {}) {
           "Сумма должна соответствовать решению и стоимости заказа.",
         );
       store.transaction(() => {
+        const closedAt = now();
         store.run(
           "UPDATE incidents SET status='closed',resolution=?,decision=?,refundAmount=? WHERE id=?",
           input.resolution,
@@ -1395,8 +1412,9 @@ export function createApp(options: AppOptions = {}) {
           incident.id,
         );
         store.run(
-          "UPDATE orders SET status='resolved',updatedAt=? WHERE id=?",
-          now(),
+          "UPDATE orders SET status='resolved',updatedAt=?,closedAt=? WHERE id=?",
+          closedAt,
+          closedAt,
           order.id,
         );
         if (order.requestId)

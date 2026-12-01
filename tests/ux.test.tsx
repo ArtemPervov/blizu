@@ -1067,7 +1067,7 @@ test("orders restore filters from a link, search real orders, sort prices and re
     ["disputed-order", "Ремонт техники", 90, "disputed"],
   ]) {
     fixture.store.run(
-      "INSERT INTO orders VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+      "INSERT INTO orders (id,customerId,providerId,requestId,title,kind,city,price,status,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
       id,
       "demo-customer",
       "demo-provider",
@@ -1453,6 +1453,27 @@ test("operator page denies ordinary users and moderators can hide a listing with
   await waitFor(() =>
     assert.ok(screen.getByText("В каталоге", { selector: ".operator-badge" })),
   );
+});
+
+test("operators can open marketplace metrics and change the reporting window", async () => {
+  await agent.post("/api/auth/demo").send({ role: "operator" }).expect(200);
+  const baseFetch = globalThis.fetch;
+  const periods: string[] = [];
+  globalThis.fetch = (input, init) => {
+    const url = new URL(String(input), "http://blizu.test");
+    if (url.pathname === "/api/operator/metrics") periods.push(url.searchParams.get("days")!);
+    return baseFetch(input, init);
+  };
+  mount("/operator");
+  fireEvent.click(await screen.findByRole("button", { name: "Метрики площадки" }));
+  const metrics = within(await screen.findByRole("region", { name: "Метрики площадки" }));
+  assert.ok(await metrics.findByText("Первый отклик за 4 часа"));
+  const period = within(metrics.getByRole("group", { name: "Период отчёта" }));
+  fireEvent.click(period.getByRole("button", { name: "7 дней" }));
+  assert.equal(period.getByRole("button", { name: "7 дней" }).getAttribute("aria-pressed"), "true");
+  await metrics.findByText("Первый отклик за 4 часа");
+  assert.deepEqual(periods.slice(0, 2), ["30", "7"]);
+  assert.equal(screen.queryByRole("search", { name: "Поиск в панели" }), null);
 });
 
 test("a guest report resumes after sign-in and operator review hides the target and notifies its reporter", async () => {
