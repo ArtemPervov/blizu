@@ -1,0 +1,246 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import type { Express, RequestHandler, Response } from "express";
+import { z } from "zod";
+import {
+  charterVersion,
+  memberCities,
+  signInProviders,
+  type AuthResult,
+  type MembershipInfo,
+  type SignInProvider,
+} from "../shared/membership.js";
+import type { User } from "../shared/types.js";
+import type { AuthRequest } from "./app.js";
+import { now, type Store } from "./db.js";
+import { HttpError } from "./errors.js";
+import { isBlocked } from "./moderation.js";
+import type { MembershipConfig, VerifiedIdentity } from "./oidc.js";
+
+const flowCookie = "blizu_oidc";
+const denialCookie = "blizu_sign_in_denial";
+const flowTtl = 10 * 60 * 1000;
+const oauthOnly = "oidc-login-only";
+const loginEmailSuffix = "@login.blizu.invalid";
+const randomToken = () => randomBytes(32).toString("base64url");
+export const tokenDigest = (token: string) => createHash("sha256").update(token).digest("hex");
+const denialCookies = (secure: boolean) => ({ httpOnly: true, secure, sameSite: "lax", path: "/api" } as const);
+
+type FlowRow = {
+  state: string;
+  nonce: string;
+  verifier: string;
+  userId: string | null;
+  sessionToken: string | null;
+};
+
+export function pendingCharter(store: Store, user: User, enabled: boolean) {
+  const needsCharter = enabled || (!user.contact && !!store.get(
+    "SELECT 1 FROM users WHERE id=? AND password=?",
+    user.id,
+    oauthOnly,
+  ));
+  return needsCharter && !store.get(
+    "SELECT 1 FROM charter_acceptances WHERE userId=? AND version=?",
+    user.id,
+    charterVersion,
+  );
+}
+
+export function publicAccountEmail(email: string) {
+  return email.endsWith(loginEmailSuffix) ? "" : email;
+}
+
+export function accountBlockReason(store: Store, userId: string) {
+  return store.get<{ reason: string }>(
+    "SELECT reason FROM account_restrictions WHERE userId=?",
+    userId,
+  )?.reason;
+}
+
+export function recordSignInDenial(store: Store, res: Response, secure: boolean, userId: string) {
+  const token = randomToken();
+  store.run("DELETE FROM auth_denials WHERE expiresAt<=?", now());
+  store.run("INSERT INTO auth_denials (token,userId,expiresAt) VALUES (?,?,?)",
+    tokenDigest(token), userId, new Date(Date.now() + flowTtl).toISOString());
+  res.cookie(denialCookie, token, { ...denialCookies(secure), maxAge: flowTtl });
+}
+
+export function clearSignInDenial(res: Response, secure: boolean) {
+  res.clearCookie(denialCookie, denialCookies(secure));
+}
+
+export function readSignInDenial(store: Store, req: AuthRequest) {
+  const token = req.cookies[denialCookie];
+  return typeof token === "string" ? store.get<{ reason: string }>(
+    `SELECT r.reason FROM auth_denials d JOIN account_restrictions r ON r.userId=d.userId
+     WHERE d.token=? AND d.expiresAt>?`, tokenDigest(token), now(),
+  ) : undefined;
+}
+
+export function membershipInfo(config?: MembershipConfig): MembershipInfo | undefined {
+  if (!config) return;
+  return {
+    charterVersion,
+    providers: signInProviders.filter((name) => !!config.providers[name]),
+    supportEmail: config.supportEmail,
+  };
+}
+
+type ResolvedIdentity = { result: "sign-in"; userId: string } | { result: AuthResult };
+
+function resolveIdentity(
+  store: Store,
+  provider: SignInProvider,
+  identity: VerifiedIdentity,
+  linkUserId: string | null,
+): ResolvedIdentity {
+  return store.transaction(() => {
+    const linked = store.get<{ userId: string }>(
+      "SELECT userId FROM auth_identities WHERE provider=? AND issuer=? AND subject=?",
+      provider, identity.issuer, identity.subject,
+    );
+    if (linkUserId) {
+      if (linked) return { result: linked.userId === linkUserId ? "linked" : "already-linked" };
+      if (store.get("SELECT 1 FROM auth_identities WHERE userId=? AND provider=?", linkUserId, provider))
+        return { result: "already-linked" };
+      store.run(
+        "INSERT INTO auth_identities (provider,issuer,subject,userId,createdAt) VALUES (?,?,?,?,?)",
+        provider, identity.issuer, identity.subject, linkUserId, now(),
+      );
+      return { result: "linked" };
+    }
+    if (linked) return { result: "sign-in", userId: linked.userId };
+    if (identity.email && store.get("SELECT 1 FROM users WHERE email=?", identity.email))
+      return { result: "link-existing" };
+    const id = randomUUID();
+    store.run(
+      `INSERT INTO users (id,name,email,password,city,role,contact,createdAt)
+       VALUES (?,?,?,?,?,'customer','',?)`,
+      id, identity.name, identity.email ?? `${id}${loginEmailSuffix}`, oauthOnly, "", now(),
+    );
+    store.run(
+      "INSERT INTO auth_identities (provider,issuer,subject,userId,createdAt) VALUES (?,?,?,?,?)",
+      provider, identity.issuer, identity.subject, id, now(),
+    );
+    return { result: "sign-in", userId: id };
+  });
+}
+
+export function registerMembership(
+  app: Express,
+  store: Store,
+  config: MembershipConfig,
+  options: {
+    secure: boolean;
+    limiter: RequestHandler;
+    requireSession: RequestHandler;
+    account: (id: string) => User;
+    startSession: (res: Response, id: string) => User;
+  },
+) {
+  const cookies = { httpOnly: true, secure: options.secure, sameSite: "lax", path: "/api/auth" } as const;
+  const callbackFor = (provider: SignInProvider) => new URL(`/api/auth/oauth/${provider}/callback`, config.origin);
+  const activeSession = (req: AuthRequest, flow: FlowRow) =>
+    !!flow.userId && req.user?.id === flow.userId &&
+    typeof req.cookies.blizu_session === "string" &&
+    flow.sessionToken === tokenDigest(req.cookies.blizu_session) &&
+    !!store.get("SELECT 1 FROM sessions WHERE token=? AND userId=? AND expiresAt>?", flow.sessionToken, flow.userId, now()) &&
+    !isBlocked(store, flow.userId);
+
+  app.post("/api/auth/oauth/:provider/start", options.limiter, async (req: AuthRequest, res) => {
+    const name = z.enum(signInProviders).parse(req.params.provider);
+    const provider = config.providers[name];
+    if (!provider) throw new HttpError(404, "Этот способ входа недоступен.");
+    const { intent } = z.object({ intent: z.enum(["sign-in", "link"]) }).parse(req.body);
+    if (intent === "link" && (!req.user || typeof req.cookies.blizu_session !== "string"))
+      throw new HttpError(401, "Войдите в аккаунт, чтобы продолжить.");
+    if (intent === "sign-in" && req.user)
+      throw new HttpError(409, "Вы уже вошли. Привяжите способ входа в профиле.");
+    const token = randomToken();
+    const flow = { state: randomToken(), nonce: randomToken(), verifier: randomToken(), callback: callbackFor(name) };
+    const url = await provider.authorize(flow);
+    store.transaction(() => {
+      store.run("DELETE FROM auth_flows WHERE expiresAt<=?", now());
+      store.run(
+        "INSERT INTO auth_flows (token,provider,state,verifier,nonce,sessionToken,userId,expiresAt) VALUES (?,?,?,?,?,?,?,?)",
+        tokenDigest(token), name, flow.state, flow.verifier, flow.nonce,
+        intent === "link" ? tokenDigest(req.cookies.blizu_session) : null,
+        intent === "link" ? req.user!.id : null,
+        new Date(Date.now() + flowTtl).toISOString(),
+      );
+    });
+    res.cookie(flowCookie, token, { ...cookies, maxAge: flowTtl });
+    res.json({ url: url.href });
+  });
+
+  app.get("/api/auth/oauth/:provider/callback", options.limiter, async (req: AuthRequest, res) => {
+    res.set("Referrer-Policy", "no-referrer");
+    const name = z.enum(signInProviders).safeParse(req.params.provider);
+    const token = req.cookies[flowCookie];
+    const redirect = (result: AuthResult, profile = false) =>
+      res.redirect(303, `${profile ? "/dashboard/profile" : "/"}?auth=${result}`);
+    if (!name.success || typeof token !== "string" || typeof req.query.state !== "string")
+      return redirect("failed");
+    const provider = config.providers[name.data];
+    if (!provider) return redirect("failed");
+    const flow = store.get<FlowRow>(
+      `DELETE FROM auth_flows WHERE token=? AND provider=? AND state=? AND expiresAt>?
+       RETURNING state,nonce,verifier,sessionToken,userId`,
+      tokenDigest(token), name.data, req.query.state, now(),
+    );
+    if (!flow) return redirect("failed");
+    res.clearCookie(flowCookie, cookies);
+    if (flow.userId && !activeSession(req, flow)) return redirect("failed");
+    if (!flow.userId && req.user) return redirect("failed");
+    const callback = callbackFor(name.data);
+    callback.search = new URL(req.originalUrl, config.origin).search;
+    let identity: VerifiedIdentity;
+    try {
+      identity = await provider.verify({ ...flow, callback });
+    } catch {
+      return redirect("failed", !!flow.userId);
+    }
+    if (flow.userId && !activeSession(req, flow)) return redirect("failed");
+    const resolved = resolveIdentity(store, name.data, identity, flow.userId);
+    if (resolved.result !== "sign-in") return redirect(resolved.result, !!flow.userId);
+    if (isBlocked(store, resolved.userId)) {
+      recordSignInDenial(store, res, options.secure, resolved.userId);
+      return redirect("blocked");
+    }
+    const user = options.startSession(res, resolved.userId);
+    return user.charterPending ? redirect("charter") : res.redirect(303, "/");
+  });
+
+  app.get("/api/auth/denial", (req, res) => {
+    const row = readSignInDenial(store, req);
+    res.json({ reason: row?.reason });
+  });
+
+  app.get("/api/auth/identities", options.requireSession, (req: AuthRequest, res) => {
+    const rows = store.all<{ provider: SignInProvider }>(
+      "SELECT provider FROM auth_identities WHERE userId=? ORDER BY provider",
+      req.user!.id,
+    );
+    res.json({ providers: rows.map(({ provider }) => provider) });
+  });
+
+  app.post("/api/auth/charter", options.requireSession, (req: AuthRequest, res) => {
+    const input = z.object({
+      version: z.literal(charterVersion),
+      accepted: z.literal(true),
+      name: z.string().trim().min(2).max(80),
+      city: z.enum(memberCities),
+      contact: z.string().trim().min(3).max(150),
+    }).parse(req.body);
+    const id = req.user!.id;
+    store.transaction(() => {
+      const accepted = store.run(
+        "INSERT INTO charter_acceptances (userId,version,acceptedAt) VALUES (?,?,?) ON CONFLICT DO NOTHING",
+        id, charterVersion, now(),
+      );
+      if (accepted.changes)
+        store.run("UPDATE users SET name=?,city=?,contact=? WHERE id=?", input.name, input.city, input.contact, id);
+    });
+    res.json({ user: options.account(id), membership: membershipInfo(config) });
+  });
+}

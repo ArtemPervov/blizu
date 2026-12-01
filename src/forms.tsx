@@ -15,10 +15,11 @@ import {
   Wrench,
 } from "lucide-react";
 import { CATEGORIES, CITIES, type Listing } from "../shared/types";
-import { api, json, useAuth, useI18n, useToast } from "./lib";
+import { api, ApiError, json, useAuth, useI18n, useToast } from "./lib";
 import { Field, FormError, Modal } from "./components/ui";
 import { categoryName, cityName } from "./market-copy";
 import type { RequestDraft } from "../shared/assistant-stream";
+import { AuthOutcomeModal, ProviderSignIn } from "./components/Membership";
 
 export type CreateKind = "request" | "delivery" | "listing";
 export type CreatePreset = Partial<Listing> & {
@@ -38,10 +39,12 @@ const categoryImage: Record<string, string> = {
 
 export function AuthModal({
   demo,
+  linkExisting = false,
   onClose,
   onSuccess,
 }: {
   demo: boolean;
+  linkExisting?: boolean;
   onClose: () => void;
   onSuccess: () => void;
 }) {
@@ -51,6 +54,10 @@ export function AuthModal({
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const auth = useAuth();
+  const [legacy, setLegacy] = useState(linkExisting);
+  const [denial, setDenial] = useState<{ reason?: string }>();
+  const providers = auth.membership?.providers ?? [];
+  const showPassword = !providers.length || legacy;
   const qc = useQueryClient();
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -58,9 +65,10 @@ export function AuthModal({
     setPending(true);
     const f = new FormData(e.currentTarget);
     try {
-      if (mode === "login")
-        await auth.login(String(f.get("email")), String(f.get("password")));
-      else {
+      if (mode === "login") {
+        const account = await auth.login(String(f.get("email")), String(f.get("password")));
+        if (account.charterPending) return;
+      } else {
         const result = await api("/auth/register", {
           method: "POST",
           body: json(Object.fromEntries(f)),
@@ -71,11 +79,14 @@ export function AuthModal({
       }
       onSuccess();
     } catch (e) {
-      setError((e as Error).message);
+      if (e instanceof ApiError && e.code === "ACCOUNT_BLOCKED")
+        setDenial({ reason: e.reason });
+      else setError((e as Error).message);
     } finally {
       setPending(false);
     }
   }
+  if (denial) return <AuthOutcomeModal result="blocked" reason={denial.reason ?? ""} onClose={onClose} />;
   return (
     <Modal
       title={mode === "login" ? tr("ui.welcomeBack") : tr("ui.joinBlizu")}
@@ -86,7 +97,16 @@ export function AuthModal({
           ? tr("ui.findYourOrdersAndFavoritesHere")
           : tr("ui.connectWithPeopleInMontenegro")}
       </p>
-      <div className="segmented">
+      {linkExisting && <p className="modal-description">{tr("ui.linkExistingAccount")}</p>}
+      {providers.length > 0 && (
+        <>
+          <ProviderSignIn providers={providers} disabled={pending} />
+          <button type="button" className="button secondary full" aria-expanded={showPassword}
+            onClick={() => setLegacy((open) => !open)}
+          >{tr("ui.signInWithExistingPassword")}</button>
+        </>
+      )}
+      {!auth.membership && <div className="segmented">
         <button
           className={mode === "login" ? "active" : ""}
           aria-pressed={mode === "login"}
@@ -107,8 +127,8 @@ export function AuthModal({
         >
           {tr("ui.createAnAccount")}
         </button>
-      </div>
-      <form className="form-stack" onSubmit={submit}>
+      </div>}
+      {showPassword && <form className="form-stack" onSubmit={submit}>
         {mode === "register" && (
           <>
             <Field label={tr("ui.whatShouldWeCallYou")}>
@@ -184,7 +204,7 @@ export function AuthModal({
               : tr("ui.createAnAccount")}
           <ArrowRight size={17} />
         </button>
-      </form>
+      </form>}
       {demo && (
         <div className="demo-login">
           <span>{tr("ui.tryTheDemo")}</span>
@@ -204,8 +224,8 @@ export function AuthModal({
                     setPending(true);
                     setError("");
                     try {
-                      await auth.demoLogin(String(role));
-                      onSuccess();
+                      const account = await auth.demoLogin(String(role));
+                      if (!account.charterPending) onSuccess();
                     } catch (e) {
                       setError((e as Error).message);
                     } finally {

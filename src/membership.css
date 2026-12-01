@@ -1,0 +1,39 @@
+.membership-providers {
+  display: grid;
+  gap: 8px;
+  margin-block: 10px;
+}
+
+.membership-rules {
+  padding-inline-start: 1.3rem;
+  margin-block: 12px 20px;
+  color: var(--muted);
+}
+
+.membership-rules li + li {
+  margin-top: 6px;
+}
+
+.membership-consent {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+
+.membership-consent input {
+  width: 1.15rem;
+  height: 1.15rem;
+  min-height: 0;
+  flex: 0 0 auto;
+  margin-top: 0.1rem;
+  accent-color: var(--accent);
+}
+
+.membership-reason {
+  overflow-wrap: anywhere;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin: 0 0 12px;
+}

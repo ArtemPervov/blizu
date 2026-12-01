@@ -9,12 +9,23 @@ import {
 } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { User } from "../shared/types";
+import type { MembershipInfo } from "../shared/membership";
 import { Check, CircleAlert, X } from "lucide-react";
 import { BrandSpark } from "./components/BrandIllustration";
 import { translateUi } from "./ui-translations";
 import { availableLanguages, localeCatalogs, type Language } from "./locales";
 
 export type { Language } from "./locales";
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public code?: string,
+    public reason?: string,
+  ) {
+    super(message);
+  }
+}
 
 export async function api<T = Record<string, unknown>>(
   path: string,
@@ -47,7 +58,11 @@ export async function api<T = Record<string, unknown>>(
     );
   }
   if (!response.ok)
-    throw new Error(result.error ?? translateUi(preferredLanguage(), "ui.theRequestFailed"));
+    throw new ApiError(
+      result.error ?? translateUi(preferredLanguage(), "ui.theRequestFailed"),
+      result.code,
+      result.reason,
+    );
   return result as T;
 }
 export const json = (data: unknown) => JSON.stringify(data);
@@ -128,11 +143,22 @@ const dictionary = {
   },
 };
 
+type SessionInfo = { user: User | null; membership?: MembershipInfo };
+type CharterInput = {
+  name: string;
+  city: string;
+  contact: string;
+  version: string;
+  accepted: boolean;
+};
 type AuthContextValue = {
   user: User | null;
+  pendingUser: User | null;
+  membership?: MembershipInfo;
   loading: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  demoLogin: (role: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<User>;
+  demoLogin: (role: string) => Promise<User>;
+  acceptCharter: (input: CharterInput) => Promise<User>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 };
@@ -141,34 +167,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   const { data, isPending } = useQuery({
     queryKey: ["me"],
-    queryFn: () => api<{ user: User | null }>("/auth/me"),
+    queryFn: () => api<SessionInfo>("/auth/me"),
     retry: false,
   });
   const refresh = async () => {
     await qc.invalidateQueries({ queryKey: ["me"] });
   };
   const setAuth = async (path: string, body: unknown) => {
-    const result = await api<{ user: User }>(path, {
+    const result = await api<{ user: User; membership?: MembershipInfo }>(path, {
       method: "POST",
       body: json(body),
     });
     await qc.cancelQueries();
     qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
     qc.setQueryData(["me"], result);
+    return result.user;
   };
   return (
     <AuthContext.Provider
       value={{
-        user: data?.user ?? null,
+        user: data?.user?.charterPending ? null : data?.user ?? null,
+        pendingUser: data?.user?.charterPending ? data.user : null,
+        membership: data?.membership,
         loading: isPending,
         refresh,
         login: (email, password) => setAuth("/auth/login", { email, password }),
         demoLogin: (role) => setAuth("/auth/demo", { role }),
+        acceptCharter: (input) => setAuth("/auth/charter", input),
         logout: async () => {
           await api("/auth/logout", { method: "POST" });
           await qc.cancelQueries();
           qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
-          qc.setQueryData(["me"], { user: null });
+          qc.setQueryData<SessionInfo>(["me"], (session) => ({ ...session, user: null }));
         },
       }}
     >

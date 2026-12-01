@@ -84,6 +84,7 @@ export type User = {
   rating: number;
   verified: boolean;
   isOperator: boolean;
+  charterPending?: boolean;
 };
 export type AccountProfile = Pick<User, "name" | "city" | "contact"> & {
   bio: string;
@@ -114,6 +115,7 @@ export type Listing = {
   photos?: string[];
   source?: ListingSource;
   publicContact?: { telegram: string; viber: string };
+  contactsRequireCharter?: boolean;
 };
 export type ListingSource = {
   kind: "telegram";

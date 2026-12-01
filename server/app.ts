@@ -8,7 +8,6 @@ import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import multer from "multer";
 import {
-  createHash,
   randomBytes,
   randomUUID,
   scrypt,
@@ -48,6 +47,18 @@ import { maxListingPhotoBytes, maxListingPhotos } from "../shared/listing-edit.j
 import { createListingPreviews } from "./listing-previews.js";
 import { registerConversationRoutes } from "./listing-conversations.js";
 import { registerAssistant, type AssistantConfig } from "./assistant.js";
+import {
+  accountBlockReason,
+  clearSignInDenial,
+  membershipInfo,
+  pendingCharter,
+  publicAccountEmail,
+  readSignInDenial,
+  recordSignInDenial,
+  registerMembership,
+  tokenDigest,
+} from "./membership.js";
+import type { MembershipConfig } from "./oidc.js";
 
 const scryptAsync = promisify(scrypt);
 const userSelect = "id,name,email,city,role,contact,rating,verified";
@@ -146,6 +157,7 @@ export type AppOptions = {
   staleHours?: number;
   deliveryEnabled?: boolean;
   assistant?: AssistantConfig;
+  membership?: MembershipConfig;
 };
 
 export async function passwordHash(password: string) {
@@ -162,15 +174,21 @@ async function passwordMatches(password: string, hash: string) {
     timingSafeEqual(calculated, original)
   );
 }
-const digest = (value: string) =>
-  createHash("sha256").update(value).digest("hex");
-
 export function createApp(options: AppOptions = {}) {
   const dataDir = resolve(options.dataDir ?? "data");
   const store = options.store ?? new Store(resolve(dataDir, "blizu.sqlite"));
   const demo = options.demo ?? false;
   const production = options.production ?? false;
   const deliveryEnabled = options.deliveryEnabled ?? false;
+  const membership = membershipInfo(options.membership);
+  const shapeAccount = (user: User): User => ({
+    ...user,
+    email: publicAccountEmail(user.email),
+    verified: Boolean(user.verified),
+    isOperator: Boolean(user.isOperator),
+    ...(pendingCharter(store, user, !!membership) && { charterPending: true }),
+  });
+  const marketAccount = (req: AuthRequest) => req.user?.charterPending ? undefined : req.user;
   const publicListings = deliveryEnabled
     ? VISIBLE_LISTING_SQL
     : `${VISIBLE_LISTING_SQL} AND NOT (l.id='l-delivery' AND u.id='demo-logistic')`;
@@ -245,22 +263,24 @@ export function createApp(options: AppOptions = {}) {
           .join(
             ",",
           )},${operatorAccessSql("u")} isOperator FROM sessions s JOIN users u ON u.id=s.userId WHERE s.token=? AND s.expiresAt>? AND NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.userId=u.id)`,
-        digest(token),
+        tokenDigest(token),
         now(),
       );
-      if (user)
-        req.user = {
-          ...user,
-          verified: Boolean(user.verified),
-          isOperator: Boolean(user.isOperator),
-        };
+      if (user) req.user = shapeAccount(user);
     }
     next();
   });
-  const requireUser = (req: AuthRequest, _res: Response, next: NextFunction) =>
-    req.user
-      ? next()
-      : next(new HttpError(401, "Войдите в аккаунт, чтобы продолжить."));
+  const requireSession = (req: AuthRequest, _res: Response, next: NextFunction) => {
+    if (req.user) return next();
+    const denial = membership && readSignInDenial(store, req);
+    return next(denial
+      ? new HttpError(403, "Аккаунт заблокирован. Обратитесь в поддержку сервиса.", { code: "ACCOUNT_BLOCKED", reason: denial.reason })
+      : new HttpError(401, "Войдите в аккаунт, чтобы продолжить."));
+  };
+  const requireUser = (req: AuthRequest, res: Response, next: NextFunction) =>
+    req.user?.charterPending
+      ? next(new HttpError(403, "Примите Хартию участника, чтобы продолжить.", { code: "CHARTER_REQUIRED" }))
+      : requireSession(req, res, next);
   const role =
     (required: string) =>
     (req: AuthRequest, _res: Response, next: NextFunction) =>
@@ -281,16 +301,20 @@ export function createApp(options: AppOptions = {}) {
     message: { error: "Слишком много попыток. Попробуйте через 15 минут." },
   });
   function startSession(res: Response, userId: string) {
-    if (isBlocked(store, userId))
+    if (isBlocked(store, userId)) {
+      if (membership) recordSignInDenial(store, res, production, userId);
       throw new HttpError(
         403,
         "Аккаунт заблокирован. Обратитесь в поддержку сервиса.",
+        membership ? { code: "ACCOUNT_BLOCKED", reason: accountBlockReason(store, userId) } : undefined,
       );
+    }
+    if (membership) clearSignInDenial(res, production);
     const token = randomBytes(32).toString("hex");
     store.run("DELETE FROM sessions WHERE expiresAt<?", now());
     store.run(
       "INSERT INTO sessions VALUES (?,?,?)",
-      digest(token),
+      tokenDigest(token),
       userId,
       new Date(Date.now() + 7 * 86400000).toISOString(),
     );
@@ -301,15 +325,13 @@ export function createApp(options: AppOptions = {}) {
       maxAge: 7 * 86400000,
       path: "/",
     });
-    const user = store.get<User>(
+    return account(userId);
+  }
+  function account(userId: string) {
+    return shapeAccount(store.get<User>(
       `SELECT ${userSelect},${operatorAccessSql("users")} isOperator FROM users WHERE id=?`,
       userId,
-    )!;
-    return {
-      ...user,
-      verified: Boolean(user.verified),
-      isOperator: Boolean(user.isOperator),
-    };
+    )!);
   }
   function accessibleOrder(id: string, user: User): Order {
     const order = store.get<Order>(`${ordersSelect} WHERE o.id=?`, id);
@@ -403,8 +425,16 @@ export function createApp(options: AppOptions = {}) {
     }),
   );
   app.get("/api/auth/me", (req: AuthRequest, res) =>
-    res.json({ user: req.user ?? null }),
+    res.json({ user: req.user ?? null, membership }),
   );
+  if (options.membership)
+    registerMembership(app, store, options.membership, {
+      secure: production,
+      limiter: authLimiter,
+      requireSession,
+      account,
+      startSession,
+    });
   const profileDetails = (userId: string) =>
     store.get<ProfileDetails>(
       "SELECT bio,telegram,viber,showListingContacts FROM user_profiles WHERE userId=?",
@@ -458,6 +488,7 @@ export function createApp(options: AppOptions = {}) {
     });
   });
   app.post("/api/auth/register", authLimiter, async (req, res) => {
+    if (membership) throw new HttpError(403, "Для регистрации выберите Telegram или Google.");
     const input = z
       .object({
         name: text(2, 80),
@@ -502,10 +533,10 @@ export function createApp(options: AppOptions = {}) {
     // Run scrypt even for unknown emails to avoid a fast account enumeration path.
     const valid = await passwordMatches(
       input.password,
-      user?.password ?? `${"0".repeat(32)}:${"0".repeat(128)}`,
+      user?.password.includes(":") ? user.password : `${"0".repeat(32)}:${"0".repeat(128)}`,
     );
     if (!user || !valid) throw new HttpError(401, "Неверный email или пароль.");
-    res.json({ user: startSession(res, user.id) });
+    res.json({ user: startSession(res, user.id), membership });
   });
   if (demo)
     app.post("/api/auth/demo", authLimiter, (req, res) => {
@@ -514,13 +545,14 @@ export function createApp(options: AppOptions = {}) {
           role: z.enum(["customer", "provider", "arbiter", "operator"]),
         })
         .parse(req.body);
-      res.json({ user: startSession(res, `demo-${role}`) });
+      res.json({ user: startSession(res, `demo-${role}`), membership });
     });
   app.post("/api/auth/logout", (req: AuthRequest, res) => {
+    if (membership) clearSignInDenial(res, production);
     if (typeof req.cookies.blizu_session === "string")
       store.run(
         "DELETE FROM sessions WHERE token=?",
-        digest(req.cookies.blizu_session),
+        tokenDigest(req.cookies.blizu_session),
       );
     res.clearCookie("blizu_session", {
       path: "/",
@@ -655,6 +687,7 @@ export function createApp(options: AppOptions = {}) {
     res.json(findListings(req.query));
   });
   app.get("/api/listings/:id", (req: AuthRequest, res) => {
+    const viewer = marketAccount(req);
     const item = store.get<Record<string, unknown>>(
       `${listingsSelect} WHERE l.id=?`,
       String(req.params.id),
@@ -667,8 +700,8 @@ export function createApp(options: AppOptions = {}) {
     const ownerBlocked = isBlocked(store, String(item.providerId));
     if (
       (hidden || ownerBlocked) &&
-      req.user?.id !== item.providerId &&
-      !req.user?.isOperator
+      viewer?.id !== item.providerId &&
+      !viewer?.isOperator
     )
       throw new HttpError(404, "Предложение не найдено.");
     const listingContact =
@@ -688,15 +721,16 @@ export function createApp(options: AppOptions = {}) {
       (providerProfile.telegram || providerProfile.viber)
         ? { telegram: providerProfile.telegram, viber: providerProfile.viber }
         : undefined);
+    const showContacts = !membership || !!viewer;
     res.json({
       item: attachListingSources(store, [
         {
           ...item,
-          ...(publicContact && { publicContact }),
+          ...(publicContact && (showContacts ? { publicContact } : { contactsRequireCharter: true })),
           ...(providerProfile?.bio && { providerBio: providerProfile.bio }),
           tags: JSON.parse(String(item.tags)),
           providerVerified: Boolean(item.providerVerified),
-          ...(req.user?.id === item.providerId || req.user?.isOperator
+          ...(viewer?.id === item.providerId || viewer?.isOperator
             ? {
                 hidden: !!hidden,
                 ownerBlocked,
@@ -772,6 +806,7 @@ export function createApp(options: AppOptions = {}) {
     });
   });
   app.get("/api/listing-images/:id/:file", async (req: AuthRequest, res) => {
+    const viewer = marketAccount(req);
     const id = String(req.params.id),
       file = String(req.params.file);
     if (!isListingImageFile(file))
@@ -790,8 +825,8 @@ export function createApp(options: AppOptions = {}) {
     if (
       !item ||
       (!item.visible &&
-        !req.user?.isOperator &&
-        req.user?.id !== item.providerId) ||
+        !viewer?.isOperator &&
+        viewer?.id !== item.providerId) ||
       !(JSON.parse(item.photos) as string[]).includes(
         `/api/listing-images/${id}/${file}`,
       )
@@ -1004,6 +1039,7 @@ export function createApp(options: AppOptions = {}) {
     res.status(201).json({ id });
   });
   app.get("/api/requests/:id", (req: AuthRequest, res) => {
+    const viewer = marketAccount(req);
     const item = store.get<ServiceRequest>(
       `${requestsSelect} WHERE r.id=?`,
       String(req.params.id),
@@ -1011,16 +1047,16 @@ export function createApp(options: AppOptions = {}) {
     if (!item) throw new HttpError(404, "Заявка не найдена.");
     if (
       isBlocked(store, item.customerId) &&
-      req.user?.role !== "arbiter" &&
-      !req.user?.isOperator
+      viewer?.role !== "arbiter" &&
+      !viewer?.isOperator
     )
       throw new HttpError(404, "Заявка недоступна.");
     const canSeeAll =
-      req.user?.id === item.customerId || req.user?.role === "arbiter";
-    const offers = req.user
+      viewer?.id === item.customerId || viewer?.role === "arbiter";
+    const offers = viewer
       ? store.all<Offer>(
-          `${offersSelect} WHERE o.requestId=?${canSeeAll ? "" : " AND o.providerId=?"}${req.user.role === "arbiter" ? "" : " AND NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.userId=o.providerId)"} ORDER BY o.createdAt DESC`,
-          ...(canSeeAll ? [item.id] : [item.id, req.user.id]),
+          `${offersSelect} WHERE o.requestId=?${canSeeAll ? "" : " AND o.providerId=?"}${viewer.role === "arbiter" ? "" : " AND NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.userId=o.providerId)"} ORDER BY o.createdAt DESC`,
+          ...(canSeeAll ? [item.id] : [item.id, viewer.id]),
         )
       : [];
     res.json({ item, offers });
@@ -1425,7 +1461,7 @@ export function createApp(options: AppOptions = {}) {
         return;
       }
       if (error instanceof HttpError) {
-        res.status(error.status).json({ error: error.message });
+        res.status(error.status).json({ error: error.message, ...error.details });
         return;
       }
       if (error instanceof SyntaxError && "body" in error) {

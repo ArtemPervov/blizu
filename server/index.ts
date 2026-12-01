@@ -3,6 +3,7 @@ import { now } from "./db.js";
 import { randomUUID } from "node:crypto";
 import { provisionOperator } from "./provision-operator.js";
 import { assistantConfig, preloadAssistant } from "./assistant.js";
+import { membershipConfig } from "./oidc.js";
 
 const production = process.env.NODE_ENV === "production";
 const staleHours = Number(process.env.DELIVERY_STALE_HOURS ?? 72);
@@ -24,6 +25,7 @@ const { app, store, checkStaleOrders } = createApp({
   staleHours,
   deliveryEnabled: process.env.ENABLE_DELIVERY === "true",
   assistant,
+  membership: membershipConfig(process.env),
 });
 if (
   process.env.ADMIN_EMAIL &&

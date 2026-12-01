@@ -6,6 +6,7 @@ import { CITIES, type AccountProfile, type User } from "../../shared/types";
 import { api, json, useI18n, useToast, type Language } from "../lib";
 import { cityName } from "../market-copy";
 import { availableLanguages, localeCatalogs } from "../locales";
+import { ConnectedSignIns } from "./Membership";
 import { ErrorState, Field, FormError, Loading } from "./ui";
 
 export function ProfileEditor({ user }: { user: User }) {
@@ -31,7 +32,7 @@ export function ProfileEditor({ user }: { user: User }) {
       ) : (
         <ProfileForm user={user} profile={query.data.profile} />
       )}
-      <section
+      {(user.email || availableLanguages.length > 1) && <section
         className="profile-panel glass-panel"
         aria-labelledby="profile-account"
       >
@@ -39,12 +40,12 @@ export function ProfileEditor({ user }: { user: User }) {
           <Globe2 size={19} /> {tr("ui.account")}
         </h2>
         <div className="profile-form-grid">
-          <div className="profile-email">
+          {user.email && <div className="profile-email">
             <span>
               <Mail size={15} /> {tr("ui.signInEmail")}
             </span>
             <strong>{user.email}</strong>
-          </div>
+          </div>}
           {availableLanguages.length > 1 && (
             <Field label={tr("ui.languageOnThisDevice")}>
               <select
@@ -58,7 +59,8 @@ export function ProfileEditor({ user }: { user: User }) {
             </Field>
           )}
         </div>
-      </section>
+      </section>}
+      <ConnectedSignIns />
     </div>
   );
 }

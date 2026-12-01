@@ -56,6 +56,7 @@ import {
 import { OrderHelpPage, PublicProviderPage } from "./PublicPages";
 import { ConversationsPage } from "./ConversationPages";
 import { LanguagePicker, ThemeToggle } from "./components/AppearanceControls";
+import { AuthOutcomeModal, CharterModal } from "./components/Membership";
 import { DiscoverPage } from "./DiscoverPage";
 import { CompareTray } from "./components/CompareTray";
 import { useMarket } from "./market-state";
@@ -71,12 +72,13 @@ export type CreateAction = (kind: CreateKind, preset?: CreatePreset) => void;
 
 export default function App() {
   const tr = useUiText();
-  const { user, logout } = useAuth();
+  const { user, pendingUser, membership, logout } = useAuth();
   const { t } = useI18n();
   const toast = useToast();
   const qc = useQueryClient();
   const location = useLocation();
   const navigate = useNavigate();
+  const authResult = membership ? new URLSearchParams(location.search).get("auth") : null;
   const [authOpen, setAuthOpen] = useState(false);
   const [report, setReport] = useState<ReportTarget | null>(null);
   const [create, setCreate] = useState<{
@@ -114,6 +116,20 @@ export default function App() {
     );
   }, [location.pathname, location.search]);
   const intent = useRef<(() => void) | null>(null);
+  function closeAuth() {
+    setAuthOpen(false);
+    intent.current = null;
+    if (authResult) {
+      const params = new URLSearchParams(location.search);
+      params.delete("auth");
+      navigate({ pathname: location.pathname, search: params.toString(), hash: location.hash }, { replace: true });
+    }
+  }
+  function finishAuth() {
+    const action = intent.current;
+    closeAuth();
+    action?.();
+  }
   const menuRef = useRef<HTMLDivElement>(null);
   const { data: meta, isPending: metaPending } = useQuery({
     queryKey: ["meta"],
@@ -589,20 +605,14 @@ export default function App() {
           <span className="footer-coordinates">42°25′ N &nbsp; 18°46′ E</span>
         </div>
       </footer>
-      {authOpen && (
-        <AuthModal
-          demo={!!meta?.demo}
-          onClose={() => {
-            setAuthOpen(false);
-            intent.current = null;
-          }}
-          onSuccess={() => {
-            setAuthOpen(false);
-            intent.current?.();
-            intent.current = null;
-          }}
-        />
-      )}
+      {authResult === "blocked" || authResult === "failed" || authResult === "linked" || authResult === "already-linked"
+        ? <AuthOutcomeModal result={authResult} onClose={closeAuth} />
+        : (authOpen || authResult === "link-existing" || (authResult === "charter" && pendingUser)) && (
+          pendingUser && membership
+            ? <CharterModal onClose={closeAuth} onSuccess={finishAuth} />
+            : <AuthModal demo={!!meta?.demo} linkExisting={authResult === "link-existing"}
+                onClose={closeAuth} onSuccess={finishAuth} />
+        )}
       {report && user && (
         <ReportModal {...report} onClose={() => setReport(null)} />
       )}

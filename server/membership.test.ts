@@ -1,0 +1,175 @@
+import { generateKeyPairSync, sign } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import request from "supertest";
+import { charterVersion } from "../shared/membership.js";
+import { createApp } from "./app.js";
+import { now, Store } from "./db.js";
+import { createOidcProvider, type OidcProvider } from "./oidc.js";
+
+const origin = "https://blizu.test";
+const charter = {
+  version: charterVersion,
+  accepted: true,
+  name: "Новый участник",
+  city: "Будва",
+  contact: "@member_test",
+};
+
+function fixture(t: { after: (callback: () => void) => void }) {
+  const dir = mkdtempSync(join(tmpdir(), "blizu-membership-"));
+  const store = new Store(":memory:");
+  t.after(() => {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const provider: OidcProvider = {
+    async authorize(flow) {
+      const url = new URL("https://oidc.test/authorize");
+      url.searchParams.set("state", flow.state);
+      return url;
+    },
+    async verify(flow) {
+      assert.equal(flow.callback.searchParams.get("state"), flow.state);
+      const code = flow.callback.searchParams.get("code");
+      if (!code) throw new Error("Missing code");
+      return {
+        issuer: "https://oidc.test",
+        subject: code,
+        name: "Тестовый участник",
+        email: code === "existing"
+          ? store.get<{ email: string }>("SELECT email FROM users WHERE id='demo-customer'")!.email
+          : undefined,
+      };
+    },
+  };
+  const { app } = createApp({
+    store, demo: true, dataDir: dir, origin,
+    membership: { origin, providers: { telegram: provider, google: provider } },
+  });
+  return { app, store };
+}
+
+async function begin(
+  agent: ReturnType<typeof request.agent>,
+  provider = "telegram",
+  intent = "sign-in",
+) {
+  const start = await agent.post(`/api/auth/oauth/${provider}/start`).send({ intent }).expect(200);
+  return new URL(start.body.url).searchParams.get("state")!;
+}
+
+const callback = (provider: string, state: string, code: string) =>
+  `/api/auth/oauth/${provider}/callback?${new URLSearchParams({ state, code })}`;
+
+test("the Telegram OIDC adapter verifies signatures, nonce and PKCE on the server", async () => {
+  const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const otherSigner = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const claims = {
+    iss: "https://oauth.telegram.org",
+    sub: "member-telegram-sub",
+    aud: "12345",
+    iat: Math.floor(Date.now() / 1000),
+    exp: Math.floor(Date.now() / 1000) + 60,
+    nonce: "state-nonce",
+  };
+  const flow = {
+    state: "browser-state",
+    nonce: "state-nonce",
+    verifier: "a".repeat(43),
+    callback: new URL(`${origin}/api/auth/oauth/telegram/callback?state=browser-state&code=sample`),
+  };
+  let signer = keys.privateKey;
+  const adapter = createOidcProvider("telegram", "12345", "test-secret", async (input, init) => {
+    if (String(input).endsWith("/jwks.json"))
+      return Response.json({ keys: [{ ...keys.publicKey.export({ format: "jwk" }), kid: "key", alg: "RS256" }] });
+    assert.equal(String(input), "https://oauth.telegram.org/token");
+    const form = new URLSearchParams(String(init?.body));
+    assert.equal(form.get("code_verifier"), flow.verifier);
+    assert.equal(form.get("redirect_uri"), `${origin}/api/auth/oauth/telegram/callback`);
+    const head = Buffer.from(JSON.stringify({ alg: "RS256", kid: "key" })).toString("base64url");
+    const body = Buffer.from(JSON.stringify(claims)).toString("base64url");
+    const signature = sign("RSA-SHA256", Buffer.from(`${head}.${body}`), signer).toString("base64url");
+    return Response.json({ access_token: "unused", token_type: "Bearer", id_token: `${head}.${body}.${signature}` });
+  });
+  const url = await adapter.authorize({ ...flow, callback: new URL(flow.callback.pathname, origin) });
+  assert.equal(url.searchParams.get("nonce"), flow.nonce);
+  assert.equal(url.searchParams.get("code_challenge_method"), "S256");
+  assert.notEqual(url.searchParams.get("code_challenge"), flow.verifier);
+  assert.equal((await adapter.verify(flow)).subject, claims.sub);
+  await assert.rejects(() => adapter.verify({ ...flow, nonce: "different" }));
+  signer = otherSigner.privateKey;
+  await assert.rejects(() => adapter.verify(flow));
+});
+
+test("member authentication keeps guests read-only until consent, and denies blocked accounts", async (t) => {
+  const { app, store } = fixture(t);
+  const visitor = request.agent(app);
+  const listing = store.get<{ id: string }>("SELECT id FROM listings LIMIT 1")!;
+  store.run("INSERT INTO listing_contacts(listingId,telegram) VALUES (?,?)", listing.id, "provider_sample");
+  const listingPath = `/api/listings/${listing.id}`;
+  const state = await begin(visitor);
+  await request(app).get(callback("telegram", state, "first-member")).expect(303).expect("Location", "/?auth=failed");
+  await visitor.get(callback("telegram", "wrong", "first-member")).expect(303).expect("Location", "/?auth=failed");
+  await visitor.get(callback("telegram", state, "first-member")).expect(303).expect("Location", "/?auth=charter");
+  const pending = (await visitor.get("/api/auth/me").expect(200)).body.user;
+  assert.equal(pending.charterPending, true);
+  assert.equal(pending.email, "");
+  const view = (await visitor.get(listingPath).expect(200)).body.item;
+  assert.equal(view.publicContact, undefined);
+  assert.equal(view.contactsRequireCharter, true);
+  const rejected = await visitor.post("/api/requests").send({}).expect(403);
+  assert.equal(rejected.body.code, "CHARTER_REQUIRED");
+  await visitor.post("/api/auth/charter").send({ ...charter, accepted: false }).expect(400);
+  const registration = await visitor.post("/api/auth/charter").send(charter).expect(200);
+  assert.equal(registration.body.user.id, pending.id);
+  assert.equal(registration.body.user.charterPending, undefined);
+  assert.equal((await visitor.get(listingPath).expect(200)).body.item.publicContact.telegram, "provider_sample");
+  await visitor.post("/api/auth/charter").send({ ...charter, name: "Другой текст" }).expect(200);
+  assert.equal(store.get<{ name: string }>("SELECT name FROM users WHERE id=?", pending.id)!.name, charter.name);
+  assert.ok(store.get("SELECT acceptedAt FROM charter_acceptances WHERE userId=? AND version=?", pending.id, charterVersion));
+  await visitor.post("/api/auth/logout").expect(200);
+  await visitor.get(callback("telegram", state, "first-member")).expect(303).expect("Location", "/?auth=failed");
+  const repeat = await begin(visitor);
+  await visitor.get(callback("telegram", repeat, "first-member")).expect(303).expect("Location", "/");
+  assert.equal((await visitor.get("/api/auth/me").expect(200)).body.user.id, pending.id);
+  store.run("INSERT INTO account_restrictions VALUES (?,?,?,?)", pending.id, "demo-arbiter", "Причина блокировки", now());
+  const blocked = await begin(visitor);
+  await visitor.get(callback("telegram", blocked, "first-member")).expect(303).expect("Location", "/?auth=blocked");
+  assert.equal((await visitor.get("/api/auth/me").expect(200)).body.user, null);
+  assert.equal((await visitor.get("/api/auth/denial").expect(200)).body.reason, "Причина блокировки");
+  assert.equal((await request(app).get("/api/auth/denial").expect(200)).body.reason, undefined);
+  const denied = await visitor.post("/api/requests").send({}).expect(403);
+  assert.equal(denied.body.code, "ACCOUNT_BLOCKED");
+  assert.equal(denied.body.reason, "Причина блокировки");
+  await visitor.post("/api/auth/logout").expect(200);
+  await visitor.post("/api/requests").send({}).expect(401);
+});
+
+test("provider identities are linked only from the same signed-in account", async (t) => {
+  const { app, store } = fixture(t);
+  const customer = request.agent(app);
+  const provider = request.agent(app);
+  await customer.get(callback("google", await begin(customer, "google"), "existing"))
+    .expect(303).expect("Location", "/?auth=link-existing");
+  await customer.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+  const invalidated = await begin(customer, "google", "link");
+  await customer.post("/api/auth/logout").expect(200);
+  await customer.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+  await customer.get(callback("google", invalidated, "existing")).expect(303).expect("Location", "/?auth=failed");
+  const state = await begin(customer, "google", "link");
+  await customer.get(callback("google", state, "existing"))
+    .expect(303).expect("Location", "/dashboard/profile?auth=linked");
+  await customer.get("/api/auth/identities").expect(200, { providers: ["google"] });
+  await provider.post("/api/auth/demo").send({ role: "provider" }).expect(200);
+  await provider.get(callback("google", await begin(provider, "google", "link"), "existing"))
+    .expect(303).expect("Location", "/dashboard/profile?auth=already-linked");
+  assert.equal(store.get<{ userId: string }>("SELECT userId FROM auth_identities WHERE subject='existing'")!.userId, "demo-customer");
+  await customer.post("/api/auth/logout").expect(200);
+  await customer.get(callback("google", await begin(customer, "google"), "existing"))
+    .expect(303).expect("Location", "/?auth=charter");
+  assert.equal((await customer.get("/api/auth/me").expect(200)).body.user.id, "demo-customer");
+});

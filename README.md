@@ -114,6 +114,7 @@ Scrollbar оформлен в тёплой палитре с петрольны�
 ## Portainer
 
 Для отдельного тестового стека и мобильной проверки используйте [инструкцию по staging](docs/staging.md).
+Для входа через Telegram и Google используйте [настройку провайдеров и Хартии](docs/member-auth.md).
 
 Файл **`docker-compose.portainer.yml`** предназначен для **Docker Standalone → Stacks → Web editor**. Он использует готовые образы: Web editor не передаёт локальный build context. Docker Swarm в этом варианте не поддерживается: SQLite использует один постоянный том и один экземпляр API.
 

@@ -388,6 +388,7 @@ test("an arbiter can publish a listing prepared by the assistant", async () => {
     return baseFetch(input, init);
   };
   mount();
+  await header().findByRole("button", { name: "Меню аккаунта" });
   fireEvent.click(await screen.findByRole("button", { name: "AI ассистент" }));
   fireEvent.click(screen.getByRole("button", { name: "Хочу разместить объявление" }));
   fireEvent.click(await screen.findByRole("button", { name: "Проверить и опубликовать" }));

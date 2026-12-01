@@ -114,7 +114,27 @@ export class Store {
         authorId TEXT NOT NULL REFERENCES users(id), text TEXT NOT NULL, createdAt TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS listing_messages_thread ON listing_messages(conversationId,createdAt);
-      PRAGMA user_version=7;
+      CREATE TABLE IF NOT EXISTS auth_identities (
+        provider TEXT NOT NULL, issuer TEXT NOT NULL, subject TEXT NOT NULL,
+        userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, createdAt TEXT NOT NULL,
+        PRIMARY KEY(provider,issuer,subject), UNIQUE(userId,provider)
+      );
+      CREATE TABLE IF NOT EXISTS charter_acceptances (
+        userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        version TEXT NOT NULL, acceptedAt TEXT NOT NULL, PRIMARY KEY(userId,version)
+      );
+      CREATE TABLE IF NOT EXISTS auth_flows (
+        token TEXT PRIMARY KEY, provider TEXT NOT NULL, state TEXT NOT NULL, verifier TEXT NOT NULL,
+        nonce TEXT NOT NULL, sessionToken TEXT, userId TEXT REFERENCES users(id) ON DELETE CASCADE,
+        expiresAt TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS auth_flows_expiry ON auth_flows(expiresAt);
+      CREATE TABLE IF NOT EXISTS auth_denials (
+        token TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        expiresAt TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS auth_denials_expiry ON auth_denials(expiresAt);
+      PRAGMA user_version=8;
     `),
     );
   }

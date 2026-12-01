@@ -884,6 +884,15 @@ function ListingDetail({
                 )}
               </div>
             )}
+            {listing.contactsRequireCharter && (
+              <button
+                type="button"
+                className="button secondary full"
+                onClick={() => authorize(() => document.getElementById("listing-contacts")?.focus())}
+              >
+                {tr("ui.signInToViewContacts")}
+              </button>
+            )}
             {visible && (
               <button
                 className="button secondary full listing-detail-save"
