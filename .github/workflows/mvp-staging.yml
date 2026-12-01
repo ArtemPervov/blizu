@@ -48,7 +48,7 @@ jobs:
           if [[ -f "$log" ]]; then
             while IFS= read -r failure; do
               printf '::error::%s\n' "$failure"
-            done < <(grep -E '^(not ok [0-9]+ |# (Error|TypeError|AssertionError)[: ]|  (location|error|code):)' "$log" | head -n 16)
+            done < <(grep -E -A 6 '^(not ok [0-9]+ |# (Error|TypeError|AssertionError)[: ])' "$log" | head -n 16)
           fi
       - run: npm run build
         env:
