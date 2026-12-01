@@ -37,7 +37,19 @@ jobs:
         run: |
           docker compose -f docker-compose.yml config --quiet
           docker compose -f docker-compose.portainer.yml config --quiet
-      - run: npm test
+      - name: Run tests
+        shell: bash
+        run: npm test 2>&1 | tee "$RUNNER_TEMP/blizu-tests.log"
+      - name: Annotate failed tests
+        if: failure()
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/blizu-tests.log"
+          if [[ -f "$log" ]]; then
+            while IFS= read -r failure; do
+              printf '::error::%s\n' "$failure"
+            done < <(grep -E '^(not ok [0-9]+ |# (Error|TypeError|AssertionError)[: ]|  (location|error|code):)' "$log" | head -n 16)
+          fi
       - run: npm run build
         env:
           VITE_RUSSIAN_ONLY: "true"
