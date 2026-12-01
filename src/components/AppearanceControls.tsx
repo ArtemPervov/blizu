@@ -1,34 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Globe2, Moon, Sun } from "lucide-react";
-import { useI18n, type Language } from "../lib";
-
-const labels = {
-  ru: {
-    language: "Язык интерфейса",
-    light: "Светлая тема",
-    dark: "Тёмная тема",
-  },
-  en: {
-    language: "Interface language",
-    light: "Light theme",
-    dark: "Dark theme",
-  },
-  me: {
-    language: "Jezik interfejsa",
-    light: "Svijetla tema",
-    dark: "Tamna tema",
-  },
-};
-const languages: [Language, string][] = [
-  ["ru", "Русский"],
-  ["en", "English"],
-  ["me", "Crnogorski"],
-];
+import { useI18n } from "../lib";
+import { availableLanguages, localeCatalogs } from "../locales";
 
 export function LanguagePicker() {
   const { language, setLanguage } = useI18n();
   const root = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
+    if (availableLanguages.length < 2) return;
     const close = (event: PointerEvent) => {
       if (root.current && !root.current.contains(event.target as Node))
         root.current.open = false;
@@ -36,6 +15,7 @@ export function LanguagePicker() {
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
   }, []);
+  if (availableLanguages.length < 2) return null;
   return (
     <details
       className="locale-picker"
@@ -47,13 +27,13 @@ export function LanguagePicker() {
         }
       }}
     >
-      <summary aria-label={labels[language].language}>
+      <summary aria-label={localeCatalogs[language].appearance.language}>
         <Globe2 size={16} aria-hidden="true" />
         {language.toUpperCase()}
         <ChevronDown size={12} aria-hidden="true" />
       </summary>
       <div className="city-picker-options">
-        {languages.map(([value, name]) => (
+        {availableLanguages.map((value) => (
           <button
             key={value}
             type="button"
@@ -67,7 +47,7 @@ export function LanguagePicker() {
               }
             }}
           >
-            {name}
+            {localeCatalogs[value].languageName}
             {language === value && <Check size={15} aria-hidden="true" />}
           </button>
         ))}
@@ -79,6 +59,7 @@ export function LanguagePicker() {
 const themeChanged = "blizu-theme-changed";
 export function ThemeToggle() {
   const { language } = useI18n();
+  const labels = localeCatalogs[language].appearance;
   const [dark, setDark] = useState(false);
   useEffect(() => {
     const sync = () => {
@@ -97,7 +78,7 @@ export function ThemeToggle() {
     <button
       type="button"
       className="icon-button theme-toggle"
-      aria-label={dark ? labels[language].light : labels[language].dark}
+      aria-label={dark ? labels.light : labels.dark}
       onClick={() => {
         const next = !dark;
         try {

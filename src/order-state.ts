@@ -13,14 +13,14 @@ export function getOrderAction(order: Order, userId: string) {
   > =
     order.kind === "delivery"
       ? {
-          confirmed: { status: "in_progress", label: "Принять в работу" },
-          in_progress: { status: "in_transit", label: "Посылка отправлена" },
-          in_transit: { status: "arrived", label: "Прибыло в пункт выдачи" },
-          arrived: { status: "completed", label: "Подтвердить получение" },
+          confirmed: { status: "in_progress", label: "ui.acceptOrder" },
+          in_progress: { status: "in_transit", label: "ui.markAsShipped" },
+          in_transit: { status: "arrived", label: "ui.markReadyForPickup" },
+          arrived: { status: "completed", label: "ui.confirmReceipt2" },
         }
       : {
-          confirmed: { status: "in_progress", label: "Начать работу" },
-          in_progress: { status: "completed", label: "Подтвердить выполнение" },
+          confirmed: { status: "in_progress", label: "ui.startWork" },
+          in_progress: { status: "completed", label: "ui.confirmCompletion" },
         };
   const action = actions[order.status];
   return action && (action.status === "completed" ? owner : provider)

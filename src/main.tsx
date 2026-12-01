@@ -2,7 +2,9 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Capacitor } from "@capacitor/core";
 import { AuthProvider, I18nProvider, ToastProvider } from "./lib";
+import { PwaStatus } from "./components/PwaStatus";
 import App from "./App";
 import "./styles.css";
 import "./marketplace.css";
@@ -19,6 +21,7 @@ import "./interface.css";
 import "./assistant.css";
 import "./desktop-marketplace.css";
 import "./category-tiles.css";
+import "./pwa.css";
 import { MarketProvider } from "./market-state";
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -30,6 +33,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <I18nProvider>
+          {import.meta.env.PROD && !Capacitor.isNativePlatform() && <PwaStatus />}
           <ToastProvider>
             <AuthProvider>
               <MarketProvider>

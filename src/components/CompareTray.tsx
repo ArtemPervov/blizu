@@ -18,14 +18,14 @@ export function CompareTray() {
     <>
       <aside
         className="compare-tray"
-        aria-label={tr("Предложения для сравнения")}
+        aria-label={tr("ui.listingsToCompare")}
       >
         <div className="compare-preview">
           <Columns3 size={21} />
           <div>
-            <strong>{tr("Ваш короткий список")}</strong>
+            <strong>{tr("ui.yourShortlist")}</strong>
             <span>
-              {compared.length} {tr("из 3 предложений")}
+              {compared.length} {tr("ui.ofListings")}
             </span>
           </div>
         </div>
@@ -34,7 +34,7 @@ export function CompareTray() {
             <button
               key={item.id}
               onClick={() => toggleCompare(item)}
-              aria-label={tr("Убрать из сравнения: {0}", item.title)}
+              aria-label={tr("ui.removeFromComparison2", item.title)}
             >
               <img src={item.image} alt="" />
               <X size={11} />
@@ -46,12 +46,12 @@ export function CompareTray() {
           disabled={compared.length < 2}
           onClick={() => setOpen(true)}
         >
-          {tr("Сравнить")}
+          {tr("ui.compare")}
           <ArrowRight size={16} />
         </button>
         <button
           className="icon-button"
-          aria-label={tr("Очистить сравнение")}
+          aria-label={tr("ui.clearComparison")}
           onClick={clearCompare}
         >
           <X size={18} />
@@ -59,12 +59,12 @@ export function CompareTray() {
       </aside>
       {open && (
         <Modal
-          title={tr("Выбирайте с уверенностью")}
+          title={tr("ui.compareListings")}
           onClose={() => setOpen(false)}
         >
           <p className="muted">
             {tr(
-              "Сравните условия и откройте предложение, которое подходит вашей задаче. Цены «от» указаны за разные единицы — учитывайте их при выборе.",
+              "ui.compareTheTermsAndOpenAListing",
             )}
           </p>
           {available.loading ? (
@@ -73,18 +73,18 @@ export function CompareTray() {
             <ErrorState error={available.error} retry={available.refetch} />
           ) : !available.items.length ? (
             <Empty
-              title={tr("Предложения больше недоступны")}
-              description={tr("Выберите другие варианты из каталога.")}
+              title={tr("ui.theseListingsAreUnavailable")}
+              description={tr("ui.chooseOtherListingsFromTheCatalog")}
             />
           ) : (
             <div className="compare-table-wrap">
               <table className="compare-table">
                 <caption className="visually-hidden">
-                  {tr("Сравнение выбранных предложений")}
+                  {tr("ui.compareSelectedListings")}
                 </caption>
                 <thead>
                   <tr>
-                    <th scope="col">{tr("Что важно")}</th>
+                    <th scope="col">{tr("ui.details2")}</th>
                     {available.items.map((item) => (
                       <th key={item.id} scope="col">
                         <img src={item.image} alt="" />
@@ -95,7 +95,7 @@ export function CompareTray() {
                 </thead>
                 <tbody>
                   <tr>
-                    <th scope="row">{tr("Стоимость от")}</th>
+                    <th scope="row">{tr("ui.startingPrice2")}</th>
                     {available.items.map((item) => (
                       <td key={item.id}>
                         <strong>{listingPrice(item)}</strong>
@@ -103,13 +103,13 @@ export function CompareTray() {
                     ))}
                   </tr>
                   <tr>
-                    <th scope="row">{tr("Город")}</th>
+                    <th scope="row">{tr("ui.city")}</th>
                     {available.items.map((item) => (
                       <td key={item.id}>{listingCity(item)}</td>
                     ))}
                   </tr>
                   <tr>
-                    <th scope="row">{tr("Категория")}</th>
+                    <th scope="row">{tr("ui.category")}</th>
                     {available.items.map((item) => (
                       <td key={item.id}>
                         {CATEGORIES.find((c) => c.id === item.category)?.name}
@@ -117,32 +117,32 @@ export function CompareTray() {
                     ))}
                   </tr>
                   <tr>
-                    <th scope="row">{tr("Исполнитель")}</th>
+                    <th scope="row">{tr("ui.provider")}</th>
                     {available.items.map((item) => (
                       <td key={item.id}>
                         {listingAuthor(item)}
-                        {item.source && <small>{tr("Автор в Telegram")}</small>}
+                        {item.source && <small>{tr("ui.telegramAuthor")}</small>}
                         {!item.source && item.providerVerified && (
                           <span className="compare-verified">
                             <BadgeCheck size={14} />
-                            {tr("Профиль отмечен")}
+                            {tr("ui.verifiedProfile2")}
                           </span>
                         )}
                       </td>
                     ))}
                   </tr>
                   <tr>
-                    <th scope="row">{tr("Оценка")}</th>
+                    <th scope="row">{tr("ui.rating2")}</th>
                     {available.items.map((item) => (
                       <td key={item.id}>
                         {item.source ? (
-                          <small>{tr("Нет оценок на blizu")}</small>
+                          <small>{tr("ui.noRatingsOnBlizu")}</small>
                         ) : (
                           <>
                             <Star size={13} />
                             {item.providerRating.toFixed(1)}
                             <small>
-                              {item.reviewCount} {tr("оценок")}
+                              {item.reviewCount} {tr("ui.ratings")}
                             </small>
                           </>
                         )}
@@ -150,7 +150,7 @@ export function CompareTray() {
                     ))}
                   </tr>
                   <tr>
-                    <th scope="row">{tr("Следующий шаг")}</th>
+                    <th scope="row">{tr("ui.nextStep")}</th>
                     {available.items.map((item) => (
                       <td key={item.id}>
                         <Link
@@ -158,7 +158,7 @@ export function CompareTray() {
                           to={`/listings/${item.id}`}
                           onClick={() => setOpen(false)}
                         >
-                          {tr("Подробнее")}
+                          {tr("ui.viewDetails")}
                           <ArrowRight size={14} />
                         </Link>
                       </td>

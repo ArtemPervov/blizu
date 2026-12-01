@@ -38,6 +38,7 @@ import { AdriaticLight } from "./components/AdriaticLight";
 import { MobileSearchPrompt } from "./components/MobileSearchPrompt";
 import { SearchCityPicker } from "./components/SearchCityPicker";
 import { LanguagePicker, ThemeToggle } from "./components/AppearanceControls";
+import { localeCatalogs } from "./locales";
 import { listingCity, listingPrice } from "./listing-format";
 import {
   allMontenegro,
@@ -57,26 +58,8 @@ const icons = {
   goods: ShoppingBag,
   delivery: Package,
 };
-const shortNames: Record<string, string> = {
-  all: "Все категории",
-  repair: "Дом и ремонт",
-  food: "Домашняя еда",
-  auto: "Авто",
-  beauty: "Красота",
-  business: "Документы",
-  goods: "Магазины",
-  delivery: "Помощь с заказами",
-};
-const mobileCategoryNames = {
-  all: { ru: "Все", en: "All", me: "Sve" },
-  repair: { ru: "Ремонт", en: "Repairs", me: "Popravke" },
-  food: { ru: "Еда", en: "Food", me: "Hrana" },
-  auto: { ru: "Авто", en: "Cars", me: "Auto" },
-  beauty: { ru: "Красота", en: "Beauty", me: "Ljepota" },
-  business: { ru: "Документы", en: "Business", me: "Posao" },
-  goods: { ru: "Товары", en: "Goods", me: "Roba" },
-  delivery: { ru: "Заказы", en: "Orders", me: "Narudžbe" },
-};
+
+
 const PAGE_SIZE = 12;
 function storedHistory(): string[] {
   try {
@@ -287,7 +270,7 @@ export function DiscoverPage({
       maxDraft !== "" &&
       Number(minDraft) > Number(maxDraft)
     ) {
-      setPriceError(tr("Цена «от» не должна быть больше цены «до»."));
+      setPriceError(tr("ui.theMinimumPriceMustBeBelowOr"));
       return;
     }
     setPriceError("");
@@ -346,7 +329,7 @@ export function DiscoverPage({
     ...(min || max
       ? [
           {
-            label: `${min ? tr("от {0}", min) : ""}${min && max ? " " : ""}${max ? tr("до {0}", max) : ""} €`,
+            label: `${min ? tr("ui.from", min) : ""}${min && max ? " " : ""}${max ? tr("ui.upTo", max) : ""} €`,
             clear: () => update({ minPrice: "", maxPrice: "" }),
           },
         ]
@@ -354,7 +337,7 @@ export function DiscoverPage({
     ...(verified
       ? [
           {
-            label: tr("С отметкой профиля"),
+            label: tr("ui.verifiedProfiles"),
             clear: () => update({ verified: "" }),
           },
         ]
@@ -362,7 +345,7 @@ export function DiscoverPage({
     ...(rated
       ? [
           {
-            label: tr("Рейтинг от 4,5"),
+            label: tr("ui.ratingOrHigher"),
             clear: () => update({ minRating: "" }),
           },
         ]
@@ -399,11 +382,11 @@ export function DiscoverPage({
           )}
           <span className="desktop-category-label">
             {language === "ru"
-              ? shortNames[item.id]
+              ? localeCatalogs.ru.desktopCategories[item.id]
               : categoryName(item.id, language)}
           </span>
           <span className="mobile-category-label">
-            {mobileCategoryNames[item.id][language]}
+            {localeCatalogs[language].mobileCategories[item.id]}
           </span>
           {illustrated && (
             <img
@@ -423,7 +406,7 @@ export function DiscoverPage({
   const filterPanel = (draft: typeof mobileFilters = null) => (
     <div className="filter-panel">
       <div className="filter-panel-title">
-        <h3>{draft ? tr("Точнее под вашу задачу") : t.filters}</h3>
+        <h3>{draft ? tr("ui.refineResults") : t.filters}</h3>
         <SlidersHorizontal size={17} aria-hidden="true" />
       </div>
       <form onSubmit={applyPrice}>
@@ -449,23 +432,23 @@ export function DiscoverPage({
             <legend>{t.filterCity}</legend>
             <SearchCityPicker
               className="catalog-city-picker"
-              label={tr("Город в фильтрах каталога")}
+              label={tr("ui.cityInCatalogFilters")}
               value={cities}
               onChange={selectCities}
             />
           </fieldset>
         )}
-        <fieldset aria-label={tr("Стоимость в евро")}>
+        <fieldset aria-label={tr("ui.priceInEuros")}>
           <legend>{t.cost}</legend>
           <div className="price-fields">
             <label>
-              <span className="price-field-label">{tr("От")}</span>
+              <span className="price-field-label">{tr("ui.from2")}</span>
               <span className="price-field-control">
                 <input
                   type="number"
                   inputMode="decimal"
                   step="any"
-                  aria-label={tr("Минимальная цена")}
+                  aria-label={tr("ui.minimumPrice")}
                   aria-invalid={!!priceError}
                   min={0}
                   max={1000000}
@@ -480,13 +463,13 @@ export function DiscoverPage({
               </span>
             </label>
             <label>
-              <span className="price-field-label">{tr("До")}</span>
+              <span className="price-field-label">{tr("ui.to")}</span>
               <span className="price-field-control">
                 <input
                   type="number"
                   inputMode="decimal"
                   step="any"
-                  aria-label={tr("Максимальная цена")}
+                  aria-label={tr("ui.maximumPrice")}
                   aria-invalid={!!priceError}
                   min={0}
                   max={1000000}
@@ -502,7 +485,7 @@ export function DiscoverPage({
             </label>
           </div>
           <p className="filter-hint">
-            {tr("Укажите одну границу цены или обе.")}
+            {tr("ui.enterAMinimumMaximumOrBoth")}
           </p>
           {priceError && (
             <p className="form-error" role="alert">
@@ -511,7 +494,7 @@ export function DiscoverPage({
           )}
         </fieldset>
         <fieldset>
-          <legend>{tr("Больше уверенности")}</legend>
+          <legend>{tr("ui.trustFilters")}</legend>
           <label className="filter-check">
             <input
               type="checkbox"
@@ -524,7 +507,7 @@ export function DiscoverPage({
             />
             <span>
               <Star size={16} />
-              {tr("Рейтинг от 4,5")}
+              {tr("ui.ratingOrHigher")}
             </span>
           </label>
           <label className="filter-check">
@@ -542,7 +525,7 @@ export function DiscoverPage({
             />
             <span>
               <BadgeCheck size={17} />
-              {tr("С отметкой профиля")}
+              {tr("ui.verifiedProfiles")}
             </span>
           </label>
         </fieldset>
@@ -621,15 +604,15 @@ export function DiscoverPage({
             setMobileFilters(null);
           }}
         >
-          {tr("Сбросить всё")}
+          {tr("ui.resetAll")}
         </button>
       )}
       <div className="filter-help">
         <span className="filter-help-icon">
           <MessageCircle size={22} />
         </span>
-        <h3>{tr("Проще рассказать?")}</h3>
-        <p>{tr("Опишите задачу. Исполнители сами предложат цену и время.")}</p>
+        <h3>{tr("ui.needSomethingSpecific")}</h3>
+        <p>{tr("ui.describeTheTaskProvidersWillSuggestA")}</p>
         <button
           onClick={() => {
             setMobileFilters(null);
@@ -639,7 +622,7 @@ export function DiscoverPage({
             });
           }}
         >
-          {tr("Создать заявку")}
+          {tr("ui.postARequest")}
           <ArrowUpRight size={17} />
         </button>
       </div>
@@ -755,15 +738,15 @@ export function DiscoverPage({
                 {history.length ? (
                   <>
                     <Clock3 size={13} />
-                    {tr("Недавнее:")}
+                    {tr("ui.recent")}
                   </>
                 ) : (
-                  tr("Например:")
+                  tr("ui.forExample")
                 )}
               </span>
               {(history.length
                 ? history.slice(0, 3)
-                : [tr("Уборка"), tr("Домашняя еда"), tr("Кондиционер")]
+                : [tr("ui.cleaning"), tr("ui.homemadeFood"), tr("ui.airConditioning")]
               ).map((term) => (
                 <button key={term} onClick={() => find(term)}>
                   {term}
@@ -772,7 +755,7 @@ export function DiscoverPage({
               {history.length > 0 && (
                 <button
                   className="clear-history"
-                  aria-label={tr("Очистить историю поиска")}
+                  aria-label={tr("ui.clearSearchHistory")}
                   onClick={() => {
                     setHistory([]);
                     try {
@@ -831,7 +814,7 @@ export function DiscoverPage({
         <div className="discovery-section-heading">
           <div>
             <span className="section-kicker">
-              {tr("ПОЛЕЗНОЕ НА КАЖДЫЙ ДЕНЬ")}
+              {tr("ui.everydayFinds")}
             </span>
             <h2>
               {q
@@ -847,8 +830,8 @@ export function DiscoverPage({
               {meta?.demo && (
                 <span className="demo-tag">
                   {meta.stats.imported
-                    ? tr("Локальная версия")
-                    : tr("Демо-каталог")}
+                    ? tr("ui.localVersion")
+                    : tr("ui.demoCatalog")}
                 </span>
               )}
             </p>
@@ -861,7 +844,7 @@ export function DiscoverPage({
         <div className="catalog-layout">
           <aside
             className="catalog-sidebar"
-            aria-label={tr("Фильтры каталога")}
+            aria-label={tr("ui.catalogFilters")}
           >
             {filterPanel()}
           </aside>
@@ -871,7 +854,7 @@ export function DiscoverPage({
                 <div
                   className="catalog-source-switch"
                   role="group"
-                  aria-label={tr("Источник предложений")}
+                  aria-label={tr("ui.listingSource")}
                 >
                   <button
                     type="button"
@@ -919,12 +902,12 @@ export function DiscoverPage({
                 <div
                   className="view-switch"
                   role="group"
-                  aria-label={tr("Вид каталога")}
+                  aria-label={tr("ui.catalogView")}
                 >
                   {["grid", "list"].map((mode) => (
                     <button
                       key={mode}
-                      aria-label={mode === "grid" ? tr("Плитка") : tr("Список")}
+                      aria-label={mode === "grid" ? tr("ui.grid") : tr("ui.list")}
                       aria-pressed={view === mode}
                       onClick={() => {
                         setView(mode);
@@ -947,13 +930,13 @@ export function DiscoverPage({
               <div
                 className="discovery-filter-chips"
                 role="group"
-                aria-label={tr("Применённые фильтры")}
+                aria-label={tr("ui.appliedFilters")}
               >
                 {chips.map((chip) => (
                   <button
                     key={chip.label}
                     onClick={chip.clear}
-                    aria-label={tr("Убрать фильтр: {0}", chip.label)}
+                    aria-label={tr("ui.removeFilter", chip.label)}
                   >
                     {chip.label}
                     <X size={13} />
@@ -965,7 +948,7 @@ export function DiscoverPage({
                     className="catalog-clear-filters"
                     onClick={clearRefinements}
                   >
-                    {tr("Очистить фильтры")}
+                    {tr("ui.clearFilters")}
                   </button>
                 )}
               </div>
@@ -1002,14 +985,14 @@ export function DiscoverPage({
               </div>
             ) : (
               <Empty
-                title={tr("Кажется, здесь пока тихо")}
+                title={tr("ui.noMatchingListings")}
                 description={tr(
-                  "Попробуйте другой запрос, расширьте бюджет или расскажите о задаче — подходящие люди смогут откликнуться.",
+                  "ui.tryAnotherSearchRaiseYourBudgetOr",
                 )}
               >
                 <div className="empty-actions">
                   <button className="button secondary" onClick={reset}>
-                    {tr("Сбросить фильтры")}
+                    {tr("ui.resetFilters")}
                   </button>
                   <button
                     className="button primary"
@@ -1020,7 +1003,7 @@ export function DiscoverPage({
                       })
                     }
                   >
-                    {tr("Создать заявку")}
+                    {tr("ui.postARequest")}
                     <ArrowRight size={16} />
                   </button>
                 </div>
@@ -1029,7 +1012,7 @@ export function DiscoverPage({
             {data && data.total > pageSize && (
               <nav
                 className="catalog-pagination"
-                aria-label={tr("Страницы каталога")}
+                aria-label={tr("ui.catalogPages")}
               >
                 <button
                   className="button secondary"
@@ -1040,7 +1023,7 @@ export function DiscoverPage({
                   }}
                 >
                   <ChevronLeft size={17} />
-                  {tr("Назад")}
+                  {tr("ui.back")}
                 </button>
                 <span>
                   {page} / {Math.ceil(data.total / pageSize)}
@@ -1053,7 +1036,7 @@ export function DiscoverPage({
                     scrollResults();
                   }}
                 >
-                  {tr("Дальше")}
+                  {tr("ui.next")}
                   <ChevronRight size={17} />
                 </button>
               </nav>
@@ -1064,13 +1047,13 @@ export function DiscoverPage({
       <section className="discovery-request-banner">
         <div>
           <span className="section-kicker">
-            {tr("НЕ НУЖНО РАЗБИРАТЬСЯ ВО ВСЁМ САМОМУ")}
+            {tr("ui.findHelpNearby")}
           </span>
-          <h2>{tr("Нужна помощь с вашей задачей?")}</h2>
-          <p>{tr("Расскажите о ней. Исполнители предложат свои условия.")}</p>
+          <h2>{tr("ui.needHelpWithATask")}</h2>
+          <p>{tr("ui.describeWhatYouNeedProvidersWillSend")}</p>
         </div>
         <button className="button primary" onClick={() => create("request")}>
-          {tr("Рассказать о задаче")}
+          {tr("ui.describeTheTask")}
           <ArrowUpRight size={18} />
         </button>
       </section>
@@ -1079,9 +1062,9 @@ export function DiscoverPage({
           <div className="discovery-section-heading">
             <div>
               <span className="section-kicker">
-                {tr("ПРОДОЛЖИТЕ, ГДЕ ОСТАНОВИЛИСЬ")}
+                {tr("ui.pickUpWhereYouLeftOff")}
               </span>
-              <h2>{tr("Вы недавно смотрели")}</h2>
+              <h2>{tr("ui.recentlyViewed")}</h2>
             </div>
           </div>
           <div className="recent-grid">
@@ -1105,12 +1088,12 @@ export function DiscoverPage({
           <div className="discovery-section-heading">
             <div>
               <span className="section-kicker">
-                {tr("КОМУ-ТО ПРИГОДИТСЯ ВАШ ТАЛАНТ")}
+                {tr("ui.putYourSkillsToWork")}
               </span>
-              <h2>{tr("Рядом нужна помощь")}</h2>
+              <h2>{tr("ui.peopleNearbyNeedHelp")}</h2>
             </div>
             <Link className="quiet-link" to="/requests">
-              {tr("Все заявки")}
+              {tr("ui.allRequests")}
               <ArrowUpRight size={16} />
             </Link>
           </div>
@@ -1123,18 +1106,18 @@ export function DiscoverPage({
                   <span>
                     <MapPin size={13} />
                     {item.city}
-                    <i>{tr("Открыта")}</i>
+                    <i>{tr("ui.open")}</i>
                   </span>
                   <h3>{item.title}</h3>
                   <p>{item.description}</p>
                   <footer>
                     <strong>
                       {item.budget
-                        ? tr("до {0}", euro(item.budget))
-                        : tr("По договорённости")}
+                        ? tr("ui.upTo", euro(item.budget))
+                        : tr("ui.negotiable")}
                     </strong>
                     <span>
-                      {item.offerCount} {tr("откликов")}
+                      {item.offerCount} {tr("ui.replies2")}
                       <ArrowUpRight size={16} />
                     </span>
                   </footer>
@@ -1146,41 +1129,41 @@ export function DiscoverPage({
       <section className="discovery-how" id="how-it-works">
         <div>
           <span className="section-kicker">
-            {tr("ПРОСТО. ПОНЯТНО. ПО-ЧЕЛОВЕЧЕСКИ.")}
+            {tr("ui.howItWorks")}
           </span>
           <h2>
-            {tr("Меньше забот.")}
+            {tr("ui.lessHassle")}
             <br />
-            <span>{tr("Больше жизни.")}</span>
+            <span>{tr("ui.moreTimeToLive")}</span>
           </h2>
           <Link
             className="quiet-link"
             to={deliveryEnabled ? "/delivery" : orderHelpPath}
           >
-            {deliveryEnabled ? tr("А если нужна доставка?") : t.orderHelp}
+            {deliveryEnabled ? tr("ui.needDelivery") : t.orderHelp}
             <ArrowUpRight size={16} />
           </Link>
         </div>
         {[
           {
             icon: Search,
-            title: tr("Найдите или расскажите"),
+            title: tr("ui.searchOrPostARequest"),
             text: tr(
-              "Выберите услугу в каталоге или создайте заявку с вашей задачей.",
+              "ui.chooseAServiceInTheCatalogOr",
             ),
           },
           {
             icon: MessageCircle,
-            title: tr("Согласуйте детали"),
+            title: tr("ui.agreeOnTheDetails"),
             text: tr(
-              "Сравните отклики. Выберите исполнителя и зафиксируйте цену до начала работ.",
+              "ui.compareRepliesChooseAProviderAndAgree",
             ),
           },
           {
             icon: ShieldCheck,
-            title: tr("Сохраняйте спокойствие"),
+            title: tr("ui.keepEverythingInOnePlace"),
             text: tr(
-              "Переписка и статусы остаются в заказе. Если возник спор, можно обратиться к арбитру.",
+              "ui.messagesAndUpdatesStayInTheOrder",
             ),
           },
         ].map((item, i) => (

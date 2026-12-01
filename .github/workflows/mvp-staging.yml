@@ -1,0 +1,71 @@
+name: MVP staging
+
+on:
+  push:
+    branches: [codex/mvp-foundation]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mvp-staging-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Validate compose files
+        env:
+          APP_ORIGIN: https://staging.example.test
+          ADMIN_EMAIL: staging@example.test
+          ADMIN_PASSWORD: compose-validation-only
+          BLIZU_STACK_NAME: blizu-staging
+          BLIZU_DATA_VOLUME: blizu_staging_data
+          BLIZU_PROXY_ALIAS: blizu-staging-web
+        run: |
+          docker compose -f docker-compose.yml config --quiet
+          docker compose -f docker-compose.portainer.yml config --quiet
+      - run: npm test
+      - run: npm run build
+        env:
+          VITE_RUSSIAN_ONLY: "true"
+
+  staging:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/codex/mvp-foundation' && vars.BLIZU_STAGING_ENABLED == 'true'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment:
+      name: staging
+      url: ${{ vars.BLIZU_STAGING_URL }}
+    steps:
+      - name: Trigger the staging GitOps update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGING_WEBHOOK: ${{ secrets.BLIZU_STAGING_WEBHOOK }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$STAGING_WEBHOOK" != https://* ]]; then
+            echo "::error::Set BLIZU_STAGING_WEBHOOK to the HTTPS GitOps webhook for the staging stack."
+            exit 1
+          fi
+          head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/codex/mvp-foundation" --jq .object.sha)"
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "A newer commit is waiting for its own verification."
+            exit 0
+          fi
+          curl --proto '=https' --connect-timeout 10 --max-time 120 \
+            --fail --silent --show-error --output /dev/null --request POST "$STAGING_WEBHOOK"

@@ -25,11 +25,11 @@ export function ConversationsPage({
     return (
       <div className="page-shell">
         <Empty
-          title={tr("Ваши сообщения")}
-          description={tr("Войдите, чтобы продолжить переписку.")}
+          title={tr("ui.yourMessages")}
+          description={tr("ui.signInToContinueTheConversation")}
         >
           <button className="button primary" onClick={requireLogin}>
-            {tr("Войти в аккаунт")}
+            {tr("ui.signInToYourAccount")}
           </button>
         </Empty>
       </div>
@@ -55,7 +55,7 @@ function ConversationList({ userId }: { userId: string }) {
   return (
     <>
       <div className="workspace-heading">
-        <h1>{tr("Сообщения")}</h1>
+        <h1>{tr("ui.messages")}</h1>
       </div>
       {query.isPending ? (
         <Loading />
@@ -81,8 +81,8 @@ function ConversationList({ userId }: { userId: string }) {
         </ul>
       ) : (
         <Empty
-          title={tr("Пока нет сообщений")}
-          description={tr("Откройте объявление и нажмите «Написать автору».")}
+          title={tr("ui.noMessagesYet")}
+          description={tr("ui.openAListingAndSelectMessageThe")}
           illustration="conversation"
         />
       )}
@@ -119,7 +119,7 @@ function ThreadView({ id, user }: { id: string; user: User }) {
   return (
     <>
       <Link to="/dashboard/messages" className="back-link">
-        <ArrowLeft size={16} /> {tr("Все сообщения")}
+        <ArrowLeft size={16} /> {tr("ui.allMessages")}
       </Link>
       {query.isPending ? (
         <Loading />
@@ -137,7 +137,7 @@ function ThreadView({ id, user }: { id: string; user: User }) {
           </div>
           <ol
             className="conversation-messages"
-            aria-label={tr("Переписка")}
+            aria-label={tr("ui.conversation")}
             aria-live="polite"
           >
             {query.data.messages.map((item) => (
@@ -159,7 +159,7 @@ function ThreadView({ id, user }: { id: string; user: User }) {
               if (message.trim() && !send.isPending) send.mutate(message);
             }}
           >
-            <Field label={tr("Сообщение")}>
+            <Field label={tr("ui.message")}>
               <textarea
                 rows={2}
                 required
@@ -173,7 +173,7 @@ function ThreadView({ id, user }: { id: string; user: User }) {
               className="button primary"
               disabled={send.isPending || !message.trim()}
             >
-              <Send size={16} /> {tr("Отправить")}
+              <Send size={16} /> {tr("ui.send")}
             </button>
           </form>
         </section>

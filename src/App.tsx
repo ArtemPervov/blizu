@@ -186,7 +186,7 @@ export default function App() {
   return (
     <>
       <a className="skip-link" href="#main-content">
-        {tr("Перейти к содержимому")}
+        {tr("ui.skipToContent")}
       </a>
       <header className="site-header">
         <div className="header-inner">
@@ -197,7 +197,7 @@ export default function App() {
               city={city}
               summary={
                 activeCatalogCities.length > 1
-                  ? `${tr("Выбрано")} ${activeCatalogCities.length}`
+                  ? `${tr("ui.selected")} ${activeCatalogCities.length}`
                   : undefined
               }
               onChange={setCity}
@@ -208,7 +208,7 @@ export default function App() {
               <Link
                 className="header-favorites icon-button"
                 to="/favorites"
-                aria-label={tr("Избранное")}
+                aria-label={tr("ui.favorites")}
               >
                 <Heart size={20} />
               </Link>
@@ -216,7 +216,7 @@ export default function App() {
                 <>
                   <button
                     className="icon-button notifications-button"
-                    aria-label={tr("Уведомления")}
+                    aria-label={tr("ui.notifications")}
                     aria-expanded={notificationsOpen}
                     onClick={() => {
                       setNotificationsOpen((v) => !v);
@@ -239,7 +239,7 @@ export default function App() {
                   </button>
                   <button
                     className="avatar-button"
-                    aria-label={tr("Меню аккаунта")}
+                    aria-label={tr("ui.accountMenu")}
                     aria-expanded={userMenu}
                     onClick={() => {
                       setUserMenu((v) => !v);
@@ -253,33 +253,33 @@ export default function App() {
                       <strong>{user.name}</strong>
                       <small>
                         {user.isOperator
-                          ? tr("Оператор")
+                          ? tr("ui.operator")
                           : user.role === "arbiter"
-                            ? tr("Арбитр")
+                            ? tr("ui.arbitrator")
                             : user.role === "provider"
-                              ? tr("Исполнитель")
-                              : tr("Заказчик")}
+                              ? tr("ui.provider")
+                              : tr("ui.customer")}
                       </small>
                       <Link to="/dashboard">
                         <UserRound size={16} />
-                        {tr("Личный кабинет")}
+                        {tr("ui.myAccount")}
                       </Link>
                       <Link
                         to="/dashboard?tab=listings"
                         onClick={() => setUserMenu(false)}
                       >
                         <ClipboardList size={16} />
-                        {tr("Мои объявления")}
+                        {tr("ui.myListings")}
                       </Link>
                       {user.isOperator && (
                         <Link to="/operator">
                           <ShieldCheck size={16} />
-                          {tr("Панель оператора")}
+                          {tr("ui.operatorDashboard")}
                         </Link>
                       )}
                       <Link to="/orders">
                         <Package size={16} />
-                        {tr("Мои заказы")}
+                        {tr("ui.myOrders")}
                       </Link>
                       <Link to="/favorites">
                         <Heart size={16} />
@@ -290,11 +290,11 @@ export default function App() {
                           await logout();
                           setUserMenu(false);
                           navigate("/");
-                          toast(tr("Вы вышли из аккаунта"));
+                          toast(tr("ui.youSignedOut"));
                         }}
                       >
                         <LogOut size={16} />
-                        {tr("Выйти")}
+                        {tr("ui.signOut")}
                       </button>
                     </div>
                   )}
@@ -302,7 +302,7 @@ export default function App() {
                     <div className="dropdown notifications-dropdown">
                       <strong>
                         <BrandSpark />
-                        {tr("Уведомления")}
+                        {tr("ui.notifications")}
                       </strong>
                       {!!notifications?.items.length && (
                         <button
@@ -311,7 +311,7 @@ export default function App() {
                           disabled={clearNotifications.isPending}
                           onClick={() => clearNotifications.mutate()}
                         >
-                          <Trash2 size={15} /> {tr("Очистить уведомления")}
+                          <Trash2 size={15} /> {tr("ui.clearNotifications")}
                         </button>
                       )}
                       {notifications?.items.length ? (
@@ -327,7 +327,7 @@ export default function App() {
                       ) : (
                         <p className="muted">
                           {tr(
-                            "Здесь появятся отклики и новости ваших заказов.",
+                            "ui.repliesAndUpdatesOnYourOrdersWill",
                           )}
                         </p>
                       )}
@@ -353,7 +353,7 @@ export default function App() {
             </button>
             <button
               className="icon-button mobile-toggle"
-              aria-label={mobileOpen ? tr("Закрыть меню") : tr("Открыть меню")}
+              aria-label={mobileOpen ? tr("ui.closeMenu") : tr("ui.openMenu")}
               aria-expanded={mobileOpen}
               aria-controls={mobileOpen ? "mobile-menu" : undefined}
               onClick={() => setMobileOpen((v) => !v)}
@@ -383,7 +383,7 @@ export default function App() {
             <NavLink to="/dashboard">{t.orders}</NavLink>
             <NavLink to="/orders">{t.myOrders}</NavLink>
             {user?.isOperator && (
-              <NavLink to="/operator">{tr("Панель оператора")}</NavLink>
+              <NavLink to="/operator">{tr("ui.operatorDashboard")}</NavLink>
             )}
             <button onClick={() => createAction("listing")}>
               {t.newListing}
@@ -487,13 +487,13 @@ export default function App() {
             element={
               <div className="page-shell">
                 <Empty
-                  title={tr("Такой страницы нет")}
+                  title={tr("ui.pageNotFound")}
                   description={tr(
-                    "Но рядом наверняка найдётся что-то полезное.",
+                    "ui.tryExploringTheMarketplace",
                   )}
                 >
                   <Link className="button primary" to="/">
-                    {tr("На главную")}
+                    {tr("ui.backToHome")}
                   </Link>
                 </Empty>
               </div>
@@ -549,28 +549,28 @@ export default function App() {
           <div>
             <Brand />
             <p>
-              {tr("Ближе к людям.")}
+              {tr("ui.closerToPeople")}
               <br />
-              {tr("Ближе к дому.")}
+              {tr("ui.closerToHome")}
             </p>
           </div>
           <div className="footer-links">
-            <Link to="/">{tr("Услуги и товары")}</Link>
-            <Link to="/requests">{tr("Найти исполнителя")}</Link>
+            <Link to="/">{tr("ui.servicesAndGoods")}</Link>
+            <Link to="/requests">{tr("ui.findAProvider")}</Link>
             <Link to={deliveryEnabled ? "/delivery" : orderHelpPath}>
-              {deliveryEnabled ? tr("Заказать доставку") : t.orderHelp}
+              {deliveryEnabled ? tr("ui.requestDelivery") : t.orderHelp}
             </Link>
-            <Link to="/dashboard">{tr("Личный кабинет")}</Link>
+            <Link to="/dashboard">{tr("ui.myAccount")}</Link>
           </div>
           <div className="footer-note">
             <span>
               <Leaf size={16} />
-              {tr("Сделано для жизни в Черногории")}
+              {tr("ui.madeForLifeInMontenegro")}
             </span>
             <small>
-              {tr("Договаривайтесь, помогайте друг другу,")}
+              {tr("ui.makeArrangementsAndHelpEachOther")}
               <br />
-              {tr("чувствуйте себя дома.")}
+              {tr("ui.andFeelAtHome")}
             </small>
           </div>
         </div>
@@ -578,13 +578,13 @@ export default function App() {
           <span>
             © {new Date().getFullYear()} blizu ·{" "}
             <a href="/credits.html" target="_blank" rel="noreferrer">
-              {tr("Фотографии")}
+              {tr("ui.photos")}
             </a>
           </span>
           <span>
             {meta?.demo
-              ? tr("Карточки с пометкой «Демо» содержат вымышленные данные")
-              : tr("Оплата напрямую между сторонами")}
+              ? tr("ui.listingsMarkedDemoContainSampleData")
+              : tr("ui.payTheOtherPartyDirectly")}
           </span>
           <span className="footer-coordinates">42°25′ N &nbsp; 18°46′ E</span>
         </div>
@@ -637,7 +637,7 @@ function Favorites({ requireLogin }: { requireLogin: () => void }) {
     onSuccess: () => {
       market.clearSaved();
       qc.invalidateQueries({ queryKey: ["favorites"] });
-      toast(tr("Избранное перенесено в аккаунт"));
+      toast(tr("ui.favoritesMovedToYourAccount"));
     },
     onError: (error) => toast(error.message, "error"),
   });
@@ -654,11 +654,11 @@ function Favorites({ requireLogin }: { requireLogin: () => void }) {
       {user && (
         <Link className="back-link favorites-back" to="/dashboard">
           <ArrowLeft size={16} aria-hidden="true" />
-          {tr("В личный кабинет")}
+          {tr("ui.backToMyAccount")}
         </Link>
       )}
       <div className="page-heading">
-        <span className="section-kicker">{tr("ТО, ЧТО ПОНРАВИЛОСЬ")}</span>
+        <span className="section-kicker">{tr("ui.yourSavedItems")}</span>
         <h1>
           {t.favorites}
           <span className="heading-dot">.</span>
@@ -669,7 +669,7 @@ function Favorites({ requireLogin }: { requireLogin: () => void }) {
           <Heart size={18} />
           <p>
             {tr(
-              "На этом устройстве есть сохранённые предложения. Перенести их в ваш аккаунт?",
+              "ui.moveTheListingsSavedOnThisDevice",
             )}
           </p>
           <button
@@ -677,7 +677,7 @@ function Favorites({ requireLogin }: { requireLogin: () => void }) {
             disabled={transfer.isPending}
             onClick={() => transfer.mutate()}
           >
-            {transfer.isPending ? tr("Переносим…") : tr("Перенести избранное")}
+            {transfer.isPending ? tr("ui.moving") : tr("ui.moveFavorites")}
           </button>
         </div>
       )}
@@ -686,11 +686,11 @@ function Favorites({ requireLogin }: { requireLogin: () => void }) {
           <Heart size={18} />
           <p>
             {tr(
-              "Избранное сохранено на этом устройстве. Предложения доступны и без регистрации.",
+              "ui.yourFavoritesAreSavedOnThisDevice",
             )}
           </p>
           <button className="button secondary" onClick={requireLogin}>
-            {tr("Войти")}
+            {tr("ui.signIn")}
           </button>
         </div>
       )}
@@ -700,14 +700,14 @@ function Favorites({ requireLogin }: { requireLogin: () => void }) {
         <ErrorState error={guestSaved.error} retry={guestSaved.refetch} />
       ) : !user && !items?.length ? (
         <Empty
-          title={tr("Сохраните полезные контакты")}
+          title={tr("ui.saveUsefulListings")}
           illustration="favorites"
           description={tr(
-            "Нажимайте сердечко на карточках. Ваши находки останутся на этом устройстве.",
+            "ui.tapTheHeartToSaveAListing",
           )}
         >
           <button className="button primary" onClick={requireLogin}>
-            {tr("Войти в аккаунт")}
+            {tr("ui.signInToYourAccount")}
           </button>
         </Empty>
       ) : user && ids.isPending ? (
@@ -722,14 +722,14 @@ function Favorites({ requireLogin }: { requireLogin: () => void }) {
         </div>
       ) : (
         <Empty
-          title={tr("Соберите своё избранное")}
+          title={tr("ui.startSavingFavorites")}
           illustration="favorites"
           description={tr(
-            "Нажимайте на сердечко у предложений, которые хотите сохранить.",
+            "ui.tapTheHeartOnAnyListingYou",
           )}
         >
           <Link className="button primary" to="/">
-            {tr("Найти что-нибудь полезное")}
+            {tr("ui.browseListings")}
           </Link>
         </Empty>
       )}

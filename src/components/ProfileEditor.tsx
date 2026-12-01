@@ -5,6 +5,7 @@ import { Globe2, Mail, MessageCircle, Save, UserRound } from "lucide-react";
 import { CITIES, type AccountProfile, type User } from "../../shared/types";
 import { api, json, useI18n, useToast, type Language } from "../lib";
 import { cityName } from "../market-copy";
+import { availableLanguages, localeCatalogs } from "../locales";
 import { ErrorState, Field, FormError, Loading } from "./ui";
 
 export function ProfileEditor({ user }: { user: User }) {
@@ -19,8 +20,8 @@ export function ProfileEditor({ user }: { user: User }) {
     <div className="profile-settings">
       <div className="workspace-heading">
         <div>
-          <h1>{tr("Профиль и контакты")}</h1>
-          <p>{tr("Укажите, как к вам обращаться и как с вами связаться.")}</p>
+          <h1>{tr("ui.profileAndContacts")}</h1>
+          <p>{tr("ui.tellPeopleHowToAddressYouAnd")}</p>
         </div>
       </div>
       {query.isPending ? (
@@ -35,25 +36,27 @@ export function ProfileEditor({ user }: { user: User }) {
         aria-labelledby="profile-account"
       >
         <h2 id="profile-account">
-          <Globe2 size={19} /> {tr("Аккаунт")}
+          <Globe2 size={19} /> {tr("ui.account")}
         </h2>
         <div className="profile-form-grid">
           <div className="profile-email">
             <span>
-              <Mail size={15} /> {tr("Почта для входа")}
+              <Mail size={15} /> {tr("ui.signInEmail")}
             </span>
             <strong>{user.email}</strong>
           </div>
-          <Field label={tr("Язык на этом устройстве")}>
-            <select
-              value={language}
-              onChange={(event) => setLanguage(event.target.value as Language)}
-            >
-              <option value="ru">Русский</option>
-              <option value="me">Crnogorski</option>
-              <option value="en">English</option>
-            </select>
-          </Field>
+          {availableLanguages.length > 1 && (
+            <Field label={tr("ui.languageOnThisDevice")}>
+              <select
+                value={language}
+                onChange={(event) => setLanguage(event.target.value as Language)}
+              >
+                {availableLanguages.map((value) => (
+                  <option key={value} value={value}>{localeCatalogs[value].languageName}</option>
+                ))}
+              </select>
+            </Field>
+          )}
         </div>
       </section>
     </div>
@@ -101,7 +104,7 @@ function ProfileForm({
         "provider",
       ])
         void client.invalidateQueries({ queryKey: [key] });
-      toast(tr("Профиль сохранён"), "success");
+      toast(tr("ui.profileSaved"), "success");
     },
   });
   const edit = <K extends keyof AccountProfile>(
@@ -123,10 +126,10 @@ function ProfileForm({
           aria-labelledby="profile-details-heading"
         >
           <h2 id="profile-details-heading">
-            <UserRound size={19} /> {tr("Личные данные")}
+            <UserRound size={19} /> {tr("ui.personalDetails")}
           </h2>
           <div className="profile-form-grid">
-            <Field label={tr("Имя")}>
+            <Field label={tr("ui.name")}>
               <input
                 name="name"
                 autoComplete="name"
@@ -137,7 +140,7 @@ function ProfileForm({
                 onChange={(event) => edit("name", event.target.value)}
               />
             </Field>
-            <Field label={tr("Город профиля")}>
+            <Field label={tr("ui.profileCity")}>
               <select
                 name="city"
                 value={draft.city}
@@ -151,20 +154,20 @@ function ProfileForm({
               </select>
             </Field>
           </div>
-          <Field label={tr("О себе")}>
+          <Field label={tr("ui.aboutYou")}>
             <textarea
               name="bio"
               rows={3}
               value={draft.bio}
               maxLength={500}
               aria-describedby="profile-bio-note"
-              placeholder={tr("Добавьте короткое описание")}
+              placeholder={tr("ui.addAShortDescription")}
               onChange={(event) => edit("bio", event.target.value)}
             />
           </Field>
           <div className="profile-bio-meta">
             <small id="profile-bio-note">
-              {tr("Описание видно в ваших объявлениях.")}
+              {tr("ui.yourDescriptionAppearsOnYourListings")}
             </small>
             <small>{draft.bio.length} / 500</small>
           </div>
@@ -174,7 +177,7 @@ function ProfileForm({
           aria-labelledby="profile-contacts-heading"
         >
           <h2 id="profile-contacts-heading">
-            <MessageCircle size={19} /> {tr("Контакты")}
+            <MessageCircle size={19} /> {tr("ui.contacts")}
           </h2>
           <div className="profile-form-grid">
             <Field label="Viber">
@@ -211,27 +214,27 @@ function ProfileForm({
             />
             <span>
               <strong>
-                {tr("Показывать Viber и Telegram в объявлениях")}
+                {tr("ui.showViberAndTelegramOnListings")}
               </strong>
               <small>
                 {tr(
-                  "Посетители увидят их в объявлениях, где вы не указали отдельные контакты.",
+                  "ui.theseContactsAppearOnListingsWithoutTheir",
                 )}
               </small>
             </span>
           </label>
-          <Field label={tr("Контакт для заказов")}>
+          <Field label={tr("ui.contactForOrders")}>
             <input
               name="contact"
               maxLength={150}
-              placeholder={tr("Номер телефона или имя в мессенджере")}
+              placeholder={tr("ui.phoneNumberOrMessagingUsername")}
               aria-describedby="profile-order-contact-note"
               value={draft.contact}
               onChange={(event) => edit("contact", event.target.value)}
             />
           </Field>
           <small id="profile-order-contact-note" className="profile-field-note">
-            {tr("Виден участникам заказа и арбитру после согласования.")}
+            {tr("ui.visibleToThePartiesAndArbitratorAfter")}
           </small>
         </section>
       </fieldset>
@@ -247,7 +250,7 @@ function ProfileForm({
               save.reset();
             }}
           >
-            {tr("Отменить")}
+            {tr("ui.cancel")}
           </button>
         )}
         <button
@@ -256,7 +259,7 @@ function ProfileForm({
           disabled={!dirty || save.isPending}
         >
           <Save size={17} />
-          {save.isPending ? tr("Сохраняем…") : tr("Сохранить профиль")}
+          {save.isPending ? tr("ui.saving") : tr("ui.saveProfile")}
         </button>
       </div>
     </form>

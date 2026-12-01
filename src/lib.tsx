@@ -12,6 +12,9 @@ import type { User } from "../shared/types";
 import { Check, CircleAlert, X } from "lucide-react";
 import { BrandSpark } from "./components/BrandIllustration";
 import { translateUi } from "./ui-translations";
+import { availableLanguages, localeCatalogs, type Language } from "./locales";
+
+export type { Language } from "./locales";
 
 export async function api<T = Record<string, unknown>>(
   path: string,
@@ -32,7 +35,7 @@ export async function api<T = Record<string, unknown>>(
     });
   } catch {
     throw new Error(
-      "Нет соединения с сервером. Проверьте подключение и попробуйте снова.",
+      translateUi(preferredLanguage(), "ui.couldnTConnectCheckYourConnectionAnd"),
     );
   }
   let result;
@@ -40,11 +43,11 @@ export async function api<T = Record<string, unknown>>(
     result = await response.json();
   } catch {
     throw new Error(
-      "Сервис временно недоступен. Попробуйте ещё раз чуть позже.",
+      translateUi(preferredLanguage(), "ui.theServiceIsTemporarilyUnavailableTryAgain"),
     );
   }
   if (!response.ok)
-    throw new Error(result.error ?? "Не удалось выполнить запрос.");
+    throw new Error(result.error ?? translateUi(preferredLanguage(), "ui.theRequestFailed"));
   return result as T;
 }
 export const json = (data: unknown) => JSON.stringify(data);
@@ -52,11 +55,12 @@ const locales = { ru: "ru-RU", en: "en-IE", me: "sr-Latn-ME" } as const;
 export function preferredLanguage(): Language {
   try {
     const selected = localStorage.getItem("blizu-language");
-    return selected === "me" || selected === "sr"
+    const language = selected === "me" || selected === "sr"
       ? "me"
       : selected === "en"
         ? "en"
         : "ru";
+    return availableLanguages.includes(language) ? language : "ru";
   } catch {
     return "ru";
   }
@@ -99,7 +103,7 @@ export function date(
   }
   return format.format(new Date(value));
 }
-export const plural = (n: number, forms: [string, string, string]) =>
+export const plural = (n: number, forms: readonly string[]) =>
   forms[
     n % 100 >= 11 && n % 100 <= 14
       ? 2
@@ -109,245 +113,21 @@ export const plural = (n: number, forms: [string, string, string]) =>
           ? 1
           : 2
   ];
-export type Language = "ru" | "en" | "me";
 const dictionary = {
   ru: {
-    services: "Услуги и товары",
-    requests: "Ищу исполнителя",
-    delivery: "Доставка",
-    orderHelp: "Помощь с заказами",
-    orderHelpShort: "Закупки",
-    demoListings: "Демо-примеры",
-    demoLabel: "Демо",
-    how: "Как это работает",
-    login: "Войти",
-    create: "Разместить",
-    near: "Для жизни в Черногории",
-    hero1: "Всё нужное.",
-    hero2: "Совсем рядом.",
-    intro:
-      "Найдите своего мастера, закажите домашний обед или доставьте посылку. Больше жизни — меньше поисков.",
-    search: "Что вы ищете?",
-    find: "Найти",
-    everywhere: "Вся Черногория",
-    popular: "Популярное рядом",
-    catalog: "Услуги и товары",
-    catalogIntro: "Местные услуги, товары и хорошие люди в Черногории.",
-    catalogHeading: "Найдите своего человека",
-    searchPlaceholder: "Что вы ищете?",
-    searchCity: "Город поиска",
-    findListings: "Найти предложения",
-    searchResults: "Результаты поиска",
-    categories: "Категории предложений",
-    deliveryPrompt: "Покупка издалека?",
-    deliveryAction: "Закажите доставку",
-    deliveryMarketplaces: "Доставка с Temu и других сайтов",
-    needHelp: "Нужна помощь с задачей?",
-    createRequestPrompt: "Создайте заявку",
-    filters: "Фильтры",
-    filterCategory: "Категория",
-    filterCity: "Город",
-    cost: "Стоимость",
-    applyFilters: "Применить фильтры",
-    refreshingListings: "Обновляем предложения…",
-    listingsCount: (n: number) =>
-      `${n} ${plural(n, ["предложение", "предложения", "предложений"])}`,
-    sortListings: "Сортировка предложений",
-    filterSort: "Сортировка",
-    listingSource: "Источник",
-    showResults: "Показать",
-    askPrice: "Уточнить цену",
-    pricesInDescription: "Цены в описании",
-    recommended: "Рекомендуем",
-    byRating: "По рейтингу",
-    priceAsc: "Сначала дешевле",
-    priceDesc: "Сначала дороже",
-    newest: "Сначала новые",
-    viewRequests: "Смотреть заявки",
-    fromTelegram: "Из Telegram",
-    searchCityUnknown: "Город уточните у автора",
-    backToSaved: "К избранному",
-    backToList: "К списку",
-    listingBack: "Назад",
-    shareListing: "Поделиться объявлением",
-    listingLink: "Ссылка на объявление",
-    linkCopied: "Ссылка скопирована",
-    similarListings: "Похожие объявления",
-    openTelegram: "Открыть в Telegram",
-    contactSeller: "Связаться",
-    all: "Все предложения",
-    favorites: "Избранное",
-    orders: "Мои дела",
-    myOrders: "Мои заказы",
-    home: "Главная",
-    mobileNav: "Мобильная навигация",
-    requestsShort: "Заявки",
-    newListing: "Добавить объявление",
-    newRequest: "Создать заявку",
-    from: "от",
-    details: "Подробнее",
-    empty: "Пока ничего не нашлось",
-    emptyHint: "Попробуйте другой город, категорию или поисковый запрос.",
-    reset: "Сбросить",
+    ...localeCatalogs.ru.common,
+    listingsCount: (n: number) => `${n} ${plural(n, localeCatalogs.ru.listingCountForms)}`,
   },
   en: {
-    services: "Services & goods",
-    requests: "Find a specialist",
-    delivery: "Delivery",
-    orderHelp: "Help with orders",
-    orderHelpShort: "Order help",
-    demoListings: "Demo examples",
-    demoLabel: "Demo",
-    how: "How it works",
-    login: "Sign in",
-    create: "Post",
-    near: "Your people in Montenegro",
-    hero1: "Everything you need.",
-    hero2: "Closer than you think.",
-    intro:
-      "Find your specialist, order a homemade meal or get a parcel delivered. More living, less searching.",
-    search: "What are you looking for?",
-    find: "Search",
-    everywhere: "All Montenegro",
-    popular: "Discover nearby",
-    catalog: "Services & goods",
-    catalogIntro: "Find local services and goods in Montenegro.",
-    catalogHeading: "Find what you need locally",
-    searchPlaceholder: "What do you need?",
-    searchCity: "Search city",
-    findListings: "Search listings",
-    searchResults: "Search results",
-    categories: "Listing categories",
-    deliveryPrompt: "Buying from abroad?",
-    deliveryAction: "Arrange delivery",
-    deliveryMarketplaces: "Delivery from Temu and other sites",
-    needHelp: "Need a hand?",
-    createRequestPrompt: "Post a request",
-    filters: "Filters",
-    filterCategory: "Category",
-    filterCity: "City",
-    cost: "Price",
-    applyFilters: "Apply filters",
-    refreshingListings: "Updating listings…",
-    listingsCount: (n: number) => `${n} ${n === 1 ? "listing" : "listings"}`,
-    sortListings: "Sort listings",
-    filterSort: "Sort",
-    listingSource: "Source",
-    showResults: "Show results",
-    askPrice: "Ask for price",
-    pricesInDescription: "Prices in description",
-    recommended: "Recommended",
-    byRating: "Top rated",
-    priceAsc: "Lowest price",
-    priceDesc: "Highest price",
-    newest: "Newest first",
-    viewRequests: "Browse requests",
-    fromTelegram: "From Telegram",
-    searchCityUnknown: "Ask the seller for their city",
-    backToSaved: "Back to saved",
-    backToList: "Back to listings",
-    listingBack: "Back",
-    shareListing: "Share listing",
-    listingLink: "Listing link",
-    linkCopied: "Link copied",
-    similarListings: "Similar listings",
-    openTelegram: "Open in Telegram",
-    contactSeller: "Contact seller",
-    all: "All listings",
-    favorites: "Saved",
-    orders: "My activity",
-    myOrders: "My orders",
-    home: "Home",
-    mobileNav: "Mobile navigation",
-    requestsShort: "Requests",
-    newListing: "Post a listing",
-    newRequest: "Create a request",
-    from: "from",
-    details: "View details",
-    empty: "No matches yet",
-    emptyHint: "Try a different city, category or search term.",
-    reset: "Reset",
+    ...localeCatalogs.en.common,
+    listingsCount: (n: number) => `${n} ${localeCatalogs.en.listingCountForms[n === 1 ? 0 : 1]}`,
   },
   me: {
-    services: "Usluge i proizvodi",
-    requests: "Tražim majstora",
-    delivery: "Dostava",
-    orderHelp: "Pomoć pri naručivanju",
-    orderHelpShort: "Kupovina",
-    demoListings: "Demo primjeri",
-    demoLabel: "Demo",
-    how: "Kako funkcioniše",
-    login: "Prijava",
-    create: "Objavi",
-    near: "Vaši ljudi u Crnoj Gori",
-    hero1: "Sve što vam treba.",
-    hero2: "Sasvim blizu.",
-    intro:
-      "Pronađite majstora, naručite domaći ručak ili dostavu paketa. Više života, manje traženja.",
-    search: "Šta tražite?",
-    find: "Pretraži",
-    everywhere: "Cijela Crna Gora",
-    popular: "Istražite u blizini",
-    catalog: "Usluge i proizvodi",
-    catalogIntro: "Pronađite lokalne usluge i proizvode u Crnoj Gori.",
-    catalogHeading: "Pronađite ono što vam treba",
-    searchPlaceholder: "Šta vam treba?",
-    searchCity: "Grad pretrage",
-    findListings: "Pretraži oglase",
-    searchResults: "Rezultati pretrage",
-    categories: "Kategorije oglasa",
-    deliveryPrompt: "Kupujete iz inostranstva?",
-    deliveryAction: "Dogovorite dostavu",
-    deliveryMarketplaces: "Dostava sa Temua i drugih sajtova",
-    needHelp: "Treba vam pomoć?",
-    createRequestPrompt: "Objavite zahtjev",
-    filters: "Filteri",
-    filterCategory: "Kategorija",
-    filterCity: "Grad",
-    cost: "Cijena",
-    applyFilters: "Primijeni filtere",
-    refreshingListings: "Osvježavamo oglase…",
-    listingsCount: (n: number) =>
-      `${n} ${n % 10 === 1 && n % 100 !== 11 ? "oglas" : "oglasa"}`,
-    sortListings: "Sortiranje oglasa",
-    filterSort: "Sortiranje",
-    listingSource: "Izvor",
-    showResults: "Prikaži",
-    askPrice: "Pitajte za cijenu",
-    pricesInDescription: "Cijene u opisu",
-    recommended: "Preporučeno",
-    byRating: "Po ocjeni",
-    priceAsc: "Najniža cijena",
-    priceDesc: "Najviša cijena",
-    newest: "Najnoviji prvo",
-    viewRequests: "Pogledajte zahtjeve",
-    fromTelegram: "Sa Telegrama",
-    searchCityUnknown: "Pitajte autora za grad",
-    backToSaved: "Nazad na sačuvano",
-    backToList: "Nazad na oglase",
-    listingBack: "Nazad",
-    shareListing: "Podijeli oglas",
-    listingLink: "Link do oglasa",
-    linkCopied: "Link je kopiran",
-    similarListings: "Slični oglasi",
-    openTelegram: "Otvori u Telegramu",
-    contactSeller: "Kontaktiraj autora",
-    all: "Sve ponude",
-    favorites: "Sačuvano",
-    orders: "Moje aktivnosti",
-    myOrders: "Moje narudžbe",
-    home: "Početna",
-    mobileNav: "Mobilna navigacija",
-    requestsShort: "Zahtjevi",
-    newListing: "Objavi oglas",
-    newRequest: "Kreiraj zahtjev",
-    from: "od",
-    details: "Detaljnije",
-    empty: "Još nema rezultata",
-    emptyHint: "Pokušajte drugi grad, kategoriju ili termin.",
-    reset: "Poništi",
+    ...localeCatalogs.me.common,
+    listingsCount: (n: number) => `${n} ${localeCatalogs.me.listingCountForms[n % 10 === 1 && n % 100 !== 11 ? 0 : 1]}`,
   },
 };
+
 type AuthContextValue = {
   user: User | null;
   loading: boolean;
@@ -405,6 +185,7 @@ const I18nContext = createContext<{
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<Language>(preferredLanguage);
   const setLanguage = (next: Language) => {
+    if (!availableLanguages.includes(next)) return;
     try {
       localStorage.setItem("blizu-language", next);
     } catch {}
@@ -473,7 +254,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             {tr(toast.text)}
           </span>
           <button
-            aria-label={tr("Закрыть уведомление")}
+            aria-label={tr("ui.dismissNotification")}
             onClick={() => setToast(null)}
           >
             <X size={15} />

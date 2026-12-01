@@ -39,7 +39,7 @@ import { ListingPhoto, listingPhotos } from "./ListingPhoto";
 export function Brand() {
   const tr = useUiText();
   return (
-    <Link className="brand" to="/" aria-label={tr("blizu — на главную")}>
+    <Link className="brand" to="/" aria-label={tr("ui.blizuHome")}>
       <svg width="31" height="31" viewBox="0 0 32 32" aria-hidden="true">
         <path
           d="M16 3v26M4.75 9.5l22.5 13M4.75 22.5l22.5-13"
@@ -57,7 +57,7 @@ export function Loading() {
   return (
     <div className="state-message" role="status">
       <LoaderCircle className="spin" size={26} />
-      <p>{tr("Загружаем…")}</p>
+      <p>{tr("ui.loading")}</p>
     </div>
   );
 }
@@ -72,11 +72,11 @@ export function ErrorState({
   return (
     <div className="state-message" role="alert">
       <CircleAlert size={28} />
-      <h3>{tr("Не удалось загрузить данные")}</h3>
+      <h3>{tr("ui.couldnTLoadTheData")}</h3>
       <p>{error?.message && tr(error.message)}</p>
       {retry && (
         <button className="button secondary" onClick={retry}>
-          {tr("Попробовать снова")}
+          {tr("ui.tryAgain")}
         </button>
       )}
     </div>
@@ -147,7 +147,7 @@ export function Modal({
           <h2 id={titleId}>{title}</h2>
           <button
             className="icon-button"
-            aria-label={tr("Закрыть")}
+            aria-label={tr("ui.close")}
             onClick={onClose}
           >
             <X size={21} />
@@ -246,7 +246,7 @@ export function ListingCard({
           !listing.source &&
           !listing.photos?.length &&
           image.startsWith("/images/") && (
-            <span className="catalog-photo-credit">{tr("Иллюстрация")}</span>
+            <span className="catalog-photo-credit">{tr("ui.illustration")}</span>
           )}
         {immersive && photoActive && (
           <Suspense fallback={null}>
@@ -257,7 +257,7 @@ export function ListingCard({
           <div
             className="listing-photo-navigation"
             role="group"
-            aria-label={tr("Фотографии: {0}", listing.title)}
+            aria-label={tr("ui.photos2", listing.title)}
           >
             <span className="listing-photo-count">
               <Images size={12} />
@@ -268,7 +268,7 @@ export function ListingCard({
             <div>
               <button
                 type="button"
-                aria-label={tr("Предыдущее фото: {0}", listing.title)}
+                aria-label={tr("ui.previousPhoto2", listing.title)}
                 onClick={() =>
                   setPhotoIndex(
                     (activeIndex - 1 + photos.length) % photos.length,
@@ -279,7 +279,7 @@ export function ListingCard({
               </button>
               <button
                 type="button"
-                aria-label={tr("Следующее фото: {0}", listing.title)}
+                aria-label={tr("ui.nextPhoto2", listing.title)}
                 onClick={() => setPhotoIndex((activeIndex + 1) % photos.length)}
               >
                 <ChevronRight size={15} />
@@ -289,7 +289,7 @@ export function ListingCard({
         )}
         <button
           className={`save-button ${saved ? "saved" : ""}`}
-          aria-label={saved ? tr("Убрать из избранного") : tr("В избранное")}
+          aria-label={saved ? tr("ui.removeFromFavorites") : tr("ui.addToFavorites")}
           aria-pressed={saved}
           aria-busy={busy}
           disabled={busy}
@@ -365,7 +365,7 @@ export function ListingCard({
         </div>
         {listing.hidden && (
           <span className="listing-moderation-label">
-            {tr("Скрыто оператором")}
+            {tr("ui.hiddenByAnOperator2")}
           </span>
         )}
         <div className="provider-line">
@@ -375,14 +375,14 @@ export function ListingCard({
             <BadgeCheck
               size={14}
               className="green"
-              aria-label={tr("Профиль с отметкой")}
+              aria-label={tr("ui.verifiedProfile")}
             />
           )}
           {!listing.source && listing.reviewCount > 0 && (
             <span
               className="listing-provider-rating"
               aria-label={tr(
-                "Рейтинг {0}, отзывов: {1}",
+                "ui.ratingReviews",
                 listing.providerRating.toFixed(1),
                 listing.reviewCount,
               )}
@@ -393,7 +393,7 @@ export function ListingCard({
             </span>
           )}
           {!listing.source && listing.reviewCount === 0 && (
-            <span className="listing-no-reviews">{tr("Без отзывов")}</span>
+            <span className="listing-no-reviews">{tr("ui.noReviews")}</span>
           )}
         </div>
       </div>
@@ -412,9 +412,9 @@ export function ListingCard({
             className="listing-open listing-card-edit"
             to={`${listingPath}?edit=1`}
             state={listingState}
-            aria-label={`${tr("Редактировать")}: ${listing.title}`}
+            aria-label={`${tr("ui.edit")}: ${listing.title}`}
           >
-            <Pencil size={15} /> {tr("Редактировать")}
+            <Pencil size={15} /> {tr("ui.edit")}
           </Link>
         )}
         {onCompare && (
@@ -422,10 +422,10 @@ export function ListingCard({
             className={`compare-choice ${compared ? "is-selected" : ""}`}
             aria-pressed={compared}
             onClick={onCompare}
-            aria-label={`${compared ? tr("Убрать из сравнения") : tr("Сравнить")}: ${listing.title}`}
+            aria-label={`${compared ? tr("ui.removeFromComparison") : tr("ui.compare")}: ${listing.title}`}
           >
             {compared ? <Check size={15} /> : <Columns3 size={15} />}
-            <span>{compared ? tr("Выбрано") : tr("Сравнить")}</span>
+            <span>{compared ? tr("ui.selected") : tr("ui.compare")}</span>
           </button>
         )}
       </div>

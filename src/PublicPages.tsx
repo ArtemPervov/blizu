@@ -28,7 +28,7 @@ export function OrderHelpPage({ create }: { create: CreateAction }) {
           </h1>
           <p>
             {tr(
-              "Найдите человека, который поможет оформить заказ или разобраться с получением покупки.",
+              "ui.findSomeoneWhoCanHelpPlaceAn",
             )}
           </p>
         </div>
@@ -52,9 +52,9 @@ export function OrderHelpPage({ create }: { create: CreateAction }) {
         </div>
       ) : (
         <Empty
-          title={tr("Пока нет предложений")}
+          title={tr("ui.noOffersYet")}
           description={tr(
-            "Опишите, с каким заказом нужна помощь. На заявку смогут откликнуться исполнители.",
+            "ui.describeTheOrderYouNeedHelpWith",
           )}
           illustration="route"
         />
@@ -101,7 +101,7 @@ export function PublicProviderPage() {
               <h1>
                 {query.data.provider.name}
                 {query.data.provider.verified && (
-                  <BadgeCheck size={22} aria-label={tr("Профиль с отметкой")} />
+                  <BadgeCheck size={22} aria-label={tr("ui.verifiedProfile")} />
                 )}
               </h1>
               <p>
@@ -114,7 +114,7 @@ export function PublicProviderPage() {
             </div>
           </section>
           <h2 className="public-provider-list-title">
-            <Package size={20} /> {tr("Объявления автора")}
+            <Package size={20} /> {tr("ui.authorSListings")}
           </h2>
           {query.data.items.length ? (
             <div className="listing-grid">
@@ -124,8 +124,8 @@ export function PublicProviderPage() {
             </div>
           ) : (
             <Empty
-              title={tr("Пока нет объявлений")}
-              description={tr("Здесь будут видны активные предложения автора.")}
+              title={tr("ui.noListingsYet")}
+              description={tr("ui.activeListingsFromThisAuthorWillAppear")}
             />
           )}
         </>

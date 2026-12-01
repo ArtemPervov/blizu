@@ -1,6 +1,6 @@
 # Paste into a Portainer Docker Standalone stack after building/pushing both images.
 # This file intentionally uses images only: the Portainer web editor cannot build context.
-name: blizu
+name: ${BLIZU_STACK_NAME:-blizu}
 services:
   api:
     image: ${BLIZU_IMAGE_PREFIX:-blizu}-api:${BLIZU_VERSION:-latest}
@@ -48,7 +48,7 @@ services:
     networks:
       app:
       proxy:
-        aliases: [blizu-web]
+        aliases: ["${BLIZU_PROXY_ALIAS:-blizu-web}"]
     cap_drop:
       - ALL
     security_opt:
@@ -58,7 +58,7 @@ services:
       options: { max-size: 10m, max-file: "3" }
 volumes:
   blizu_data:
-    name: blizu_data
+    name: ${BLIZU_DATA_VOLUME:-blizu_data}
 networks:
   app:
     internal: true

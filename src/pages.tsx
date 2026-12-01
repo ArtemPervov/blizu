@@ -79,14 +79,14 @@ function LoginRequired({ onLogin }: { onLogin: () => void }) {
   const tr = useUiText();
   return (
     <Empty
-      title={tr("Ваши дела — в одном месте")}
+      title={tr("ui.yourActivityInOnePlace")}
       description={tr(
-        "Войдите, чтобы создавать заявки, договариваться и следить за заказами.",
+        "ui.signInToPostRequestsAndManage",
       )}
     >
       <button className="button primary" onClick={onLogin}>
         <UserRound size={17} />
-        {tr("Войти в аккаунт")}
+        {tr("ui.signInToYourAccount")}
       </button>
     </Empty>
   );
@@ -119,16 +119,16 @@ export function RequestCard({
           </span>
           <span>
             {item.kind === "delivery"
-              ? tr("Доставка")
+              ? tr("ui.delivery")
               : categoryName(item.category, language)}
           </span>
           {showStatus && (
             <span className={`request-state request-state-${item.status}`}>
               {item.status === "open"
-                ? tr("Открыта")
+                ? tr("ui.open")
                 : item.status === "assigned"
-                  ? tr("Исполнитель выбран")
-                  : tr("Закрыта")}
+                  ? tr("ui.providerSelected")
+                  : tr("ui.closed")}
             </span>
           )}
         </div>
@@ -141,13 +141,13 @@ export function RequestCard({
           </span>
           <span>
             <MessageCircle size={13} />
-            {item.offerCount} {tr("откликов")}
+            {item.offerCount} {tr("ui.replies2")}
           </span>
         </div>
       </div>
       <div className="request-price">
-        <strong>{item.budget ? euro(item.budget) : tr("Обсудим")}</strong>
-        <span>{item.budget ? tr("бюджет") : tr("стоимость")}</span>
+        <strong>{item.budget ? euro(item.budget) : tr("ui.negotiable2")}</strong>
+        <span>{item.budget ? tr("ui.budget2") : tr("ui.price")}</span>
         <ArrowUpRight size={20} />
       </div>
     </Link>
@@ -188,21 +188,21 @@ export function RequestsPage({
       <div className="page-heading heading-with-action">
         <div>
           <span className="section-kicker">
-            {tr("ПОМОЩЬ НАЧИНАЕТСЯ С ЗАПРОСА")}
+            {tr("ui.requestsFromYourCommunity")}
           </span>
           <h1>
-            {tr("Ищу исполнителя")}
+            {tr("ui.requests2")}
             <span className="heading-dot">.</span>
           </h1>
           <p>
             {tr(
-              "У кого-то есть задача. У кого-то — свободное время и нужный навык.",
+              "ui.findTasksPostedByLocalCustomersOr",
             )}
           </p>
         </div>
         <button className="button primary" onClick={() => create("request")}>
           <Plus size={18} />
-          {tr("Создать заявку")}
+          {tr("ui.postARequest")}
         </button>
       </div>
       <form
@@ -217,26 +217,26 @@ export function RequestsPage({
       >
         <label>
           <Search size={18} aria-hidden="true" />
-          <span className="visually-hidden">{tr("Поиск по заявкам")}</span>
+          <span className="visually-hidden">{tr("ui.searchRequests")}</span>
           <input
             type="search"
             value={search}
             maxLength={200}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder={tr("Поиск по заявкам")}
+            placeholder={tr("ui.searchRequests")}
           />
         </label>
         <button className="button primary" type="submit">
-          {tr("Найти")}
+          {tr("ui.search")}
         </button>
       </form>
       <div className="filter-bar">
         {deliveryEnabled && (
           <div className="pill-tabs">
             {[
-              ["", tr("Все заявки")],
-              ["service", tr("Услуги")],
-              ["delivery", tr("Доставка")],
+              ["", tr("ui.allRequests")],
+              ["service", tr("ui.services")],
+              ["delivery", tr("ui.delivery")],
             ].map(([value, label]) => (
               <button
                 className={kind === value ? "active" : ""}
@@ -252,10 +252,10 @@ export function RequestsPage({
         <div
           className="filter-bar-selects"
           role="group"
-          aria-label={tr("Фильтры заявок")}
+          aria-label={tr("ui.requestFilters")}
         >
           <select
-            aria-label={tr("Категория заявок")}
+            aria-label={tr("ui.requestCategory")}
             value={category}
             onChange={(e) => setCategory(e.target.value)}
           >
@@ -266,7 +266,7 @@ export function RequestsPage({
             ))}
           </select>
           <select
-            aria-label={tr("Город заявок")}
+            aria-label={tr("ui.requestCity")}
             value={city}
             onChange={(e) => setCity(e.target.value)}
           >
@@ -288,14 +288,14 @@ export function RequestsPage({
             data.items.map((item) => <RequestCard key={item.id} item={item} />)
           ) : (
             <Empty
-              title={tr("Пока тихо")}
+              title={tr("ui.noResultsYet")}
               description={
                 q
                   ? tr(
-                      "Попробуйте другой поисковый запрос или измените фильтры.",
+                      "ui.tryAnotherSearchOrChangeTheFilters",
                     )
                   : tr(
-                      "Создайте первую заявку в этой категории — пусть нужные люди вас найдут.",
+                      "ui.postTheFirstRequestInThisCategory",
                     )
               }
             >
@@ -303,7 +303,7 @@ export function RequestsPage({
                 className="button primary"
                 onClick={() => create("request")}
               >
-                {tr("Создать заявку")}
+                {tr("ui.postARequest")}
               </button>
             </Empty>
           )}
@@ -313,27 +313,27 @@ export function RequestsPage({
             <Handshake size={29} />
           </span>
           <h3>
-            {tr("Хорошие дела")}
+            {tr("ui.findTheRight")}
             <br />
-            {tr("находят своих людей.")}
+            {tr("ui.personForTheTask")}
           </h3>
           <p>
             {tr(
-              "Опишите задачу, сравните отклики и выберите человека, которому доверяете.",
+              "ui.describeTheTaskCompareRepliesAndChoose",
             )}
           </p>
           <div className="help-divider" />
           <span>
             <Check size={15} />
-            {tr("Цена до начала работы")}
+            {tr("ui.priceAgreedBeforeWork")}
           </span>
           <span>
             <Check size={15} />
-            {tr("Контакты после выбора")}
+            {tr("ui.contactDetailsAfterSelection")}
           </span>
           <span>
             <Check size={15} />
-            {tr("Помощь при споре")}
+            {tr("ui.helpWithDisputes")}
           </span>
         </aside>
       </div>
@@ -362,7 +362,7 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["request", id] });
-      toast(tr("Отклик отправлен. Заказчик получил уведомление."));
+      toast(tr("ui.replySentTheCustomerHasBeenNotified"));
     },
   });
   const accept = useMutation({
@@ -374,7 +374,7 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
     onSuccess: (r) => {
       qc.invalidateQueries();
       navigate(`/orders/${r.id}`);
-      toast(tr("Исполнитель выбран. Условия сохранены в заказе."));
+      toast(tr("ui.providerSelectedTheTermsAreSavedIn"));
     },
   });
   if (isPending)
@@ -396,7 +396,7 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
     <div className="page-shell">
       <Link className="back-link" to="/requests">
         <ArrowLeft size={16} />
-        {tr("Все заявки")}
+        {tr("ui.allRequests")}
       </Link>
       <div className="detail-layout">
         <div>
@@ -404,10 +404,10 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
             className={`status-pill ${item.status === "open" ? "green-pill" : ""}`}
           >
             {item.status === "open"
-              ? tr("Ищет исполнителя")
+              ? tr("ui.lookingForAProvider")
               : item.status === "assigned"
-                ? tr("Исполнитель выбран")
-                : tr("Заявка закрыта")}
+                ? tr("ui.providerSelected")
+                : tr("ui.requestClosed")}
           </span>
           <h1 className="detail-title">{item.title}</h1>
           <div className="detail-meta">
@@ -425,13 +425,13 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
             </span>
           </div>
           <section className="content-card">
-            <h2>{tr("О задаче")}</h2>
+            <h2>{tr("ui.aboutTheTask")}</h2>
             <p className="preserve-lines">{item.description}</p>
             {item.kind === "delivery" && (
               <div className="delivery-details">
                 <span>
                   <Package size={17} />
-                  {tr("Отправление:")} {item.origin}
+                  {tr("ui.shipsFrom2")} {item.origin}
                 </span>
                 {item.productUrl && (
                   <a
@@ -439,7 +439,7 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    {tr("Посмотреть товар")}
+                    {tr("ui.viewProduct")}
                     <ExternalLink size={14} />
                   </a>
                 )}
@@ -448,17 +448,17 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
           </section>
           <section className="content-card">
             <h2>
-              {owner ? tr("Отклики исполнителей") : tr("Отклики")}{" "}
+              {owner ? tr("ui.providerReplies") : tr("ui.replies3")}{" "}
               <span className="count-badge">{item.offerCount}</span>
             </h2>
             {!user ? (
               <p className="muted">
-                {tr("Войдите, чтобы откликнуться или увидеть свой отклик.")}
+                {tr("ui.signInToReplyOrSeeYour")}
               </p>
             ) : !owner && user.role !== "arbiter" ? (
               <p className="muted small">
                 {tr(
-                  "Вам видны только ваши отклики. Полный список доступен автору заявки.",
+                  "ui.youCanSeeYourRepliesTheRequest",
                 )}
               </p>
             ) : null}
@@ -472,7 +472,7 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
                       <span className="offer-rating">
                         <Star size={12} fill="currentColor" />
                         {o.providerRating.toFixed(1)}
-                        <span>{tr("Исполнитель")}</span>
+                        <span>{tr("ui.provider")}</span>
                       </span>
                     </div>
                     <strong className="offer-price">{euro(o.price)}</strong>
@@ -488,7 +488,7 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
                       disabled={accept.isPending}
                       onClick={() => accept.mutate(o.id)}
                     >
-                      {tr("Выбрать за")} {euro(o.price)}
+                      {tr("ui.chooseFor")} {euro(o.price)}
                       <Check size={16} />
                     </button>
                   )}
@@ -497,8 +497,8 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
             ) : (
               <div className="muted padded">
                 {owner
-                  ? tr("Первые отклики появятся здесь. Мы уведомим вас.")
-                  : tr("Пока нет доступных откликов.")}
+                  ? tr("ui.repliesWillAppearHereWeLlNotify")
+                  : tr("ui.noRepliesYet")}
               </div>
             )}
             <FormError message={accept.error?.message} />
@@ -506,18 +506,18 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
         </div>
         <aside className="sticky-aside">
           <div className="content-card">
-            <span className="section-kicker">{tr("БЮДЖЕТ ЗАКАЗЧИКА")}</span>
+            <span className="section-kicker">{tr("ui.customerBudget")}</span>
             <div className="big-price">
-              {item.budget ? euro(item.budget) : tr("Обсудим")}
+              {item.budget ? euro(item.budget) : tr("ui.negotiable2")}
             </div>
             <p className="muted small">
               {tr(
-                "Итоговая цена фиксируется при выборе отклика. Оплата — при личной встрече.",
+                "ui.theFinalPriceIsSetWhenA",
               )}
             </p>
             {!user ? (
               <button className="button primary full" onClick={requireLogin}>
-                {tr("Войти и откликнуться")}
+                {tr("ui.signInAndReply")}
                 <ArrowRight size={16} />
               </button>
             ) : isMarketplaceUser(user.role) &&
@@ -531,8 +531,8 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
                   offer.mutate(new FormData(e.currentTarget));
                 }}
               >
-                <h3>{tr("Поможете с задачей?")}</h3>
-                <Field label={tr("Ваша цена, €")}>
+                <h3>{tr("ui.canYouHelp")}</h3>
+                <Field label={tr("ui.yourPrice")}>
                   <input
                     type="number"
                     name="price"
@@ -540,26 +540,26 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
                     min={1}
                     max={1000000}
                     step="0.01"
-                    placeholder={tr("Итоговая стоимость")}
+                    placeholder={tr("ui.totalPrice")}
                   />
                 </Field>
-                <Field label={tr("Когда сможете")}>
+                <Field label={tr("ui.yourAvailability")}>
                   <input
                     name="eta"
                     required
                     minLength={3}
                     maxLength={120}
-                    placeholder={tr("Например, завтра после 14:00")}
+                    placeholder={tr("ui.forExampleTomorrowAfterPm")}
                   />
                 </Field>
-                <Field label={tr("Сообщение")}>
+                <Field label={tr("ui.message")}>
                   <textarea
                     name="message"
                     required
                     minLength={10}
                     maxLength={2000}
                     rows={3}
-                    placeholder={tr("Как поможете, что входит в цену…")}
+                    placeholder={tr("ui.howYouCanHelpAndWhatS")}
                   />
                 </Field>
                 <FormError message={offer.error?.message} />
@@ -567,7 +567,7 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
                   className="button primary full"
                   disabled={offer.isPending}
                 >
-                  {offer.isPending ? tr("Отправляем…") : tr("Отправить отклик")}
+                  {offer.isPending ? tr("ui.sending") : tr("ui.sendAReply")}
                   <Send size={16} />
                 </button>
               </form>
@@ -576,12 +576,12 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
                 <ShieldCheck size={20} />
                 <p>
                   {owner
-                    ? tr("Сравните предложения и выберите подходящее.")
+                    ? tr("ui.compareRepliesAndChooseTheBestFit")
                     : already
-                      ? tr("Ваш отклик отправлен. Ждём решения заказчика.")
+                      ? tr("ui.yourReplyWasSentTheCustomerWill")
                       : isMarketplaceUser(user.role)
-                        ? tr("По заявке уже выбран исполнитель.")
-                        : tr("Откликаться могут аккаунты исполнителей.")}
+                        ? tr("ui.aProviderHasAlreadyBeenSelected")
+                        : tr("ui.marketplaceMembersCanSendReplies")}
                 </p>
               </div>
             )}
@@ -672,8 +672,8 @@ function ListingDetail({
   const favoriteProps = {
     "aria-pressed": favorite.saved,
     "aria-label": favorite.saved
-      ? tr("Убрать из избранного")
-      : tr("В избранное"),
+      ? tr("ui.removeFromFavorites")
+      : tr("ui.addToFavorites"),
     "aria-busy": favorite.busy,
     disabled: favorite.busy,
     onClick: favorite.toggle,
@@ -737,10 +737,10 @@ function ListingDetail({
             <button
               type="button"
               className="button secondary listing-detail-edit"
-              aria-label={tr("Редактировать объявление")}
+              aria-label={tr("ui.editListing")}
               onClick={() => toggleEditor(true)}
             >
-              <Pencil size={17} /> <span>{tr("Редактировать")}</span>
+              <Pencil size={17} /> <span>{tr("ui.edit")}</span>
             </button>
           )}
           {visible && (
@@ -773,7 +773,7 @@ function ListingDetail({
           {priceContent}
         </p>
         <p className="listing-detail-kicker">
-          {category ?? tr("Местное предложение")}
+          {category ?? tr("ui.localListing")}
         </p>
         <h1>{listing.title}</h1>
         <div className="listing-detail-meta">
@@ -791,7 +791,7 @@ function ListingDetail({
               <span>
                 <Star size={14} fill="currentColor" />
                 {listing.providerRating.toFixed(1)} · {listing.reviewCount}{" "}
-                {tr("оценок")}
+                {tr("ui.ratings")}
               </span>
             )
           )}
@@ -807,22 +807,22 @@ function ListingDetail({
       {listing.hidden && (
         <p className="listing-moderation-notice">
           <EyeOff size={17} />
-          {tr("Скрыто оператором:")} {listing.moderationReason}
+          {tr("ui.hiddenByAnOperator")} {listing.moderationReason}
         </p>
       )}
       {listing.ownerBlocked && (
         <p className="listing-moderation-notice">
-          {tr("Автор заблокирован. Предложение недоступно в каталоге.")}
+          {tr("ui.theAuthorIsBlockedThisListingIs")}
         </p>
       )}
       <div className="listing-detail-layout">
         <ListingGallery key={`${listing.id}:${listing.image}`} listing={listing} />
         <aside
           className="listing-detail-panel"
-          aria-label={tr("Цена и связь с автором")}
+          aria-label={tr("ui.priceAndContact")}
         >
           <p className="listing-detail-price-label">
-            {source ? tr("Условия автора") : tr("Стоимость от")}
+            {source ? tr("ui.authorSTerms") : tr("ui.startingPrice2")}
           </p>
           <p className={priceClass}>{priceContent}</p>
           <div className="listing-detail-actions">
@@ -832,11 +832,11 @@ function ListingDetail({
                 <button
                   type="button"
                   className="button primary full"
-                  aria-label={tr("Редактировать объявление")}
+                  aria-label={tr("ui.editListing")}
                   onClick={() => toggleEditor(true)}
                 >
                   <Pencil size={17} aria-hidden="true" />
-                  {tr("Редактировать")}
+                  {tr("ui.edit")}
                 </button>
               ) : source ? (
                 <a
@@ -852,7 +852,7 @@ function ListingDetail({
                   className="button primary full"
                   onClick={() => authorize(() => setMessageOpen(true))}
                 >
-                  {tr("Написать автору")} <MessageCircle size={17} />
+                  {tr("ui.messageTheAuthor")} <MessageCircle size={17} />
                 </button>
               ) : null}
             </div>
@@ -894,7 +894,7 @@ function ListingDetail({
                   size={17}
                   fill={favorite.saved ? "currentColor" : "none"}
                 />
-                {favorite.saved ? tr("В избранном") : tr("В избранное")}
+                {favorite.saved ? tr("ui.savedToFavorites") : tr("ui.addToFavorites")}
               </button>
             )}
           </div>
@@ -915,14 +915,14 @@ function ListingDetail({
                   <BadgeCheck
                     size={17}
                     className="green"
-                    aria-label={tr("Профиль с отметкой")}
+                    aria-label={tr("ui.verifiedProfile")}
                   />
                 )}
               </strong>
               <span>
                 {source
-                  ? tr("Автор объявления в Telegram")
-                  : tr("Местный исполнитель")}
+                  ? tr("ui.telegramListingAuthor")
+                  : tr("ui.localProvider")}
               </span>
             </div>
           </div>
@@ -935,10 +935,10 @@ function ListingDetail({
             <p className="listing-detail-hint">
               {source
                 ? tr(
-                    "Наличие и условия можно уточнить у автора в оригинальной публикации.",
+                    "ui.askAboutAvailabilityAndTermsInThe",
                   )
                 : tr(
-                    "Уточните наличие, цену или детали услуги в личном диалоге.",
+                    "ui.askAboutAvailabilityThePriceOrDetails",
                   )}
             </p>
           )}
@@ -953,7 +953,7 @@ function ListingDetail({
           )}
         </aside>
         <section className="listing-detail-description">
-          <h2>{source ? tr("Описание объявления") : tr("Чем могу помочь")}</h2>
+          <h2>{source ? tr("ui.listingDescription") : tr("ui.howICanHelp")}</h2>
           <p className="preserve-lines">{listing.description}</p>
           {!!tags.length && (
             <div className="tag-list">
@@ -967,11 +967,11 @@ function ListingDetail({
               <Send size={17} />
               <div>
                 <span>
-                  {tr("Публикация в @")}
+                  {tr("ui.postedIn")}
                   {source.channel}
                 </span>
                 <a href={source.url} target="_blank" rel="noopener noreferrer">
-                  {tr("Оригинал объявления")} <ExternalLink size={13} />
+                  {tr("ui.originalListing")} <ExternalLink size={13} />
                 </a>
               </div>
             </div>
@@ -991,7 +991,7 @@ function ListingDetail({
                   "/operator?tab=listings&q=" + encodeURIComponent(listing.id)
                 }
               >
-                {tr("Модерация предложения")} <ArrowUpRight size={15} />
+                {tr("ui.listingModeration")} <ArrowUpRight size={15} />
               </Link>
             )}
           </div>
@@ -1092,7 +1092,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
       }),
     onSuccess: () => {
       refresh();
-      toast(tr("Статус заказа обновлён"));
+      toast(tr("ui.orderStatusUpdated"));
     },
   });
   const send = useMutation({
@@ -1137,11 +1137,11 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
     <div className="page-shell">
       <Link className="back-link" to="/orders">
         <ArrowLeft size={16} />
-        {tr("Все заказы")}
+        {tr("ui.allOrders")}
       </Link>
       <div className="page-heading">
         <span className="section-kicker">
-          {tr("ЗАКАЗ #")}
+          {tr("ui.order")}
           {order.id.slice(0, 8).toUpperCase()}
         </span>
         <h1 className="order-title">{order.title}</h1>
@@ -1154,7 +1154,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
             {cityName(order.city, language)}
           </span>
           <span>
-            {tr("Обновлён")} {date(order.updatedAt)}
+            {tr("ui.updated")} {date(order.updatedAt)}
           </span>
         </div>
       </div>
@@ -1164,8 +1164,8 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
             <div className="card-section-header">
               <h2>
                 {order.kind === "delivery"
-                  ? tr("Путь вашей посылки")
-                  : tr("История заказа")}
+                  ? tr("ui.deliveryProgress")
+                  : tr("ui.orderHistory")}
               </h2>
               {order.kind === "delivery" && (
                 <Truck size={23} className="muted" />
@@ -1195,7 +1195,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
                 disabled={status.isPending}
                 onClick={() => status.mutate(action.status)}
               >
-                {status.isPending ? tr("Сохраняем…") : action.label}
+                {status.isPending ? tr("ui.saving") : tr(action.label)}
                 <Check size={17} />
               </button>
             )}
@@ -1208,10 +1208,10 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
               >
                 <ShieldCheck size={13} />
                 {incident.status === "open"
-                  ? tr("Арбитр разбирается")
-                  : tr("Решение принято")}
+                  ? tr("ui.underReviewByTheArbitrator")
+                  : tr("ui.decisionMade")}
               </span>
-              <h2>{tr("Проблема с заказом")}</h2>
+              <h2>{tr("ui.problemWithTheOrder")}</h2>
               <p className="preserve-lines">{incident.description}</p>
               {incident.evidence && (
                 <a
@@ -1221,7 +1221,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
                   rel="noreferrer"
                 >
                   <FileImage size={17} />
-                  {tr("Фото к претензии")}
+                  {tr("ui.photoAttachedToTheDispute")}
                   <ExternalLink size={13} />
                 </a>
               )}
@@ -1229,16 +1229,16 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
                 <div className="resolution">
                   <strong>
                     {incident.decision === "refund"
-                      ? tr("Полный возврат")
+                      ? tr("ui.fullRefund")
                       : incident.decision === "partial"
-                        ? tr("Частичный возврат")
-                        : tr("Жалоба отклонена")}
+                        ? tr("ui.partialRefund")
+                        : tr("ui.claimDismissed")}
                   </strong>
                   <p>{incident.resolution}</p>
                   <span>
-                    {tr("Сумма возврата:")} {euro(incident.refundAmount)}
+                    {tr("ui.refundAmount")} {euro(incident.refundAmount)}
                   </span>
-                  <small>{tr("Возврат выполняется сторонами напрямую.")}</small>
+                  <small>{tr("ui.thePartiesArrangeTheRefundDirectly")}</small>
                 </div>
               )}
               {user.role === "arbiter" && incident.status === "open" && (
@@ -1252,18 +1252,18 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
           )}
           <section className="content-card">
             <div className="card-section-header">
-              <h2>{tr("Диалог по заказу")}</h2>
+              <h2>{tr("ui.orderConversation")}</h2>
               <MessageCircle size={21} className="muted" />
             </div>
             <p className="muted small">
               {tr(
-                "Договорённости сохраняются здесь. При споре их увидит арбитр.",
+                "ui.agreementsStayHereInADisputeThe",
               )}
             </p>
             <div
               className="messages"
               role="log"
-              aria-label={tr("Сообщения по заказу")}
+              aria-label={tr("ui.orderMessages")}
             >
               {messages.length ? (
                 messages.map((m) => (
@@ -1279,7 +1279,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
               ) : (
                 <div className="conversation-empty">
                   <BrandIllustration kind="conversation" />
-                  <p>{tr("Поздоровайтесь и уточните детали.")}</p>
+                  <p>{tr("ui.sayHelloAndConfirmTheDetails")}</p>
                 </div>
               )}
             </div>
@@ -1291,16 +1291,16 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
               }}
             >
               <input
-                aria-label={tr("Сообщение")}
+                aria-label={tr("ui.message")}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 maxLength={2000}
                 required
-                placeholder={tr("Напишите сообщение…")}
+                placeholder={tr("ui.writeAMessage")}
               />
               <button
                 className="button primary"
-                aria-label={tr("Отправить сообщение")}
+                aria-label={tr("ui.sendMessage")}
                 disabled={send.isPending || !message.trim()}
               >
                 <Send size={17} />
@@ -1312,20 +1312,20 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
         <aside className="sticky-aside">
           <section className="content-card">
             <span className="section-kicker">
-              {tr("СОГЛАСОВАННАЯ СТОИМОСТЬ")}
+              {tr("ui.agreedPrice")}
             </span>
             <div className="big-price">{euro(order.price)}</div>
             <div className="payment-note">
               <Handshake size={18} />
-              <span>{tr("Наличными при личной встрече")}</span>
+              <span>{tr("ui.payInCashWhenYouMeet")}</span>
             </div>
             <div className="price-divider" />
-            <h3>{tr("Ваши контакты")}</h3>
+            <h3>{tr("ui.contactDetails2")}</h3>
             <div className="contact-block">
               <span className="mini-avatar">{order.providerName[0]}</span>
               <div>
                 <strong>{order.providerName}</strong>
-                <span>{tr("Исполнитель")}</span>
+                <span>{tr("ui.provider")}</span>
                 <p>{order.providerContact}</p>
               </div>
             </div>
@@ -1333,7 +1333,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
               <span className="mini-avatar">{order.customerName[0]}</span>
               <div>
                 <strong>{order.customerName}</strong>
-                <span>{tr("Заказчик")}</span>
+                <span>{tr("ui.customer")}</span>
                 <p>{order.customerContact}</p>
               </div>
             </div>
@@ -1345,16 +1345,16 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
                   onClick={() => setIncidentOpen(true)}
                 >
                   <CircleAlert size={16} />
-                  {tr("Проблема с заказом")}
+                  {tr("ui.problemWithTheOrder")}
                 </button>
               )}
             <p className="muted small">
-              {tr("Контакты видны только участникам заказа и арбитру.")}
+              {tr("ui.contactDetailsAreVisibleToTheParties")}
             </p>
           </section>
           <div className="aside-care">
             <ShieldCheck size={23} />
-            <p>{tr("Если что-то пошло не так, мы поможем разобраться.")}</p>
+            <p>{tr("ui.weCanHelpIfSomethingWentWrong")}</p>
           </div>
         </aside>
       </div>
@@ -1366,7 +1366,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
             setIncidentOpen(false);
             refresh();
             toast(
-              tr("Спор открыт. Арбитр и исполнитель получили уведомления."),
+              tr("ui.disputeOpenedTheArbitratorAndProviderHave"),
             );
           }}
         />
@@ -1391,10 +1391,10 @@ function IncidentModal({
     onSuccess,
   });
   return (
-    <Modal title={tr("Поможем разобраться")} onClose={onClose}>
+    <Modal title={tr("ui.getHelpWithAnOrder")} onClose={onClose}>
       <p className="modal-description">
         {tr(
-          "Опишите, что произошло. Исполнитель и арбитр получат уведомление, а заказ перейдёт в статус «Открыт спор».",
+          "ui.describeWhatHappenedTheProviderAndArbitrator",
         )}
       </p>
       <form
@@ -1404,7 +1404,7 @@ function IncidentModal({
           mutation.mutate(new FormData(e.currentTarget));
         }}
       >
-        <Field label={tr("Что пошло не так")}>
+        <Field label={tr("ui.whatWentWrong")}>
           <textarea
             name="description"
             required
@@ -1412,14 +1412,14 @@ function IncidentModal({
             maxLength={5000}
             rows={5}
             placeholder={tr(
-              "Что ожидали получить, что получили, как хотели бы решить вопрос…",
+              "ui.whatYouExpectedWhatYouReceivedAnd",
             )}
           />
         </Field>
         <Field
-          label={tr("Фото, если есть")}
+          label={tr("ui.photoIfAvailable")}
           hint={tr(
-            "JPG, PNG или WebP, до 5 МБ. Видно только участникам и арбитру.",
+            "ui.jpgPngOrWebpUpToMb",
           )}
         >
           <input
@@ -1430,7 +1430,7 @@ function IncidentModal({
         </Field>
         <FormError message={mutation.error?.message} />
         <button className="button primary full" disabled={mutation.isPending}>
-          {mutation.isPending ? tr("Отправляем…") : tr("Открыть спор")}
+          {mutation.isPending ? tr("ui.sending") : tr("ui.openADispute")}
           <ShieldCheck size={17} />
         </button>
       </form>
@@ -1467,7 +1467,7 @@ function ResolveForm({
       }),
     onSuccess: () => {
       onSuccess();
-      toast(tr("Решение зафиксировано, стороны уведомлены."));
+      toast(tr("ui.theDecisionWasRecordedAndBothParties"));
     },
   });
   return (
@@ -1478,16 +1478,16 @@ function ResolveForm({
         mutation.mutate(new FormData(e.currentTarget));
       }}
     >
-      <h3>{tr("Решение арбитра")}</h3>
-      <Field label={tr("Результат")}>
+      <h3>{tr("ui.arbitratorSDecision")}</h3>
+      <Field label={tr("ui.outcome")}>
         <select value={decision} onChange={(e) => setDecision(e.target.value)}>
-          <option value="refund">{tr("Полный возврат")}</option>
-          <option value="partial">{tr("Частичный возврат")}</option>
-          <option value="rejected">{tr("Отклонить жалобу")}</option>
+          <option value="refund">{tr("ui.fullRefund")}</option>
+          <option value="partial">{tr("ui.partialRefund")}</option>
+          <option value="rejected">{tr("ui.dismissTheClaim")}</option>
         </select>
       </Field>
       {decision === "partial" && (
-        <Field label={tr("Сумма возврата, €")}>
+        <Field label={tr("ui.refundAmount2")}>
           <input
             name="refundAmount"
             type="number"
@@ -1498,7 +1498,7 @@ function ResolveForm({
           />
         </Field>
       )}
-      <Field label={tr("Комментарий к решению")}>
+      <Field label={tr("ui.decisionNotes")}>
         <textarea
           name="resolution"
           minLength={15}
@@ -1506,25 +1506,25 @@ function ResolveForm({
           rows={3}
           required
           placeholder={tr(
-            "На основании чего принято решение и что должны сделать стороны…",
+            "ui.explainTheDecisionAndWhatEachParty",
           )}
         />
       </Field>
-      <Field label={tr("Ответственная сторона")}>
+      <Field label={tr("ui.responsibleParty")}>
         <select name="guilty">
-          <option value="none">{tr("Рейтинг не меняется")}</option>
-          <option value="provider">{tr("Исполнитель · рейтинг −0,2")}</option>
-          <option value="customer">{tr("Заказчик · рейтинг −0,2")}</option>
+          <option value="none">{tr("ui.keepRatingsUnchanged")}</option>
+          <option value="provider">{tr("ui.providerRating")}</option>
+          <option value="customer">{tr("ui.customerRating")}</option>
         </select>
       </Field>
       <p className="muted small">
         {tr(
-          "Решение закрывает спор. Перевод средств стороны выполняют самостоятельно.",
+          "ui.thisDecisionClosesTheDisputeTheParties",
         )}
       </p>
       <FormError message={mutation.error?.message} />
       <button className="button dark" disabled={mutation.isPending}>
-        {tr("Зафиксировать решение")}
+        {tr("ui.recordTheDecision")}
         <CheckCheck size={17} />
       </button>
     </form>

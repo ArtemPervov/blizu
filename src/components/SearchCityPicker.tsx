@@ -2,8 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, MapPin } from "lucide-react";
 import { useI18n } from "../lib";
 import { cityName, localCities } from "../market-copy";
-
-const selectedLabel = { ru: "Выбрано", en: "Selected", me: "Odabrano" };
+import { translateUi } from "../ui-translations";
 
 export function SearchCityPicker({
   value,
@@ -28,7 +27,7 @@ export function SearchCityPicker({
       ? t.everywhere
       : value.length === 1
         ? cityName(value[0], language)
-        : `${selectedLabel[language]} ${value.length}`;
+        : `${translateUi(language, "ui.selected")} ${value.length}`;
   const close = () => {
     setOpen(false);
     trigger.current?.focus();

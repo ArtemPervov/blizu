@@ -31,7 +31,7 @@ export function ListingConversationForm({
     },
   });
   return (
-    <Modal title={tr("Написать автору")} onClose={onClose}>
+    <Modal title={tr("ui.messageTheAuthor")} onClose={onClose}>
       <p className="modal-description">{listing.title}</p>
       <form
         className="form-stack"
@@ -40,13 +40,13 @@ export function ListingConversationForm({
           if (message.trim() && !send.isPending) send.mutate();
         }}
       >
-        <Field label={tr("Ваше сообщение")}>
+        <Field label={tr("ui.yourMessage")}>
           <textarea
             value={message}
             onChange={(event) => setMessage(event.target.value)}
             maxLength={2000}
             required
-            placeholder={tr("Здравствуйте! Объявление ещё актуально?")}
+            placeholder={tr("ui.helloIsThisStillAvailable")}
             rows={4}
           />
         </Field>
@@ -55,7 +55,7 @@ export function ListingConversationForm({
           className="button primary full"
           disabled={send.isPending || !message.trim()}
         >
-          <Send size={16} /> {tr("Отправить сообщение")}
+          <Send size={16} /> {tr("ui.sendMessage")}
         </button>
       </form>
     </Modal>

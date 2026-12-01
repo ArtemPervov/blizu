@@ -33,7 +33,7 @@ export function ListingGallery({ listing }: { listing: Listing }) {
   const index = Math.min(selected, photos.length - 1);
   const photo = photos[index];
   const multiple = photos.length > 1;
-  const alt = `${listing.title}${multiple ? tr(" · фото {0}", index + 1) : ""}`;
+  const alt = `${listing.title}${multiple ? tr("ui.photo", index + 1) : ""}`;
   const move = (direction: number) => {
     setSelected((index + direction + photos.length) % photos.length);
     setZoom(1);
@@ -96,7 +96,7 @@ export function ListingGallery({ listing }: { listing: Listing }) {
     <div className="listing-gallery-nav">
       <button
         type="button"
-        aria-label={tr("Предыдущее фото")}
+        aria-label={tr("ui.previousPhoto")}
         onClick={() => move(-1)}
       >
         <ChevronLeft size={20} />
@@ -106,7 +106,7 @@ export function ListingGallery({ listing }: { listing: Listing }) {
       </span>
       <button
         type="button"
-        aria-label={tr("Следующее фото")}
+        aria-label={tr("ui.nextPhoto")}
         onClick={() => move(1)}
       >
         <ChevronRight size={20} />
@@ -116,7 +116,7 @@ export function ListingGallery({ listing }: { listing: Listing }) {
   return (
     <section
       className="listing-gallery"
-      aria-label={tr("Фотографии объявления")}
+      aria-label={tr("ui.listingPhotos")}
       onKeyDown={handleKeys}
     >
       <div
@@ -139,7 +139,7 @@ export function ListingGallery({ listing }: { listing: Listing }) {
               }
               swiped.current = false;
             }}
-            aria-label={tr("Увеличить фото")}
+            aria-label={tr("ui.openEnlargedPhoto")}
           >
             <Maximize2 size={19} />
           </button>
@@ -151,7 +151,7 @@ export function ListingGallery({ listing }: { listing: Listing }) {
             className="listing-gallery-thumbs"
             ref={thumbs}
             role="group"
-            aria-label={tr("Выбрать фото")}
+            aria-label={tr("ui.selectAPhoto")}
           >
             <div
               className="listing-gallery-strip"
@@ -163,7 +163,7 @@ export function ListingGallery({ listing }: { listing: Listing }) {
                   key={`${url}-${photoIndex}`}
                   className="listing-photo-frame"
                   type="button"
-                  aria-label={tr("Показать фото {0}", photoIndex + 1)}
+                  aria-label={tr("ui.showPhoto", photoIndex + 1)}
                   aria-pressed={index === photoIndex}
                   onClick={() => setSelected(photoIndex)}
                 >
@@ -177,7 +177,7 @@ export function ListingGallery({ listing }: { listing: Listing }) {
       )}
       {expanded && (
         <Modal
-          title={tr("Фотографии объявления")}
+          title={tr("ui.listingPhotos")}
           className="listing-lightbox"
           onClose={() => setExpanded(false)}
           onKeyDown={(event) => {
@@ -206,7 +206,7 @@ export function ListingGallery({ listing }: { listing: Listing }) {
             <div className="listing-zoom-controls">
               <button
                 type="button"
-                aria-label={tr("Уменьшить масштаб")}
+                aria-label={tr("ui.zoomOut")}
                 disabled={zoom <= 1}
                 onClick={() => changeZoom(-1)}
               >
@@ -214,14 +214,14 @@ export function ListingGallery({ listing }: { listing: Listing }) {
               </button>
               <button
                 type="button"
-                aria-label={tr("Сбросить масштаб")}
+                aria-label={tr("ui.resetZoom")}
                 onClick={() => setZoom(1)}
               >
                 {Math.round(zoom * 100)}%
               </button>
               <button
                 type="button"
-                aria-label={tr("Приблизить фото")}
+                aria-label={tr("ui.zoomIn")}
                 disabled={zoom >= 3}
                 onClick={() => changeZoom(1)}
               >

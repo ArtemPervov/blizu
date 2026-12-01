@@ -1,8 +1,44 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { VitePWA } from "vite-plugin-pwa";
+import ru from "./src/locales/ru.json";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    VitePWA({
+      injectRegister: false,
+      registerType: "prompt",
+      includeAssets: ["favicon.svg", "icons/apple-touch-icon.png"],
+      manifest: {
+        id: "/",
+        name: "Blizu",
+        short_name: "Blizu",
+        description: ru.pwa.description,
+        lang: "ru",
+        start_url: "/",
+        scope: "/",
+        display: "standalone",
+        theme_color: "#f7f5f0",
+        background_color: "#f7f5f0",
+        icons: [
+          { src: "/icons/blizu-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+          { src: "/icons/blizu-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+          { src: "/icons/blizu-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+        ],
+      },
+      workbox: {
+        globPatterns: ["**/*.{html,css,js,woff2}", "images/categories/*.webp"],
+        globIgnores: ["**/three-*.js", "**/AdriaticLightScene-*.js", "**/Particles-*.js"],
+        cleanupOutdatedCaches: true,
+        navigateFallbackDenylist: [
+          /^\/api(?:[/?]|$)/,
+          /^\/healthz(?:\?|$)/,
+          /\/[^/?]+\.[^/]+(?:\?.*)?$/,
+        ],
+      },
+    }),
+  ],
   server: { proxy: { "/api": "http://127.0.0.1:3001" } },
   build: {
     rollupOptions: {

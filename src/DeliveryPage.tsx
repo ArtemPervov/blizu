@@ -21,6 +21,7 @@ import type { CreateAction } from "./App";
 import { Accordion } from "./components/Accordion";
 import { BrandIllustration } from "./components/BrandIllustration";
 import { useI18n } from "./lib";
+import { localeCatalogs } from "./locales";
 
 const ParticleScene = lazy(() => import("./components/Particles"));
 const wideScreen = "(min-width: 761px)";
@@ -30,100 +31,46 @@ function observeScreen(onChange: () => void) {
   media.addEventListener("change", onChange);
   return () => media.removeEventListener("change", onChange);
 }
-const deliveryCopy = {
-  ru: {
-    title: "Важное —",
-    subtitle: "ближе, чем кажется.",
-    intro:
-      "Любимая вещь из России, Китая или Европы. Найдите логиста, сравните условия и договоритесь о доставке в Черногорию.",
-    form: "Заявка на доставку",
-    product: "Что хотите доставить?",
-    productLink: "Ссылка на покупку",
-    placeholder: "Вставьте ссылку на товар",
-    origin: "Откуда",
-    originLabel: "Страна отправления",
-    countries: ["Россия", "Китай", "Европа", "Другая страна"],
-    submit: "Получить предложения",
-    help: "Сначала условия и цена. Затем — ваше решение.",
-    temu: "Объявления о закупках на Temu",
-    invalidUrl:
-      "Добавьте ссылку на товар, начинающуюся с https:// или http://.",
-  },
-  en: {
-    title: "Your next purchase",
-    subtitle: "is closer than you think.",
-    intro:
-      "Find a delivery provider, compare quotes and arrange delivery to Montenegro.",
-    form: "Delivery request",
-    product: "What would you like delivered?",
-    productLink: "Product link",
-    placeholder: "Paste a product link",
-    origin: "From",
-    originLabel: "Country of dispatch",
-    countries: ["Russia", "China", "Europe", "Another country"],
-    submit: "Get delivery quotes",
-    help: "Review the price and terms before you decide.",
-    temu: "Find Temu group-buy listings",
-    invalidUrl: "Enter a product link starting with https:// or http://.",
-  },
-  me: {
-    title: "Ono što vam treba",
-    subtitle: "bliže je nego što mislite.",
-    intro:
-      "Pronađite dostavljača, uporedite ponude i dogovorite dostavu u Crnu Goru.",
-    form: "Zahtjev za dostavu",
-    product: "Šta želite da vam dostave?",
-    productLink: "Link do proizvoda",
-    placeholder: "Unesite link do proizvoda",
-    origin: "Odakle",
-    originLabel: "Zemlja slanja",
-    countries: ["Rusija", "Kina", "Evropa", "Druga zemlja"],
-    submit: "Zatražite ponude",
-    help: "Pregledajte cijenu i uslove prije odluke.",
-    temu: "Oglasi za zajedničku kupovinu na Temuu",
-    invalidUrl:
-      "Unesite link do proizvoda koji počinje sa https:// ili http://.",
-  },
-};
+
 
 const steps = [
   {
     icon: Link2,
-    title: "Расскажите о покупке",
-    text: "Ссылка на товар, страна отправления и город получения.",
+    title: "ui.describeYourPurchase",
+    text: "ui.productLinkCountryOfOriginAndDestination",
   },
   {
     icon: Handshake,
-    title: "Сравните предложения",
-    text: "Логисты предложат цену и срок. Вы выбираете подходящие условия.",
+    title: "ui.compareOffers",
+    text: "ui.providersSuggestAPriceAndTimeframeChoose",
   },
   {
     icon: Truck,
-    title: "Следите за доставкой",
-    text: "Переписка и история статусов сохранятся в одном заказе.",
+    title: "ui.trackDelivery",
+    text: "ui.messagesAndUpdatesAreSavedInThe",
   },
   {
     icon: Check,
-    title: "Подтвердите получение",
-    text: "Проверьте покупку и завершите заказ. Оплата — напрямую логисту.",
+    title: "ui.confirmReceipt",
+    text: "ui.checkYourPurchaseAndCompleteTheOrder",
   },
 ];
 const answers = [
   [
-    "Как узнать стоимость?",
-    "Создайте заявку со ссылкой на товар. Логисты пришлют свои предложения с ценой и сроками. До выбора отклика заказ не создаётся.",
+    "ui.howDoIGetAPrice",
+    "ui.postARequestWithAProductLink",
   ],
   [
-    "Можно ли обсудить детали с логистом?",
-    "В отклике логист описывает условия. После выбора предложения в заказе доступны контакты исполнителя и общая переписка.",
+    "ui.canIDiscussTheDetailsWithThe",
+    "ui.theProviderIncludesTermsWithTheirOffer",
   ],
   [
-    "Как проходит оплата?",
-    "Вы рассчитываетесь напрямую с логистом. Заранее согласуйте способ и порядок оплаты: сервис не принимает и не хранит деньги.",
+    "ui.howDoIPay",
+    "ui.payTheProviderDirectlyAgreeOnPayment",
   ],
   [
-    "Что делать, если возникла проблема?",
-    "Откройте спор из заказа, опишите ситуацию и приложите фотографии. Арбитру будет доступна история заказа и переписки.",
+    "ui.whatIfSomethingGoesWrong",
+    "ui.openADisputeFromTheOrderExplain",
   ],
 ];
 
@@ -131,7 +78,7 @@ export function DeliveryPage({ create }: { create: CreateAction }) {
   const tr = useUiText();
   const { language, t } = useI18n();
   const showVisual = useSyncExternalStore(observeScreen, isWideScreen);
-  const copy = deliveryCopy[language];
+  const copy = localeCatalogs[language].delivery;
   const [productUrl, setProductUrl] = useState("");
   const [origin, setOrigin] = useState("Европа");
   const [error, setError] = useState("");
@@ -156,7 +103,7 @@ export function DeliveryPage({ create }: { create: CreateAction }) {
       <section className="delivery-intro" aria-labelledby="delivery-title">
         <div className="delivery-intro-copy">
           <span className="section-kicker">
-            {tr("ИЗ ДРУГИХ СТРАН — К ВАМ ДОМОЙ")}
+            {tr("ui.fromAbroadToYourHome")}
           </span>
           <h1 id="delivery-title">
             <span className="desktop-delivery-title">
@@ -235,10 +182,10 @@ export function DeliveryPage({ create }: { create: CreateAction }) {
         </div>
         <div
           className="delivery-visual"
-          aria-label={tr("Доставка из России, Китая и Европы в Черногорию")}
+          aria-label={tr("ui.deliveryFromRussiaChinaAndEuropeTo")}
         >
           <div className="delivery-visual-heading">
-            <span className="tiny-label">{tr("ДАЛЬШЕ — ТОЛЬКО ПУТЬ")}</span>
+            <span className="tiny-label">{tr("ui.onTheWay")}</span>
             <span>RU · CN · EU → ME</span>
           </div>
           {showVisual && (
@@ -259,14 +206,14 @@ export function DeliveryPage({ create }: { create: CreateAction }) {
               <Package size={21} strokeWidth={1.4} />
             </span>
             <div>
-              <small>{tr("ТОЧКА НАЗНАЧЕНИЯ")}</small>
-              <strong>{tr("Черногория")}</strong>
+              <small>{tr("ui.destination")}</small>
+              <strong>{tr("ui.montenegro")}</strong>
             </div>
             <span className="destination-line" />
             <ArrowUpRight size={20} />
           </div>
           <p className="delivery-visual-caption">
-            {tr("От покупки до получения — в одном заказе")}
+            {tr("ui.fromPurchaseToPickupInOneOrder")}
           </p>
         </div>
       </section>
@@ -277,12 +224,12 @@ export function DeliveryPage({ create }: { create: CreateAction }) {
         <div className="refined-section-heading">
           <div>
             <span className="section-kicker">
-              {tr("БЕЗ ЛИШНИХ СЛОЖНОСТЕЙ")}
+              {tr("ui.deliveryMadeSimple")}
             </span>
-            <h2 id="delivery-process-title">{tr("Четыре простых шага")}</h2>
+            <h2 id="delivery-process-title">{tr("ui.fourEasySteps")}</h2>
           </div>
           <Link className="quiet-link" to="/orders?kind=delivery">
-            {tr("Мои доставки")}
+            {tr("ui.myDeliveries")}
             <ArrowUpRight size={16} />
           </Link>
         </div>
@@ -304,13 +251,13 @@ export function DeliveryPage({ create }: { create: CreateAction }) {
         aria-labelledby="delivery-answers-title"
       >
         <div>
-          <span className="section-kicker">{tr("ПОЛЕЗНО ЗНАТЬ ЗАРАНЕЕ")}</span>
+          <span className="section-kicker">{tr("ui.beforeYouStart")}</span>
           <h2 id="delivery-answers-title">
-            {tr("Всё начинается")}
+            {tr("ui.knowWhatTo")}
             <br />
-            <em>{tr("с ясности.")}</em>
+            <em>{tr("ui.expect")}</em>
           </h2>
-          <p>{tr("Чтобы вы чувствовали себя спокойно на каждом этапе.")}</p>
+          <p>{tr("ui.answersToCommonDeliveryQuestions")}</p>
           <BrandIllustration kind="route" />
         </div>
         <div className="answer-list">

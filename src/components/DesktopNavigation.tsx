@@ -45,7 +45,7 @@ export function DesktopNavigation({
     <nav
       ref={navRef}
       className="desktop-nav"
-      aria-label={tr("Основная навигация")}
+      aria-label={tr("ui.mainNavigation")}
     >
       <NavLink to="/" end>
         <span>{t.services}</span>

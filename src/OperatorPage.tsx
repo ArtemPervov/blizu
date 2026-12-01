@@ -48,83 +48,83 @@ type Change = {
   action: "block" | "unblock" | "verify" | "unverify" | "hide" | "restore";
 };
 const tabs: { id: Tab; label: string; icon: typeof Flag }[] = [
-  { id: "reports", label: "Обращения", icon: Flag },
-  { id: "users", label: "Пользователи", icon: Users },
-  { id: "listings", label: "Предложения", icon: Eye },
-  { id: "audit", label: "Журнал действий", icon: BookOpen },
+  { id: "reports", label: "ui.reports", icon: Flag },
+  { id: "users", label: "ui.users", icon: Users },
+  { id: "listings", label: "ui.listings", icon: Eye },
+  { id: "audit", label: "ui.auditLog", icon: BookOpen },
 ];
 const states: Record<Tab, [string, string][]> = {
   users: [
-    ["all", "Все пользователи"],
-    ["active", "Активные"],
-    ["blocked", "Заблокированные"],
-    ["verified", "С отметкой профиля"],
+    ["all", "ui.allUsers"],
+    ["active", "ui.active"],
+    ["blocked", "ui.blocked"],
+    ["verified", "ui.verifiedProfiles"],
   ],
   listings: [
-    ["all", "Все предложения"],
-    ["published", "В каталоге"],
-    ["hidden", "Скрытые оператором"],
-    ["owner_blocked", "Автор заблокирован"],
+    ["all", "ui.allListings"],
+    ["published", "ui.inTheCatalog"],
+    ["hidden", "ui.hiddenByAnOperator3"],
+    ["owner_blocked", "ui.authorBlocked"],
   ],
   reports: [
-    ["open", "Ждут рассмотрения"],
-    ["all", "Все обращения"],
-    ["resolved", "Рассмотренные"],
-    ["dismissed", "Отклонённые"],
+    ["open", "ui.awaitingReview"],
+    ["all", "ui.allReports"],
+    ["resolved", "ui.reviewed"],
+    ["dismissed", "ui.dismissed"],
   ],
-  audit: [["all", "Все действия"]],
+  audit: [["all", "ui.allActions"]],
 };
 const changeLabels = {
-  block: "Блокировать",
-  unblock: "Снять блокировку",
-  verify: "Добавить отметку",
-  unverify: "Снять отметку",
-  hide: "Скрыть предложение",
-  restore: "Снять скрытие",
+  block: "ui.block",
+  unblock: "ui.unblock",
+  verify: "ui.markAsVerified",
+  unverify: "ui.removeVerification",
+  hide: "ui.hideListing",
+  restore: "ui.restoreVisibility",
 };
 const changeDescriptions = {
   block:
-    "Действующие сессии будут завершены. Предложения и открытые заявки участника исчезнут из публичной выдачи. История заказов сохранится.",
+    "ui.activeSessionsWillEndListingsAndOpen",
   unblock:
-    "Участник снова сможет войти. Предложения, отдельно скрытые оператором, останутся скрытыми.",
+    "ui.theMemberCanSignInAgainIndividually",
   verify:
-    "У профиля появится отметка, установленная командой сервиса. Укажите основание вашего решения.",
-  unverify: "Отметка будет снята с профиля и предложений исполнителя.",
-  hide: "Предложение исчезнет из каталога, избранного и публичного просмотра. Автор увидит причину в кабинете. Действующие заказы сохранятся.",
+    "ui.aVerificationMarkWillAppearOnThe",
+  unverify: "ui.theVerificationMarkWillBeRemovedFrom",
+  hide: "ui.theListingWillDisappearFromPublicPages",
   restore:
-    "Отдельное скрытие будет снято. Если автор заблокирован, предложение останется недоступным в каталоге.",
+    "ui.restoreVisibilityForThisListingListingsBy",
 };
 const roleLabel = {
-  customer: "Заказчик",
-  provider: "Исполнитель",
-  arbiter: "Арбитр",
+  customer: "ui.customer",
+  provider: "ui.provider",
+  arbiter: "ui.arbitrator",
 };
 const reportLabel = {
-  open: "Ждёт рассмотрения",
-  resolved: "Рассмотрено",
-  dismissed: "Отклонено",
+  open: "ui.awaitingReview2",
+  resolved: "ui.reviewed2",
+  dismissed: "ui.dismissed2",
 };
 const valueLabels: Record<string, string> = {
-  open: "Ждёт рассмотрения",
-  resolved: "Рассмотрено",
-  dismissed: "Отклонено",
-  none: "Без изменения состояния",
-  hide: "Скрыть предложение",
-  block: "Заблокировать аккаунт",
+  open: "ui.awaitingReview2",
+  resolved: "ui.reviewed2",
+  dismissed: "ui.dismissed2",
+  none: "ui.keepCurrentState",
+  hide: "ui.hideListing",
+  block: "ui.blockAccount",
 };
 const booleanLabel = (value: unknown) =>
   typeof value === "boolean"
     ? value
-      ? "да"
-      : "нет"
+      ? "ui.yes"
+      : "ui.no"
     : (valueLabels[String(value)] ?? String(value));
 const stateLabel: Record<string, string> = {
-  blocked: "Блокировка",
-  verified: "Отметка",
-  hidden: "Скрытие",
-  isOperator: "Доступ оператора",
-  status: "Состояние",
-  action: "Действие",
+  blocked: "ui.block2",
+  verified: "ui.verificationMark",
+  hidden: "ui.hiddenStatus",
+  isOperator: "ui.operatorAccess",
+  status: "ui.status",
+  action: "ui.action",
 };
 function Snapshot({ value }: { value: Record<string, unknown> }) {
   const tr = useUiText();
@@ -229,12 +229,12 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
     return (
       <div className="page-shell refined-page">
         <Empty
-          title={tr("Пространство команды")}
-          description={tr("Войдите в учётную запись с разрешением оператора.")}
+          title={tr("ui.teamWorkspace")}
+          description={tr("ui.signInToAnAccountWithOperator")}
         >
           <button className="button primary" onClick={requireLogin}>
             <UserRound size={17} />
-            {tr("Войти в аккаунт")}
+            {tr("ui.signInToYourAccount")}
           </button>
         </Empty>
       </div>
@@ -243,13 +243,13 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
     return (
       <div className="page-shell refined-page">
         <Empty
-          title={tr("Доступ ограничен")}
+          title={tr("ui.accessRestricted")}
           description={tr(
-            "Панель доступна сотрудникам, которым выдано разрешение оператора.",
+            "ui.theDashboardIsAvailableToStaffWith",
           )}
         >
           <Link className="button secondary" to="/dashboard">
-            {tr("В личный кабинет")}
+            {tr("ui.backToMyAccount")}
             <ArrowRight size={16} />
           </Link>
         </Empty>
@@ -263,82 +263,82 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
   return (
     <div className="page-shell refined-page operator-page">
       <div className="page-breadcrumb">
-        <Link to="/dashboard">{tr("Личный кабинет")}</Link>
+        <Link to="/dashboard">{tr("ui.myAccount")}</Link>
         <span>/</span>
-        <span>{tr("Оператор")}</span>
+        <span>{tr("ui.operator")}</span>
       </div>
       <div className="workspace-heading operator-heading">
         <div>
-          <span className="section-kicker">{tr("КОМАНДА BLIZU")}</span>
+          <span className="section-kicker">{tr("ui.blizuTeam")}</span>
           <h1>
-            {tr("Всё под")} <em>{tr("вниманием.")}</em>
+            {tr("ui.moderation")} <em>{tr("ui.dashboard")}</em>
           </h1>
           <p>
-            {tr("Панель оператора · пользователи, предложения и обращения.")}
+            {tr("ui.operatorDashboardForUsersListingsAndReports")}
           </p>
         </div>
         <span className="operator-access-note">
           <ShieldCheck size={19} />
           {user.name}
-          <small>{tr("Действия сохраняются в журнале")}</small>
+          <small>{tr("ui.actionsAreRecordedInTheAuditLog")}</small>
         </span>
       </div>
-      <div className="operator-metrics" aria-label={tr("Сводка сервиса")}>
+      <div className="operator-metrics" aria-label={tr("ui.marketplaceOverview")}>
         <button onClick={() => selectTab("reports", "open")}>
           <span>
             <Flag size={17} />
-            {tr("Ждут ответа")}
+            {tr("ui.awaitingAResponse")}
           </span>
           <strong>{summary.data?.openReports ?? "—"}</strong>
           <small>
-            {tr("Обращения пользователей")}
+            {tr("ui.userReports")}
             <ArrowUpRight size={15} />
           </small>
         </button>
         <button onClick={() => selectTab("users")}>
           <span>
             <Users size={17} />
-            {tr("Пользователи")}
+            {tr("ui.users")}
           </span>
           <strong>{summary.data?.users ?? "—"}</strong>
           <small>
             {summary.data
-              ? tr("Заблокировано: {0}", summary.data.blockedUsers)
-              : tr("Загружаем сводку")}
+              ? tr("ui.blocked2", summary.data.blockedUsers)
+              : tr("ui.loadingOverview")}
             <ArrowUpRight size={15} />
           </small>
         </button>
         <button onClick={() => selectTab("listings", "published")}>
           <span>
             <Eye size={17} />
-            {tr("В каталоге")}
+            {tr("ui.inTheCatalog")}
           </span>
           <strong>{summary.data?.publishedListings ?? "—"}</strong>
           <small>
-            {tr("Доступные предложения")}
+            {tr("ui.availableListings")}
             <ArrowUpRight size={15} />
           </small>
         </button>
         <button onClick={() => selectTab("listings", "hidden")}>
           <span>
             <EyeOff size={17} />
-            {tr("Скрыто")}
+            {tr("ui.hidden")}
           </span>
           <strong>{summary.data?.hiddenListings ?? "—"}</strong>
           <small>
-            {tr("Решения модерации")}
+            {tr("ui.moderationDecisions")}
             <ArrowUpRight size={15} />
           </small>
         </button>
       </div>
       {summary.error && (
         <p className="form-error" role="alert">
-          {tr("Не удалось обновить сводку:")} {summary.error.message}
+          {tr("ui.couldnTUpdateTheOverview")} {summary.error.message}
         </p>
       )}
       <nav
         className="workspace-tabs operator-tabs"
-        aria-label={tr("Разделы панели")}
+        aria-label={tr("ui.dashboardSections")}
       >
         {tabs.map(({ id, label, icon: Icon }) => (
           <button
@@ -357,7 +357,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
       <div className="operator-toolbar glass-panel">
         <form
           role="search"
-          aria-label={tr("Поиск в панели")}
+          aria-label={tr("ui.searchDashboard")}
           onSubmit={(event) => {
             event.preventDefault();
             update({ q: search.trim() });
@@ -365,7 +365,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
         >
           <Search size={18} />
           <label className="visually-hidden" htmlFor="operator-search">
-            {tr("Поиск в панели")}
+            {tr("ui.searchDashboard")}
           </label>
           <input
             id="operator-search"
@@ -375,21 +375,21 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
             onChange={(e) => setSearch(e.target.value)}
             placeholder={
               tab === "users"
-                ? tr("Имя, email или город")
+                ? tr("ui.nameEmailOrCity")
                 : tab === "audit"
-                  ? tr("Участник, действие или причина")
-                  : tr("Название, участник или текст")
+                  ? tr("ui.memberActionOrReason")
+                  : tr("ui.titleMemberOrText")
             }
           />
           <button className="button secondary" type="submit">
-            {tr("Найти")}
+            {tr("ui.search")}
           </button>
         </form>
         {tab !== "audit" && (
           <label>
-            <span className="visually-hidden">{tr("Фильтр панели")}</span>
+            <span className="visually-hidden">{tr("ui.dashboardFilter")}</span>
             <select
-              aria-label={tr("Фильтр панели")}
+              aria-label={tr("ui.dashboardFilter")}
               value={state}
               onChange={(e) => update({ state: e.target.value })}
             >
@@ -404,11 +404,11 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
       </div>
       <div className="operator-results">
         <span role="status">
-          {isFetching ? tr("Обновляем данные…") : tr("Записей: {0}", total)}
+          {isFetching ? tr("ui.refreshingData") : tr("ui.entries", total)}
         </span>
         {(q || state !== states[tab][0][0]) && (
           <button onClick={reset}>
-            {tr("Сбросить фильтры")}
+            {tr("ui.resetFilters")}
             <X size={13} />
           </button>
         )}
@@ -427,19 +427,19 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
             illustration={tab === "reports" ? "conversation" : "search"}
             title={
               q || state !== states[tab][0][0]
-                ? tr("По этим условиям ничего нет")
+                ? tr("ui.noMatchingResults")
                 : tab === "reports"
-                  ? tr("Пока всё спокойно")
-                  : tr("Здесь пока нет записей")
+                  ? tr("ui.allCaughtUp2")
+                  : tr("ui.noEntriesYet")
             }
             description={
               tab === "reports"
-                ? tr("Новые обращения пользователей появятся в этой очереди.")
+                ? tr("ui.newUserReportsWillAppearHere")
                 : tab === "audit"
                   ? tr(
-                      "Причина и результат каждого действия появятся в журнале.",
+                      "ui.theReasonAndResultOfEachAction",
                     )
-                  : tr("Измените фильтр или поисковый запрос.")
+                  : tr("ui.changeTheFilterOrSearchQuery")
             }
           />
         ) : (
@@ -447,14 +447,14 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
             {tab === "users" && (
               <table className="operator-table" role="table">
                 <caption className="visually-hidden">
-                  {tr("Пользователи сервиса")}
+                  {tr("ui.marketplaceUsers")}
                 </caption>
                 <thead>
                   <tr>
-                    <th scope="col">{tr("Пользователь")}</th>
-                    <th scope="col">{tr("Состояние")}</th>
-                    <th scope="col">{tr("Активность")}</th>
-                    <th scope="col">{tr("Действия")}</th>
+                    <th scope="col">{tr("ui.user")}</th>
+                    <th scope="col">{tr("ui.status")}</th>
+                    <th scope="col">{tr("ui.activity")}</th>
+                    <th scope="col">{tr("ui.actions")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -462,7 +462,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
                     <tr key={item.id}>
                       <td
                         className="operator-main-cell"
-                        data-label={tr("Пользователь")}
+                        data-label={tr("ui.user")}
                       >
                         <strong>{item.name}</strong>
                         <span>{item.email}</span>
@@ -472,19 +472,19 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
                         {item.isOperator && (
                           <Badge>
                             <ShieldCheck size={12} />
-                            {tr("Оператор")}
+                            {tr("ui.operator")}
                           </Badge>
                         )}
                       </td>
-                      <td data-label={tr("Состояние")}>
+                      <td data-label={tr("ui.status")}>
                         <div className="operator-badges">
                           <Badge tone={item.blocked ? "attention" : "good"}>
-                            {item.blocked ? tr("Заблокирован") : tr("Активен")}
+                            {item.blocked ? tr("ui.blocked3") : tr("ui.active2")}
                           </Badge>
                           {item.verified && (
                             <Badge>
                               <BadgeCheck size={12} />
-                              {tr("С отметкой")}
+                              {tr("ui.verified")}
                             </Badge>
                           )}
                         </div>
@@ -492,17 +492,17 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
                           <p className="operator-reason">{item.blockReason}</p>
                         )}
                       </td>
-                      <td data-label={tr("Активность")}>
+                      <td data-label={tr("ui.activity")}>
                         <span>
-                          {tr("Предложений:")} {item.listingCount}
+                          {tr("ui.listings2")} {item.listingCount}
                         </span>
                         <small>
-                          {tr("Заказов:")} {item.orderCount}
+                          {tr("ui.orders4")} {item.orderCount}
                         </small>
                       </td>
                       <td
                         className="operator-actions"
-                        data-label={tr("Действия")}
+                        data-label={tr("ui.actions")}
                       >
                         <div>
                           {!item.isOperator && (
@@ -518,8 +518,8 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
                               }
                             >
                               {item.blocked
-                                ? tr("Снять блокировку")
-                                : tr("Блокировать")}
+                                ? tr("ui.unblock")
+                                : tr("ui.block")}
                             </button>
                           )}
                           {(item.role === "provider" ||
@@ -537,13 +537,13 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
                               }
                             >
                               {item.verified
-                                ? tr("Снять отметку")
-                                : tr("Добавить отметку")}
+                                ? tr("ui.removeVerification")
+                                : tr("ui.markAsVerified")}
                             </button>
                           )}
                           {item.isOperator && (
                             <span className="muted small">
-                              {tr("Доступ управляется на сервере")}
+                              {tr("ui.accessIsManagedOnTheServer")}
                             </span>
                           )}
                         </div>
@@ -556,14 +556,14 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
             {tab === "listings" && (
               <table className="operator-table" role="table">
                 <caption className="visually-hidden">
-                  {tr("Предложения сервиса")}
+                  {tr("ui.marketplaceListings")}
                 </caption>
                 <thead>
                   <tr>
-                    <th scope="col">{tr("Предложение")}</th>
-                    <th scope="col">{tr("Автор")}</th>
-                    <th scope="col">{tr("Видимость")}</th>
-                    <th scope="col">{tr("Действия")}</th>
+                    <th scope="col">{tr("ui.listing")}</th>
+                    <th scope="col">{tr("ui.author")}</th>
+                    <th scope="col">{tr("ui.visibility")}</th>
+                    <th scope="col">{tr("ui.actions")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -571,21 +571,21 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
                     <tr key={item.id}>
                       <td
                         className="operator-main-cell"
-                        data-label={tr("Предложение")}
+                        data-label={tr("ui.listing")}
                       >
                         <strong>{item.title}</strong>
                         <small>
                           {listingCity(item)} · {listingPrice(item)}
                         </small>
                       </td>
-                      <td data-label={tr("Автор")}>
+                      <td data-label={tr("ui.author")}>
                         <span>{item.providerName}</span>
                       </td>
-                      <td data-label={tr("Видимость")}>
+                      <td data-label={tr("ui.visibility")}>
                         <div className="operator-badges">
                           {item.ownerBlocked && (
                             <Badge tone="attention">
-                              {tr("Автор заблокирован")}
+                              {tr("ui.authorBlocked")}
                             </Badge>
                           )}
                           <Badge
@@ -598,10 +598,10 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
                             }
                           >
                             {item.hidden
-                              ? tr("Скрыто оператором")
+                              ? tr("ui.hiddenByAnOperator2")
                               : item.ownerBlocked
-                                ? tr("Недоступно в каталоге")
-                                : tr("В каталоге")}
+                                ? tr("ui.unavailableInTheCatalog")
+                                : tr("ui.inTheCatalog")}
                           </Badge>
                         </div>
                         {item.moderationReason && (
@@ -612,14 +612,14 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
                       </td>
                       <td
                         className="operator-actions"
-                        data-label={tr("Действия")}
+                        data-label={tr("ui.actions")}
                       >
                         <div>
                           <Link
                             className="button secondary"
                             to={`/listings/${item.id}`}
                           >
-                            {tr("Просмотреть")}
+                            {tr("ui.view")}
                             <ArrowUpRight size={14} />
                           </Link>
                           <Link
@@ -627,7 +627,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
                             to={`/listings/${item.id}?edit=1`}
                             state={{ from: `/operator?${params}` }}
                           >
-                            {tr("Редактировать")}
+                            {tr("ui.edit")}
                           </Link>
                           <button
                             className="button secondary"
@@ -640,7 +640,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
                               })
                             }
                           >
-                            {item.hidden ? tr("Снять скрытие") : tr("Скрыть")}
+                            {item.hidden ? tr("ui.restoreVisibility") : tr("ui.hide")}
                           </button>
                         </div>
                       </td>
@@ -652,14 +652,14 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
             {tab === "reports" && (
               <table className="operator-table" role="table">
                 <caption className="visually-hidden">
-                  {tr("Обращения пользователей")}
+                  {tr("ui.userReports")}
                 </caption>
                 <thead>
                   <tr>
-                    <th scope="col">{tr("Обращение")}</th>
-                    <th scope="col">{tr("Отправитель")}</th>
-                    <th scope="col">{tr("Состояние")}</th>
-                    <th scope="col">{tr("Действия")}</th>
+                    <th scope="col">{tr("ui.report")}</th>
+                    <th scope="col">{tr("ui.submittedBy")}</th>
+                    <th scope="col">{tr("ui.status")}</th>
+                    <th scope="col">{tr("ui.actions")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -667,17 +667,17 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
                     <tr key={item.id}>
                       <td
                         className="operator-main-cell"
-                        data-label={tr("Обращение")}
+                        data-label={tr("ui.report")}
                       >
                         <strong>{tr(REPORT_CATEGORIES[item.category])}</strong>
                         <span>{item.targetLabel}</span>
                         <p className="operator-excerpt">{item.description}</p>
                         <small>{date(item.createdAt)}</small>
                       </td>
-                      <td data-label={tr("Отправитель")}>
+                      <td data-label={tr("ui.submittedBy")}>
                         {item.reporterName}
                       </td>
-                      <td data-label={tr("Состояние")}>
+                      <td data-label={tr("ui.status")}>
                         <Badge
                           tone={
                             item.status === "open" ? "attention" : "neutral"
@@ -688,15 +688,15 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
                       </td>
                       <td
                         className="operator-actions"
-                        data-label={tr("Действия")}
+                        data-label={tr("ui.actions")}
                       >
                         <button
                           className={`button ${item.status === "open" ? "primary" : "secondary"}`}
                           onClick={() => setReport(item)}
                         >
                           {item.status === "open"
-                            ? tr("Рассмотреть")
-                            : tr("Посмотреть решение")}
+                            ? tr("ui.review")
+                            : tr("ui.viewDecision")}
                           <ArrowUpRight size={14} />
                         </button>
                       </td>
@@ -711,14 +711,14 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
                 role="table"
               >
                 <caption className="visually-hidden">
-                  {tr("Журнал действий оператора")}
+                  {tr("ui.operatorAuditLog")}
                 </caption>
                 <thead>
                   <tr>
-                    <th scope="col">{tr("Действие")}</th>
-                    <th scope="col">{tr("Участник")}</th>
-                    <th scope="col">{tr("Причина")}</th>
-                    <th scope="col">{tr("Изменение")}</th>
+                    <th scope="col">{tr("ui.action")}</th>
+                    <th scope="col">{tr("ui.member")}</th>
+                    <th scope="col">{tr("ui.reason")}</th>
+                    <th scope="col">{tr("ui.change")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -726,7 +726,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
                     <tr key={item.id}>
                       <td
                         className="operator-main-cell"
-                        data-label={tr("Действие")}
+                        data-label={tr("ui.action")}
                       >
                         <strong>
                           {tr(AUDIT_ACTIONS[item.action] || item.action)}
@@ -734,17 +734,17 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
                         <span>{item.targetLabel}</span>
                         <small>{date(item.createdAt)}</small>
                       </td>
-                      <td data-label={tr("Участник")}>{item.actorName}</td>
-                      <td data-label={tr("Причина")}>
+                      <td data-label={tr("ui.member")}>{item.actorName}</td>
+                      <td data-label={tr("ui.reason")}>
                         <p className="preserve-lines">{item.reason}</p>
                       </td>
                       <td
                         className="operator-diff"
-                        data-label={tr("Изменение")}
+                        data-label={tr("ui.change")}
                       >
-                        <small>{tr("До")}</small>
+                        <small>{tr("ui.to")}</small>
                         <Snapshot value={item.before} />
-                        <small>{tr("После")}</small>
+                        <small>{tr("ui.after")}</small>
                         <Snapshot value={item.after} />
                       </td>
                     </tr>
@@ -756,14 +756,14 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
         )}
       </section>
       {data && data.total > data.pageSize && (
-        <nav className="operator-pagination" aria-label={tr("Страницы панели")}>
+        <nav className="operator-pagination" aria-label={tr("ui.dashboardPages")}>
           <button
             className="button secondary"
             disabled={page === 1 || isFetching}
             onClick={() => update({ page: String(page - 1) })}
           >
             <ArrowLeft size={16} />
-            {tr("Назад")}
+            {tr("ui.back")}
           </button>
           <span>
             {page} / {Math.ceil(data.total / data.pageSize)}
@@ -773,7 +773,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
             disabled={page * data.pageSize >= data.total || isFetching}
             onClick={() => update({ page: String(page + 1) })}
           >
-            {tr("Дальше")}
+            {tr("ui.next")}
             <ArrowRight size={16} />
           </button>
         </nav>
@@ -781,7 +781,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
       <p className="operator-footnote">
         <ShieldCheck size={15} />
         {tr(
-          "Блокировки и скрытие обратимы. Коммерческие споры рассматриваются арбитром в заказе.",
+          "ui.blocksAndVisibilityChangesAreReversibleOrder",
         )}
       </p>
       {change && (
@@ -819,7 +819,7 @@ function useOperatorChange(onClose: () => void) {
           ].includes(String(q.queryKey[0])),
       });
       onClose();
-      toast("Решение сохранено в журнале", "success");
+      toast("ui.decisionRecordedInTheAuditLog", "success");
     },
   });
 }
@@ -853,13 +853,13 @@ function ChangeModal({
       </p>
       <form className="form-stack" onSubmit={submit}>
         <Field
-          label={tr("Причина решения")}
+          label={tr("ui.reasonForTheDecision")}
           hint={tr(
-            "В журнале сохранятся автор, причина и изменение состояния.",
+            "ui.theAuditLogRecordsTheAuthorReason",
           )}
         >
           <textarea
-            aria-label={tr("Причина решения")}
+            aria-label={tr("ui.reasonForTheDecision")}
             required
             minLength={10}
             maxLength={2000}
@@ -877,12 +877,12 @@ function ChangeModal({
             disabled={mutation.isPending}
             onClick={onClose}
           >
-            {tr("Отмена")}
+            {tr("ui.cancel2")}
           </button>
           <button className="button primary" disabled={mutation.isPending}>
             {mutation.isPending
-              ? tr("Сохраняем…")
-              : changeLabels[change.action]}
+              ? tr("ui.saving")
+              : tr(changeLabels[change.action])}
             <Check size={16} />
           </button>
         </div>
@@ -904,7 +904,7 @@ function ReportReview({
   const [resolution, setResolution] = useState("");
   return (
     <Modal
-      title={tr("Рассмотрение обращения")}
+      title={tr("ui.reviewReport")}
       onClose={() => {
         if (!mutation.isPending) onClose();
       }}
@@ -929,12 +929,12 @@ function ReportReview({
         }
         onClick={onClose}
       >
-        {tr("Просмотреть объект обращения")}
+        {tr("ui.viewReportedItem")}
         <ArrowUpRight size={15} />
       </Link>
       {report.status !== "open" ? (
         <div className="operator-resolution">
-          <strong>{tr("Решение")}</strong>
+          <strong>{tr("ui.decision")}</strong>
           <p>{report.resolution}</p>
           <small>
             {report.resolvedByName} · {date(report.updatedAt)}
@@ -951,7 +951,7 @@ function ReportReview({
             });
           }}
         >
-          <Field label={tr("Результат")}>
+          <Field label={tr("ui.outcome")}>
             <select
               value={status}
               onChange={(e) => {
@@ -959,30 +959,30 @@ function ReportReview({
                 setAction("none");
               }}
             >
-              <option value="resolved">{tr("Рассмотрено")}</option>
-              <option value="dismissed">{tr("Отклонено")}</option>
+              <option value="resolved">{tr("ui.reviewed2")}</option>
+              <option value="dismissed">{tr("ui.dismissed2")}</option>
             </select>
           </Field>
-          <Field label={tr("Действие над объектом")}>
+          <Field label={tr("ui.moderationAction")}>
             <select
               value={action}
               onChange={(e) => setAction(e.target.value)}
               disabled={status === "dismissed"}
             >
-              <option value="none">{tr("Оставить текущее состояние")}</option>
+              <option value="none">{tr("ui.keepCurrentState2")}</option>
               {report.targetType === "listing" ? (
-                <option value="hide">{tr("Скрыть предложение")}</option>
+                <option value="hide">{tr("ui.hideListing")}</option>
               ) : (
-                <option value="block">{tr("Заблокировать аккаунт")}</option>
+                <option value="block">{tr("ui.blockAccount")}</option>
               )}
             </select>
           </Field>
           <Field
-            label={tr("Решение и основание")}
-            hint={tr("Этот текст получит отправитель обращения.")}
+            label={tr("ui.decisionAndRationale")}
+            hint={tr("ui.thePersonWhoSubmittedTheReportWill")}
           >
             <textarea
-              aria-label={tr("Решение и основание")}
+              aria-label={tr("ui.decisionAndRationale")}
               required
               minLength={10}
               maxLength={2000}
@@ -993,7 +993,7 @@ function ReportReview({
           </Field>
           <FormError message={mutation.error?.message} />
           <button className="button primary full" disabled={mutation.isPending}>
-            {mutation.isPending ? tr("Сохраняем…") : tr("Сохранить решение")}
+            {mutation.isPending ? tr("ui.saving") : tr("ui.saveDecision")}
             <Check size={16} />
           </button>
         </form>

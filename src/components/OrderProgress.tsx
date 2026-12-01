@@ -8,11 +8,11 @@ import {
 import { getOrderPosition } from "../order-state";
 
 const shortLabels: Partial<Record<OrderStatus, string>> = {
-  confirmed: "Согласовано",
-  in_progress: "В работе",
-  in_transit: "В пути",
-  arrived: "Прибыло",
-  completed: "Завершено",
+  confirmed: "ui.agreed",
+  in_progress: "ui.inProgress",
+  in_transit: "ui.inTransit",
+  arrived: "ui.arrived",
+  completed: "ui.completed3",
 };
 
 export function OrderProgress({
@@ -40,10 +40,10 @@ export function OrderProgress({
           <p>
             {order.status === "disputed"
               ? tr(
-                  "Дальнейшие действия — в разделе спора. История заказа и договорённостей сохранена.",
+                  "ui.seeTheDisputeForNextStepsThe",
                 )
               : tr(
-                  "Решение и договорённости сторон сохранены в истории заказа.",
+                  "ui.theDecisionAndAgreementsAreSavedIn",
                 )}
           </p>
         </div>
@@ -51,8 +51,8 @@ export function OrderProgress({
     );
   }
   const label = tr(
-    "{0}: {1}. Этап {2} из {3}.",
-    tr(order.kind === "delivery" ? "Доставка" : "Услуга"),
+    "ui.stepOf",
+    tr(order.kind === "delivery" ? "ui.delivery" : "ui.service"),
     tr(STATUS_LABELS[order.status]),
     index + 1,
     steps.length,
@@ -79,7 +79,7 @@ export function OrderProgress({
     <ol
       className="order-stages"
       data-kind={order.kind}
-      aria-label={tr("Этапы заказа")}
+      aria-label={tr("ui.orderStages")}
     >
       {steps.map((step, i) => (
         <li
@@ -98,15 +98,15 @@ export function OrderProgress({
           </span>
           <span className="order-stage-label">
             {step === "completed" && order.kind === "delivery"
-              ? tr("Получено")
+              ? tr("ui.received")
               : tr(shortLabels[step] ?? STATUS_LABELS[step])}
           </span>
           <span className="visually-hidden">
             {i < index || complete
-              ? tr(" — пройден")
+              ? tr("ui.complete")
               : i === index
-                ? tr(" — текущий этап")
-                : tr(" — впереди")}
+                ? tr("ui.current")
+                : tr("ui.pending")}
           </span>
         </li>
       ))}

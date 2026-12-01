@@ -1,4 +1,4 @@
-name: blizu
+name: ${BLIZU_STACK_NAME:-blizu}
 
 services:
   api:
@@ -7,6 +7,8 @@ services:
     build:
       context: .
       target: api
+      args:
+        VITE_RUSSIAN_ONLY: ${VITE_RUSSIAN_ONLY:-false}
     restart: unless-stopped
     init: true
     environment:
@@ -50,6 +52,8 @@ services:
     build:
       context: .
       target: web
+      args:
+        VITE_RUSSIAN_ONLY: ${VITE_RUSSIAN_ONLY:-false}
     restart: unless-stopped
     depends_on:
       api:
@@ -58,7 +62,7 @@ services:
       app:
       proxy:
         aliases:
-          - blizu-web
+          - ${BLIZU_PROXY_ALIAS:-blizu-web}
     expose:
       - "8080"
     cap_drop:
@@ -73,7 +77,7 @@ services:
 
 volumes:
   blizu_data:
-    name: blizu_data
+    name: ${BLIZU_DATA_VOLUME:-blizu_data}
 
 networks:
   app:

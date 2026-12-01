@@ -68,7 +68,7 @@ async function preparePhotos(files: File[]) {
     } catch {
       // The user can still save a smaller batch if browser compression fails.
     }
-    throw new Error("Порог загрузки — 5 МБ. Выберите файлы меньшего размера.");
+    throw new Error("ui.theUploadLimitIsMbChooseSmaller");
   }
   return result;
 }
@@ -84,7 +84,7 @@ export function ListingEditor({ id, close }: { id: string; close: () => void }) 
   });
   if (edit.data) return <ListingEditorForm data={edit.data} path={path} close={close} />;
   return (
-    <Modal title={tr("Редактировать объявление")} className="publication-modal" onClose={close}>
+    <Modal title={tr("ui.editListing")} className="publication-modal" onClose={close}>
       {edit.isPending ? <Loading /> : <ErrorState error={edit.error} retry={edit.refetch} />}
     </Modal>
   );
@@ -143,7 +143,7 @@ function ListingEditorForm({
     },
     onSuccess: () => {
       void queryClient.invalidateQueries();
-      toast(tr("Объявление обновлено"), "success");
+      toast(tr("ui.listingUpdated"), "success");
       close();
     },
   });
@@ -160,11 +160,11 @@ function ListingEditorForm({
     if (files.some((file) =>
       file.type ? !imageTypes.includes(file.type) : !/\.(jpe?g|png|webp)$/i.test(file.name),
     )) {
-      setPhotoError("Загрузите фотографии в формате JPEG, PNG или WebP.");
+      setPhotoError("ui.useJpegPngOrWebpPhotos");
       return;
     }
     if (replaceKey.current === null && photos.length + files.length > maxListingPhotos) {
-      setPhotoError(tr("Можно добавить не больше {0} фотографий.", maxListingPhotos));
+      setPhotoError(tr("ui.youCanAddUpToPhotos", maxListingPhotos));
       return;
     }
     const next = files.map((file) => ({ file, key: `new-${nextKey.current++}` }));
@@ -180,46 +180,46 @@ function ListingEditorForm({
   }
   return (
     <Modal
-      title={tr("Редактировать объявление")}
+      title={tr("ui.editListing")}
       className="publication-modal listing-editor"
       onClose={() => { if (!save.isPending) close(); }}
     >
       <form className="form-stack" onSubmit={submit}>
         <fieldset className="listing-editor-fields form-stack" disabled={save.isPending}>
-          <Field label={tr("Название предложения")}>
+          <Field label={tr("ui.listingTitle")}>
             <input name="title" defaultValue={data.title} maxLength={120} required />
           </Field>
-          <Field label={tr("Описание")}>
+          <Field label={tr("ui.description")}>
             <textarea name="description" defaultValue={data.description} rows={4} maxLength={5000} required />
           </Field>
           <div className="listing-editor-columns">
-            <Field label={tr("Категория")}>
+            <Field label={tr("ui.category")}>
               <select name="category" defaultValue={data.category} required>
                 {CATEGORIES.filter(({ id }) => id !== "all").map(({ id }) => (
                   <option key={id} value={id}>{categoryName(id, language)}</option>
                 ))}
               </select>
             </Field>
-            <Field label={tr("Город")}>
+            <Field label={tr("ui.city")}>
               <select name="city" defaultValue={data.city} required>
                 {CITIES.map((city) => <option key={city} value={city}>{cityName(city, language)}</option>)}
               </select>
             </Field>
-            <Field label={tr("Цена в евро")}>
+            <Field label={tr("ui.priceInEuros2")}>
               <input name="price" type="number" inputMode="decimal" min={0} max={1000000}
                 step="0.01" defaultValue={data.price ?? ""} required={!data.imported} />
             </Field>
-            <Field label={tr("Единица цены")}>
+            <Field label={tr("ui.pricingUnit")}>
               <select name="unit" defaultValue={data.unit}>
                 {units.map((unit) => <option key={unit} value={unit}>{tr(unit)}</option>)}
               </select>
             </Field>
           </div>
-          <section className="listing-editor-media" aria-label={tr("Фотографии")}>
+          <section className="listing-editor-media" aria-label={tr("ui.photos")}>
             <div className="listing-editor-media-head">
               <div>
-                <h3>{tr("Фотографии")}</h3>
-                <p>{tr("JPEG, PNG или WebP")}</p>
+                <h3>{tr("ui.photos")}</h3>
+                <p>{tr("ui.jpegPngOrWebp")}</p>
               </div>
               <span className="listing-editor-count" aria-live="polite">{photos.length} / {maxListingPhotos}</span>
             </div>
@@ -228,12 +228,12 @@ function ListingEditorForm({
               {photos.map((photo, index) => (
                 <div key={photo.key} className="listing-editor-photo">
                   <div className="listing-editor-preview">
-                    <PhotoPreview photo={photo} alt={tr("Фото {0}", index + 1)} />
-                    {index === 0 && <span>{tr("Обложка")}</span>}
+                    <PhotoPreview photo={photo} alt={tr("ui.photo2", index + 1)} />
+                    {index === 0 && <span>{tr("ui.cover")}</span>}
                   </div>
                   <div className="listing-editor-photo-actions">
                     <button type="button" className="icon-button" onClick={() => pick(photo.key)}
-                      aria-label={tr("Заменить фото {0}", index + 1)} title={tr("Заменить фото")}>
+                      aria-label={tr("ui.replacePhoto2", index + 1)} title={tr("ui.replacePhoto")}>
                       <Pencil size={16} />
                     </button>
                     <button type="button" className="icon-button"
@@ -241,13 +241,13 @@ function ListingEditorForm({
                         setPhotos(photos.filter((item) => item.key !== photo.key));
                         setPhotoError("");
                       }}
-                      aria-label={tr("Удалить фото {0}", index + 1)} title={tr("Удалить фото")}>
+                      aria-label={tr("ui.removePhoto2", index + 1)} title={tr("ui.removePhoto")}>
                       <Trash2 size={16} />
                     </button>
                     {index > 0 && (
                       <button type="button" className="icon-button"
                         onClick={() => setPhotos([photo, ...photos.filter((item) => item.key !== photo.key)])}
-                        aria-label={tr("Сделать фото {0} обложкой", index + 1)} title={tr("Сделать обложкой")}>
+                        aria-label={tr("ui.usePhotoAsCover", index + 1)} title={tr("ui.useAsCover")}>
                         <Star size={16} />
                       </button>
                     )}
@@ -256,7 +256,7 @@ function ListingEditorForm({
               ))}
               {photos.length < maxListingPhotos && (
                 <button className="listing-editor-add" type="button" onClick={() => pick(null)}>
-                  <ImagePlus size={21} /> {tr("Добавить фото")}
+                  <ImagePlus size={21} /> {tr("ui.addPhotos")}
                 </button>
               )}
             </div>
@@ -273,9 +273,9 @@ function ListingEditorForm({
         </fieldset>
         <FormError message={save.error?.message} />
         <div className="listing-editor-submit">
-          <button className="button secondary" type="button" onClick={close} disabled={save.isPending}>{tr("Отмена")}</button>
+          <button className="button secondary" type="button" onClick={close} disabled={save.isPending}>{tr("ui.cancel2")}</button>
           <button className="button primary" type="submit" disabled={save.isPending} aria-busy={save.isPending}>
-            <Check size={17} /> {save.isPending ? tr("Сохраняем…") : tr("Сохранить изменения")}
+            <Check size={17} /> {save.isPending ? tr("ui.saving") : tr("ui.saveChanges")}
           </button>
         </div>
       </form>

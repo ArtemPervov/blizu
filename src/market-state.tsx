@@ -69,7 +69,7 @@ export function MarketProvider({ children }: { children: ReactNode }) {
     else if (compared.length < 3) setCompared([...compared, listing]);
     else
       toast(
-        "Можно сравнить до трёх предложений. Уберите одно, чтобы добавить другое.",
+        "ui.comparisonLimit",
       );
   };
   const remember = (listing: Listing) => {

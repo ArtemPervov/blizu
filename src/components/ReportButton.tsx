@@ -37,8 +37,8 @@ export function ReportButton({
       >
         <Flag size={14} />
         {targetType === "listing"
-          ? tr("Пожаловаться на предложение")
-          : tr("Пожаловаться на исполнителя")}
+          ? tr("ui.reportListing")
+          : tr("ui.reportProvider")}
       </button>
     </>
   );
@@ -67,14 +67,14 @@ export function ReportModal({
     onSuccess: () => {
       onClose();
       toast(
-        tr("Обращение отправлено. Ответ придёт в уведомления сервиса."),
+        tr("ui.reportSentYouLlReceiveANotification"),
         "success",
       );
     },
   });
   return (
     <Modal
-      title={tr("Сообщить о проблеме")}
+      title={tr("ui.reportAProblem")}
       onClose={() => {
         if (!mutation.isPending) onClose();
       }}
@@ -82,7 +82,7 @@ export function ReportModal({
       <p className="operator-modal-target">{targetLabel}</p>
       <p className="modal-description">
         {tr(
-          "Обращение увидит команда сервиса. Если проблема касается уже оформленного заказа, откройте спор внутри него — так арбитру будет доступна история.",
+          "ui.theBlizuTeamWillReviewYourReport",
         )}
       </p>
       <form
@@ -92,7 +92,7 @@ export function ReportModal({
           mutation.mutate();
         }}
       >
-        <Field label={tr("Причина обращения")}>
+        <Field label={tr("ui.reasonForReport")}>
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value as ReportCategory)}
@@ -105,13 +105,13 @@ export function ReportModal({
           </select>
         </Field>
         <Field
-          label={tr("Что произошло?")}
+          label={tr("ui.whatHappened")}
           hint={tr(
-            "Не менее 10 символов. Опишите факты, которые помогут разобраться.",
+            "ui.atLeastCharactersIncludeFactsThatWill",
           )}
         >
           <textarea
-            aria-label={tr("Что произошло?")}
+            aria-label={tr("ui.whatHappened")}
             required
             minLength={10}
             maxLength={2000}
@@ -123,7 +123,7 @@ export function ReportModal({
         </Field>
         <FormError message={mutation.error?.message} />
         <button className="button primary full" disabled={mutation.isPending}>
-          {mutation.isPending ? tr("Отправляем…") : tr("Отправить обращение")}
+          {mutation.isPending ? tr("ui.sending") : tr("ui.sendReport")}
           <Send size={16} />
         </button>
       </form>

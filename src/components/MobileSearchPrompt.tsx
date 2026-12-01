@@ -1,11 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Language } from "../lib";
-
-const suggestions = {
-  ru: ["Найти ", ["велосипед", "мастера", "домашнюю еду", "массаж"]],
-  en: ["Find ", ["a bicycle", "a handyman", "homemade food", "a massage"]],
-  me: ["Pronađi ", ["bicikl", "majstora", "domaću hranu", "masažu"]],
-} as const;
+import { localeCatalogs } from "../locales";
 
 export function MobileSearchPrompt({
   active,
@@ -22,7 +17,7 @@ export function MobileSearchPrompt({
     const media = matchMedia(
       "(max-width: 760px) and (prefers-reduced-motion: no-preference)",
     );
-    const [prefix, words] = suggestions[language];
+    const { prefix, examples: words } = localeCatalogs[language].mobileSearch;
     let timer: number;
 
     const start = () => {

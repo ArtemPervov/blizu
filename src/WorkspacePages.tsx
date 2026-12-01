@@ -59,9 +59,9 @@ const active = (order: Order) =>
   !["completed", "resolved"].includes(order.status);
 const newest = (a: Order, b: Order) => b.createdAt.localeCompare(a.createdAt);
 const roleNames = {
-  customer: "Участник Blizu",
-  provider: "Участник Blizu",
-  arbiter: "Арбитр",
+  customer: "ui.blizuMember",
+  provider: "ui.blizuMember",
+  arbiter: "ui.arbitrator",
 };
 
 function AccountRequired({ onLogin }: { onLogin: () => void }) {
@@ -69,14 +69,14 @@ function AccountRequired({ onLogin }: { onLogin: () => void }) {
   return (
     <div className="page-shell refined-page">
       <Empty
-        title={tr("Ваши дела — в одном месте")}
+        title={tr("ui.yourActivityInOnePlace")}
         description={tr(
-          "Войдите, чтобы видеть свои заявки, заказы и переписку.",
+          "ui.signInToSeeYourRequestsOrders",
         )}
       >
         <button className="button primary" onClick={onLogin}>
           <UserRound size={17} />
-          {tr("Войти в аккаунт")}
+          {tr("ui.signInToYourAccount")}
         </button>
       </Empty>
     </div>
@@ -94,9 +94,9 @@ export function WorkspaceFrame({
   return (
     <div className="page-shell workspace-page refined-page">
       <div className="page-breadcrumb">
-        <Link to="/">{tr("Главная")}</Link>
+        <Link to="/">{tr("ui.home")}</Link>
         <span>/</span>
-        <span>{tr("Личное пространство")}</span>
+        <span>{tr("ui.myWorkspace")}</span>
       </div>
       <div className="workspace-layout">
         <aside className="workspace-sidebar glass-panel">
@@ -111,42 +111,42 @@ export function WorkspaceFrame({
             <strong>{user.name}</strong>
             <span className="profile-role">
               {tr(roleNames[user.role])}
-              {user.isOperator && tr(" · Оператор")}
+              {user.isOperator && tr("ui.operator2")}
               {user.verified && (
-                <BadgeCheck size={15} aria-label={tr("Профиль с отметкой")} />
+                <BadgeCheck size={15} aria-label={tr("ui.verifiedProfile")} />
               )}
             </span>
           </div>
-          <nav className="workspace-nav" aria-label={tr("Личное пространство")}>
+          <nav className="workspace-nav" aria-label={tr("ui.myWorkspace")}>
             <NavLink to="/dashboard" end>
               <LayoutDashboard size={18} />
-              {tr("Обзор")}
+              {tr("ui.overview")}
               <ArrowUpRight size={14} />
             </NavLink>
             <NavLink to="/orders">
               <Package size={18} />
-              {tr("Мои заказы")}
+              {tr("ui.myOrders")}
               <ArrowUpRight size={14} />
             </NavLink>
             <NavLink to="/favorites">
               <Heart size={18} />
-              {tr("Избранное")}
+              {tr("ui.favorites")}
               <ArrowUpRight size={14} />
             </NavLink>
             <NavLink to="/dashboard/profile">
               <UserRoundCog size={18} />
-              {tr("Профиль")}
+              {tr("ui.profile")}
               <ArrowUpRight size={14} />
             </NavLink>
             <NavLink to="/dashboard/messages">
               <MessageCircle size={18} />
-              {tr("Сообщения")}
+              {tr("ui.messages")}
               <ArrowUpRight size={14} />
             </NavLink>
             {user.isOperator && (
               <NavLink to="/operator">
                 <ShieldCheck size={18} />
-                {tr("Оператор")}
+                {tr("ui.operator")}
                 <ArrowUpRight size={14} />
               </NavLink>
             )}
@@ -158,7 +158,7 @@ export function WorkspaceFrame({
             </span>
             <span className="profile-rating">
               <ShieldCheck size={14} />
-              {tr("Рейтинг")} {user.rating.toFixed(1)}
+              {tr("ui.rating")} {user.rating.toFixed(1)}
             </span>
           </div>
         </aside>
@@ -201,7 +201,7 @@ function OrderRow({ order, user }: { order: Order; user: User }) {
         </span>
         <div className="workspace-order-main">
           <span className="order-row-meta">
-            {order.kind === "delivery" ? tr("Доставка") : tr("Услуга")}
+            {order.kind === "delivery" ? tr("ui.delivery") : tr("ui.service")}
             <span>·</span>
             {cityName(order.city, language)}
           </span>
@@ -220,14 +220,14 @@ function OrderRow({ order, user }: { order: Order; user: User }) {
           </span>
           <OrderProgress order={order} compact />
           <small>
-            {tr("Обновлён")}{" "}
+            {tr("ui.updated")}{" "}
             <time dateTime={order.updatedAt}>{date(order.updatedAt)}</time>
           </small>
         </div>
         <div className="workspace-order-price">
           <strong>{euro(order.price)}</strong>
           <span>
-            {tr("Заказ от")} {date(order.createdAt)}
+            {tr("ui.orderFrom")} {date(order.createdAt)}
           </span>
         </div>
         <ArrowUpRight className="order-open-arrow" size={18} />
@@ -267,9 +267,9 @@ function WorkspaceAttention({
         id: `request-${item.id}`,
         href: `/requests/${item.id}`,
         title: tr(
-          "Сравнить {0} {1}",
+          "ui.compare2",
           item.offerCount,
-          tr(plural(item.offerCount, ["отклик", "отклика", "откликов"])),
+          tr(plural(item.offerCount, ["ui.reply", "ui.replies", "ui.replies2"])),
         ),
         description: item.title,
         icon: MessageCircle,
@@ -280,7 +280,7 @@ function WorkspaceAttention({
           .map((item) => ({
             id: `incident-${item.id}`,
             href: `/orders/${item.orderId}`,
-            title: tr("Рассмотреть спор"),
+            title: tr("ui.reviewDispute"),
             description: item.title,
             icon: ShieldCheck,
           }))
@@ -293,8 +293,8 @@ function WorkspaceAttention({
         <span className="attention-spark" aria-hidden="true">
           <BrandSpark />
         </span>
-        <h2 id="attention-title">{tr("С чего продолжить")}</h2>
-        <span>{tr("Ближайшие действия")}</span>
+        <h2 id="attention-title">{tr("ui.pickUpWhereYouLeftOff2")}</h2>
+        <span>{tr("ui.nextActions")}</span>
       </div>
       <ul>
         {items
@@ -320,7 +320,7 @@ function WorkspaceAttention({
 function OrderRows({ orders, user }: { orders: Order[]; user: User }) {
   const tr = useUiText();
   return (
-    <ul className="workspace-order-list" aria-label={tr("Список заказов")}>
+    <ul className="workspace-order-list" aria-label={tr("ui.orderList")}>
       {orders.map((order) => (
         <OrderRow key={order.id} order={order} user={user} />
       ))}
@@ -359,18 +359,18 @@ export function DashboardPage({
   if (!user) return <AccountRequired onLogin={requireLogin} />;
   const { data, isPending, error, refetch } = query;
   const tabs = [
-    { id: "overview", label: tr("Обзор") },
-    { id: "requests", label: tr("Мои заявки"), count: data?.requests.length },
+    { id: "overview", label: tr("ui.overview") },
+    { id: "requests", label: tr("ui.myRequests"), count: data?.requests.length },
     {
       id: "listings",
-      label: tr("Мои объявления"),
+      label: tr("ui.myListings"),
       count: data?.listings.length,
     },
     ...(user.role === "arbiter"
       ? [
           {
             id: "incidents",
-            label: tr("Споры"),
+            label: tr("ui.disputes"),
             count: data?.incidents.filter((i) => i.status === "open").length,
           },
         ]
@@ -381,21 +381,21 @@ export function DashboardPage({
       <div className="workspace-heading">
         <div>
           <span className="section-kicker">
-            {tr("ВАШ ДЕНЬ СТАЛ ЧУТЬ ПРОЩЕ")}
+            {tr("ui.yourWorkspace")}
           </span>
           <h1>
             {user.role === "arbiter" ? (
-              tr("Помогаем договориться")
+              tr("ui.resolveDisputes")
             ) : (
               <>
-                {tr("Здравствуйте,")} <em>{user.name.split(" ")[0]}.</em>
+                {tr("ui.hello")} <em>{user.name.split(" ")[0]}.</em>
               </>
             )}
           </h1>
           <p>
             {user.role === "arbiter"
-              ? tr("История договорённостей и споры, которым нужно решение.")
-              : tr("Всё, о чём договорились. Всё, что ещё впереди.")}
+              ? tr("ui.orderHistoryAndDisputesNeedingADecision")
+              : tr("ui.keepTrackOfYourRequestsOrdersAnd")}
           </p>
         </div>
         <button
@@ -403,12 +403,12 @@ export function DashboardPage({
           onClick={() => create("listing")}
         >
           <Plus size={17} />
-          {tr("Добавить предложение")}
+          {tr("ui.addAListing2")}
         </button>
       </div>
       <nav
         className="workspace-tabs dashboard-tabs"
-        aria-label={tr("Разделы кабинета")}
+        aria-label={tr("ui.workspaceSections")}
       >
         {tabs.map((item) => (
           <button
@@ -434,8 +434,8 @@ export function DashboardPage({
             <UserRoundCog size={20} />
           </span>
           <span>
-            <strong>{tr("Профиль и контакты")}</strong>
-            <small>{tr("Имя, город, Viber и Telegram")}</small>
+            <strong>{tr("ui.profileAndContacts")}</strong>
+            <small>{tr("ui.nameCityViberAndTelegram")}</small>
           </span>
           <ArrowRight size={18} aria-hidden="true" />
         </Link>
@@ -450,13 +450,13 @@ export function DashboardPage({
             <Link to="/orders?phase=active">
               <span>
                 <Package size={17} />
-                {tr("Активные заказы")}
+                {tr("ui.activeOrders")}
                 <ArrowUpRight size={15} />
               </span>
               <strong>
                 {data.orders.filter(active).length.toString().padStart(2, "0")}
               </strong>
-              <small>{tr("Статусы и переписка")}</small>
+              <small>{tr("ui.updatesAndMessages")}</small>
             </Link>
             <button
               onClick={() =>
@@ -465,7 +465,7 @@ export function DashboardPage({
             >
               <span>
                 <MessageCircle size={17} />
-                {tr("Открытые заявки")}
+                {tr("ui.openRequests")}
                 <ArrowUpRight size={15} />
               </span>
               <strong>
@@ -474,7 +474,7 @@ export function DashboardPage({
                   .length.toString()
                   .padStart(2, "0")}
               </strong>
-              <small>{tr("Здесь приходят отклики")}</small>
+              <small>{tr("ui.seeRepliesHere")}</small>
             </button>
             <Link
               to={
@@ -490,8 +490,8 @@ export function DashboardPage({
                   <Check size={17} />
                 )}
                 {user.role === "arbiter"
-                  ? tr("Открытые споры")
-                  : tr("Завершённые заказы")}
+                  ? tr("ui.openDisputes")
+                  : tr("ui.completedOrders")}
                 <ArrowUpRight size={15} />
               </span>
               <strong>
@@ -504,8 +504,8 @@ export function DashboardPage({
               </strong>
               <small>
                 {user.role === "arbiter"
-                  ? tr("Требуют вашего решения")
-                  : tr("Вся история сохранена")}
+                  ? tr("ui.needYourDecision")
+                  : tr("ui.viewOrderHistory")}
               </small>
             </Link>
           </div>
@@ -513,11 +513,11 @@ export function DashboardPage({
           <section className="workspace-recent">
             <div className="refined-section-heading">
               <div>
-                <span className="section-kicker">{tr("ПОД РУКОЙ")}</span>
-                <h2>{tr("Последние заказы")}</h2>
+                <span className="section-kicker">{tr("ui.atAGlance")}</span>
+                <h2>{tr("ui.recentOrders")}</h2>
               </div>
               <Link className="quiet-link" to="/orders">
-                {tr("Все заказы")}
+                {tr("ui.allOrders")}
                 <ArrowUpRight size={15} />
               </Link>
             </div>
@@ -529,16 +529,16 @@ export function DashboardPage({
             ) : (
               <Empty
                 illustration="orders"
-                title={tr("Начнём с хорошего дела?")}
+                title={tr("ui.startWithARequest")}
                 description={tr(
-                  "Создайте заявку и выберите подходящий отклик. Здесь появится ваш первый заказ.",
+                  "ui.postARequestAndAcceptAReply",
                 )}
               >
                 <button
                   className="button secondary"
                   onClick={() => create("request")}
                 >
-                  {tr("Создать заявку")}
+                  {tr("ui.postARequest")}
                   <ArrowRight size={16} />
                 </button>
               </Empty>
@@ -552,13 +552,13 @@ export function DashboardPage({
               <div>
                 <h3>
                   {deliveryEnabled
-                    ? tr("Что-то важное издалека?")
-                    : tr("Помощь с заказами")}
+                    ? tr("ui.orderingFromAbroad")
+                    : tr("ui.helpWithOrders")}
                 </h3>
                 <p>
                   {deliveryEnabled
-                    ? tr("Найдите логиста для вашей покупки.")
-                    : tr("Найдите помощь с оформлением покупки.")}
+                    ? tr("ui.findADeliveryProviderForYourPurchase")
+                    : tr("ui.findSomeoneToHelpPlaceYourOrder")}
                 </p>
               </div>
               <ArrowUpRight size={19} />
@@ -568,8 +568,8 @@ export function DashboardPage({
                 <Search size={24} strokeWidth={1.3} />
               </span>
               <div>
-                <h3>{tr("Хорошие люди рядом")}</h3>
-                <p>{tr("Услуги и полезные находки в вашем городе.")}</p>
+                <h3>{tr("ui.localMarketplace")}</h3>
+                <p>{tr("ui.browseServicesAndGoodsInYourCity")}</p>
               </div>
               <ArrowUpRight size={19} />
             </Link>
@@ -579,13 +579,13 @@ export function DashboardPage({
         <section
           key={tab}
           className="workspace-collection"
-          aria-label={tr("Мои заявки")}
+          aria-label={tr("ui.myRequests")}
         >
           <div className="collection-heading">
-            <h2>{tr("Ваши задачи")}</h2>
+            <h2>{tr("ui.yourRequests")}</h2>
             <p>
               {tr(
-                "Откройте заявку, чтобы сравнить отклики и выбрать исполнителя.",
+                "ui.openARequestToCompareRepliesAnd",
               )}
             </p>
           </div>
@@ -598,16 +598,16 @@ export function DashboardPage({
           ) : (
             <Empty
               illustration="conversation"
-              title={tr("Пока без забот")}
+              title={tr("ui.noRequestsYet")}
               description={tr(
-                "Нужна помощь? Расскажите о задаче — исполнители предложат свои условия.",
+                "ui.needHelpPostARequestToReceive",
               )}
             >
               <button
                 className="button primary"
                 onClick={() => create("request")}
               >
-                {tr("Создать заявку")}
+                {tr("ui.postARequest")}
               </button>
             </Empty>
           )}
@@ -619,8 +619,8 @@ export function DashboardPage({
           aria-labelledby="workspace-listings-title"
         >
           <div className="collection-heading">
-            <h2 id="workspace-listings-title">{tr("Мои объявления")}</h2>
-            <p>{tr("Услуги и товары, которые люди могут найти в каталоге.")}</p>
+            <h2 id="workspace-listings-title">{tr("ui.myListings")}</h2>
+            <p>{tr("ui.servicesAndGoodsPeopleCanFindIn")}</p>
           </div>
           {data.listings.length ? (
             <div className="listing-grid workspace-listings">
@@ -629,12 +629,12 @@ export function DashboardPage({
               ))}
             </div>
           ) : (
-            <Empty title={tr("Покажите, чем можете помочь")}>
+            <Empty title={tr("ui.publishYourFirstListing")}>
               <button
                 className="button primary"
                 onClick={() => create("listing")}
               >
-                {tr("Добавить предложение")}
+                {tr("ui.addAListing2")}
               </button>
             </Empty>
           )}
@@ -643,13 +643,13 @@ export function DashboardPage({
         <section
           key={tab}
           className="workspace-collection"
-          aria-label={tr("Споры")}
+          aria-label={tr("ui.disputes")}
         >
           <div className="collection-heading">
-            <h2>{tr("Помогаем найти решение")}</h2>
+            <h2>{tr("ui.resolveDisputes2")}</h2>
             <p>
               {tr(
-                "Переписка, история заказа и материалы сторон — внутри каждого спора.",
+                "ui.eachDisputeContainsTheConversationOrderHistory",
               )}
             </p>
           </div>
@@ -669,8 +669,8 @@ export function DashboardPage({
                       className={`status-pill ${i.status === "open" ? "status-disputed" : "status-completed"}`}
                     >
                       {i.status === "open"
-                        ? tr("Нужно решение")
-                        : tr("Решение принято")}
+                        ? tr("ui.decisionNeeded")
+                        : tr("ui.decisionMade")}
                     </span>
                     <ArrowUpRight size={17} />
                   </Link>
@@ -679,8 +679,8 @@ export function DashboardPage({
             </ul>
           ) : (
             <Empty
-              title={tr("Всё спокойно")}
-              description={tr("Открытых споров нет.")}
+              title={tr("ui.allCaughtUp")}
+              description={tr("ui.thereAreNoOpenDisputes")}
               illustration="conversation"
             />
           )}
@@ -755,20 +755,20 @@ export function OrdersPage({
           : newest,
     );
   const phases = [
-    { id: "all", label: tr("Все"), count: orders.length },
+    { id: "all", label: tr("ui.all"), count: orders.length },
     {
       id: "active",
-      label: tr("Активные"),
+      label: tr("ui.active"),
       count: orders.filter(active).length,
     },
     {
       id: "completed",
-      label: tr("Завершённые"),
+      label: tr("ui.completed"),
       count: orders.filter((o) => !active(o)).length,
     },
     {
       id: "disputed",
-      label: tr("Споры"),
+      label: tr("ui.disputes"),
       count: orders.filter((o) => o.status === "disputed").length,
     },
   ];
@@ -779,16 +779,16 @@ export function OrdersPage({
       <div className="workspace-heading orders-heading">
         <div>
           <span className="section-kicker">
-            {tr("ДОГОВОРИЛИСЬ. СОХРАНИЛИ. СДЕЛАЛИ.")}
+            {tr("ui.trackYourOrders")}
           </span>
           <h1>
-            {tr("Мои")} <em>{tr("заказы.")}</em>
+            {tr("ui.my")} <em>{tr("ui.orders")}</em>
           </h1>
-          <p>{tr("Услуги, доставки и все договорённости — перед глазами.")}</p>
+          <p>{tr("ui.trackServicesDeliveriesAndAgreementsInOne")}</p>
         </div>
         <button className="button primary" onClick={() => create("request")}>
           <Plus size={17} />
-          {tr("Новая заявка")}
+          {tr("ui.newRequest")}
         </button>
       </div>
       {isPending ? (
@@ -800,7 +800,7 @@ export function OrdersPage({
           <div
             className="workspace-tabs order-phase-tabs"
             role="group"
-            aria-label={tr("Состояние заказов")}
+            aria-label={tr("ui.orderStatus")}
           >
             {phases.map((item) => (
               <button
@@ -816,17 +816,17 @@ export function OrdersPage({
           <div className="orders-toolbar glass-panel">
             <label className="orders-search">
               <Search size={18} />
-              <span className="visually-hidden">{tr("Поиск по заказам")}</span>
+              <span className="visually-hidden">{tr("ui.searchOrders")}</span>
               <input
                 type="search"
-                placeholder={tr("Название, человек или город")}
+                placeholder={tr("ui.titlePersonOrCity")}
                 maxLength={200}
                 value={search}
                 onChange={(e) => update("q", e.target.value)}
               />
               {search && (
                 <button
-                  aria-label={tr("Очистить поиск заказов")}
+                  aria-label={tr("ui.clearOrderSearch")}
                   onClick={() => update("q", "")}
                 >
                   <X size={16} />
@@ -840,7 +840,7 @@ export function OrdersPage({
               onClick={() => setFiltersOpen((v) => !v)}
             >
               <SlidersHorizontal size={16} />
-              {tr("Фильтры")}
+              {tr("ui.filters")}
               {kind !== "all" && <span className="filter-indicator" />}
             </button>
             <div
@@ -848,29 +848,29 @@ export function OrdersPage({
               className={`orders-filter-options ${filtersOpen ? "is-open" : ""}`}
             >
               <label>
-                <span className="visually-hidden">{tr("Тип заказа")}</span>
+                <span className="visually-hidden">{tr("ui.orderType")}</span>
                 <select
-                  aria-label={tr("Тип заказа")}
+                  aria-label={tr("ui.orderType")}
                   value={kind}
                   onChange={(e) => update("kind", e.target.value)}
                 >
-                  <option value="all">{tr("Все типы")}</option>
-                  <option value="service">{tr("Услуги")}</option>
-                  <option value="delivery">{tr("Доставки")}</option>
+                  <option value="all">{tr("ui.allTypes")}</option>
+                  <option value="service">{tr("ui.services")}</option>
+                  <option value="delivery">{tr("ui.deliveries")}</option>
                 </select>
               </label>
               <label>
                 <span className="visually-hidden">
-                  {tr("Сортировка заказов")}
+                  {tr("ui.sortOrders")}
                 </span>
                 <select
-                  aria-label={tr("Сортировка заказов")}
+                  aria-label={tr("ui.sortOrders")}
                   value={sort}
                   onChange={(e) => update("sort", e.target.value)}
                 >
-                  <option value="newest">{tr("Сначала новые")}</option>
-                  <option value="price">{tr("Сначала дешевле")}</option>
-                  <option value="price_desc">{tr("Сначала дороже")}</option>
+                  <option value="newest">{tr("ui.newestFirst")}</option>
+                  <option value="price">{tr("ui.lowestPriceFirst")}</option>
+                  <option value="price_desc">{tr("ui.highestPriceFirst")}</option>
                 </select>
               </label>
             </div>
@@ -879,21 +879,21 @@ export function OrdersPage({
             <span role="status">
               {filtered.length}{" "}
               {plural(filtered.length, [
-                tr("заказ"),
-                tr("заказа"),
-                tr("заказов"),
+                tr("ui.order2"),
+                tr("ui.orders2"),
+                tr("ui.orders3"),
               ])}
               {kind === "delivery"
-                ? tr(" · Доставки")
+                ? tr("ui.deliveries2")
                 : kind === "service"
-                  ? tr(" · Услуги")
+                  ? tr("ui.services2")
                   : ""}
             </span>
             {hasFilters && (
               <button
                 onClick={() => setParams({}, { preventScrollReset: true })}
               >
-                {tr("Сбросить фильтры")}
+                {tr("ui.resetFilters")}
                 <X size={13} />
               </button>
             )}
@@ -902,31 +902,31 @@ export function OrdersPage({
             <OrderRows orders={filtered} user={user} />
           ) : orders.length ? (
             <Empty
-              title={tr("Таких заказов пока нет")}
+              title={tr("ui.noMatchingOrders")}
               description={tr(
-                "Попробуйте другое название, город или сочетание фильтров.",
+                "ui.tryAnotherTitleCityOrCombinationOf",
               )}
             >
               <button
                 className="button secondary"
                 onClick={() => setParams({}, { preventScrollReset: true })}
               >
-                {tr("Показать все заказы")}
+                {tr("ui.showAllOrders")}
               </button>
             </Empty>
           ) : (
             <Empty
-              title={tr("Здесь начнутся хорошие дела")}
+              title={tr("ui.yourFirstOrderStartsWithARequest")}
               illustration="orders"
               description={tr(
-                "Выберите отклик на свою заявку — заказ появится здесь вместе с перепиской и историей статусов.",
+                "ui.acceptAReplyToSeeTheOrder",
               )}
             >
               <button
                 className="button primary"
                 onClick={() => create("request")}
               >
-                {tr("Создать первую заявку")}
+                {tr("ui.postYourFirstRequest")}
                 <ArrowRight size={16} />
               </button>
             </Empty>
@@ -934,7 +934,7 @@ export function OrdersPage({
           <p className="orders-footnote">
             <ShieldCheck size={15} />
             {tr(
-              "Все условия, сообщения и изменения статуса сохраняются внутри заказа.",
+              "ui.termsMessagesAndStatusChangesAreSaved",
             )}
           </p>
         </>

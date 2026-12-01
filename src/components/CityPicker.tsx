@@ -67,7 +67,7 @@ export function CityPicker({
         ref={trigger}
         className="city-picker-trigger"
         type="button"
-        aria-label={tr("Ваш город: {0}", triggerLabel)}
+        aria-label={tr("ui.yourCity2", triggerLabel)}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
@@ -89,7 +89,7 @@ export function CityPicker({
           id={id}
           className="city-picker-options"
           role="listbox"
-          aria-label={tr("Города Черногории")}
+          aria-label={tr("ui.citiesInMontenegro")}
           onKeyDown={(event) => {
             switch (event.key) {
               case "ArrowDown":

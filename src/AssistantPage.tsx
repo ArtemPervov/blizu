@@ -19,75 +19,7 @@ import {
 import { euro, json, useI18n } from "./lib";
 import { cityName } from "./market-copy";
 import { createReplyReveal, type ReplyFrame } from "./assistant-reply";
-
-const copy = {
-  ru: {
-    title: "AI ассистент",
-    intro: "Найду объявления и помогу разместить ваше.",
-    questions: [
-      "Найди объявление по авто",
-      "Хочу разместить объявление",
-      "Создай заявку",
-      "Где посмотреть мои заказы?",
-    ],
-    input: "Ваш вопрос",
-    send: "Отправить",
-    loading: "Ассистент отвечает…",
-    error: "Ответ пока не получен. Попробуйте отправить вопрос ещё раз.",
-    close: "Закрыть чат",
-    catalog: "Каталог",
-    orders: "Мои заказы",
-    openCatalog: "Открыть каталог",
-    editListing: "Проверить и опубликовать",
-    editRequest: "Проверить заявку",
-    newLine: "Новая строка",
-    priceUnknown: "Цена не указана",
-  },
-  en: {
-    title: "AI assistant",
-    intro: "Find listings and prepare your own.",
-    questions: [
-      "Find listings for cars",
-      "I want to post a listing",
-      "Create a service request",
-      "Where are my orders?",
-    ],
-    input: "Your question",
-    send: "Send",
-    loading: "The assistant is replying…",
-    error: "An answer is unavailable. Please send your question again.",
-    close: "Close chat",
-    catalog: "Catalog",
-    orders: "My orders",
-    openCatalog: "Open catalog",
-    editListing: "Review and publish",
-    editRequest: "Review request",
-    newLine: "New line",
-    priceUnknown: "Price not listed",
-  },
-  me: {
-    title: "AI asistent",
-    intro: "Pronađite oglase i pripremite svoj.",
-    questions: [
-      "Pronađi oglase za vozila",
-      "Želim da objavim oglas",
-      "Napravi zahtjev",
-      "Gdje su moje narudžbe?",
-    ],
-    input: "Vaše pitanje",
-    send: "Pošalji",
-    loading: "Asistent odgovara…",
-    error: "Odgovor trenutno nije dostupan. Pošaljite pitanje ponovo.",
-    close: "Zatvori razgovor",
-    catalog: "Katalog",
-    orders: "Moje narudžbe",
-    openCatalog: "Otvori katalog",
-    editListing: "Provjeri i objavi",
-    editRequest: "Provjeri zahtjev",
-    newLine: "Novi red",
-    priceUnknown: "Cijena nije navedena",
-  },
-};
+import { localeCatalogs } from "./locales";
 
 type EditDraft = (draft: DraftAction) => void;
 const mobileQuery = "(max-width: 760px)";
@@ -100,7 +32,7 @@ export function AssistantWidget({
   editDraft: EditDraft;
 }) {
   const { language } = useI18n();
-  const text = copy[language];
+  const text = localeCatalogs[language].assistant;
   const [open, setOpen] = useState(openOnLoad);
   const [mobile, setMobile] = useState(
     () => window.matchMedia(mobileQuery).matches,
@@ -242,7 +174,7 @@ function AssistantChat({
   editDraft: EditDraft;
 }) {
   const { language } = useI18n();
-  const text = copy[language];
+  const text = localeCatalogs[language].assistant;
   const navigate = useNavigate();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");

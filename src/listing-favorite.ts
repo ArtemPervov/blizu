@@ -25,7 +25,7 @@ export function useListingFavorite(listing: Listing) {
       }),
     onSuccess: async (_, next) => {
       await client.invalidateQueries({ queryKey });
-      toast(next ? "Сохранили в избранное" : "Убрали из избранного", "success");
+      toast(next ? "ui.favoriteAdded" : "ui.removedFromFavorites", "success");
     },
     onError: (error) => toast(error.message, "error"),
   });
@@ -37,7 +37,7 @@ export function useListingFavorite(listing: Listing) {
       else {
         market.toggleSaved(listing);
         toast(
-          saved ? "Убрали из избранного" : "Сохранено на этом устройстве",
+          saved ? "ui.removedFromFavorites" : "ui.savedOnThisDevice",
           "success",
         );
       }

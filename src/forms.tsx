@@ -78,13 +78,13 @@ export function AuthModal({
   }
   return (
     <Modal
-      title={mode === "login" ? tr("С возвращением") : tr("Будем ближе")}
+      title={mode === "login" ? tr("ui.welcomeBack") : tr("ui.joinBlizu")}
       onClose={onClose}
     >
       <p className="modal-description">
         {mode === "login"
-          ? tr("Ваши заказы, любимые мастера и полезные находки — здесь.")
-          : tr("Присоединяйтесь к своим людям в Черногории.")}
+          ? tr("ui.findYourOrdersAndFavoritesHere")
+          : tr("ui.connectWithPeopleInMontenegro")}
       </p>
       <div className="segmented">
         <button
@@ -95,7 +95,7 @@ export function AuthModal({
             setError("");
           }}
         >
-          {tr("Войти")}
+          {tr("ui.signIn")}
         </button>
         <button
           className={mode === "register" ? "active" : ""}
@@ -105,24 +105,24 @@ export function AuthModal({
             setError("");
           }}
         >
-          {tr("Создать аккаунт")}
+          {tr("ui.createAnAccount")}
         </button>
       </div>
       <form className="form-stack" onSubmit={submit}>
         {mode === "register" && (
           <>
-            <Field label={tr("Как к вам обращаться")}>
+            <Field label={tr("ui.whatShouldWeCallYou")}>
               <input
                 name="name"
                 required
                 minLength={2}
                 maxLength={80}
                 autoComplete="name"
-                placeholder={tr("Ваше имя")}
+                placeholder={tr("ui.yourName")}
               />
             </Field>
             <div className="form-row">
-              <Field label={tr("Ваш город")}>
+              <Field label={tr("ui.yourCity")}>
                 <select name="city" defaultValue="Будва">
                   {CITIES.map((c) => (
                     <option key={c} value={c}>
@@ -133,9 +133,9 @@ export function AuthModal({
               </Field>
             </div>
             <Field
-              label={tr("Контакт для связи")}
+              label={tr("ui.contactDetails")}
               hint={tr(
-                "Будет доступен только второй стороне после согласования заказа.",
+                "ui.sharedWithTheOtherPartyAfterAn",
               )}
             >
               <input
@@ -143,7 +143,7 @@ export function AuthModal({
                 required
                 minLength={3}
                 maxLength={150}
-                placeholder={tr("Телефон или @telegram")}
+                placeholder={tr("ui.phoneOrTelegram")}
                 autoComplete="tel"
               />
             </Field>
@@ -160,8 +160,8 @@ export function AuthModal({
           />
         </Field>
         <Field
-          label={tr("Пароль")}
-          hint={mode === "register" ? tr("Не меньше 10 символов.") : undefined}
+          label={tr("ui.password")}
+          hint={mode === "register" ? tr("ui.atLeastCharacters") : undefined}
         >
           <input
             name="password"
@@ -172,28 +172,28 @@ export function AuthModal({
             autoComplete={
               mode === "register" ? "new-password" : "current-password"
             }
-            placeholder={tr("Ваш пароль")}
+            placeholder={tr("ui.yourPassword")}
           />
         </Field>
         <FormError message={error} />
         <button className="button primary full" disabled={pending}>
           {pending
-            ? tr("Подождите…")
+            ? tr("ui.pleaseWait")
             : mode === "login"
-              ? tr("Войти в аккаунт")
-              : tr("Создать аккаунт")}
+              ? tr("ui.signInToYourAccount")
+              : tr("ui.createAnAccount")}
           <ArrowRight size={17} />
         </button>
       </form>
       {demo && (
         <div className="demo-login">
-          <span>{tr("ПОЗНАКОМИТЬСЯ БЕЗ РЕГИСТРАЦИИ")}</span>
+          <span>{tr("ui.tryTheDemo")}</span>
           <div>
             {[
-              ["customer", tr("Заказчик"), UserRound],
-              ["provider", tr("Мастер"), Wrench],
-              ["arbiter", tr("Арбитр"), ShieldCheck],
-              ["operator", tr("Оператор"), BriefcaseBusiness],
+              ["customer", tr("ui.customer"), UserRound],
+              ["provider", tr("ui.provider2"), Wrench],
+              ["arbiter", tr("ui.arbitrator"), ShieldCheck],
+              ["operator", tr("ui.operator"), BriefcaseBusiness],
             ].map(([role, name, Icon]) => {
               const I = Icon as typeof UserRound;
               return (
@@ -219,7 +219,7 @@ export function AuthModal({
               );
             })}
           </div>
-          <small>{tr("Демонстрационные аккаунты и вымышленные данные.")}</small>
+          <small>{tr("ui.demoAccountsAndSampleData")}</small>
         </div>
       )}
     </Modal>
@@ -298,8 +298,8 @@ export function CreateModal({
       );
       toast(
         kind === "listing"
-          ? tr("Предложение опубликовано")
-          : tr("Заявка создана. Ждём первые отклики!"),
+          ? tr("ui.listingPublished")
+          : tr("ui.requestPostedYouLlBeNotifiedOf"),
       );
     },
   });
@@ -311,10 +311,10 @@ export function CreateModal({
     <Modal
       title={
         kind === "delivery"
-          ? tr("Доставим то, чего не хватает")
+          ? tr("ui.requestADelivery")
           : kind === "listing"
-            ? tr("Ваше предложение")
-            : tr("Что нужно сделать?")
+            ? tr("ui.yourListing")
+            : tr("ui.whatDoYouNeedDone")
       }
       onClose={onClose}
       className="publication-modal"
@@ -322,9 +322,9 @@ export function CreateModal({
       <p className="modal-description">
         {kind === "delivery"
           ? tr(
-              "Добавьте ссылку — логисты рассчитают итоговую стоимость и сроки.",
+              "ui.addALinkSoProvidersCanEstimate",
             )
-          : tr("Расскажите чуть подробнее, чтобы быстрее найти своих людей.")}
+          : tr("ui.addEnoughDetailForPeopleToUnderstand")}
       </p>
       <div className="create-tabs">
         <button
@@ -340,7 +340,7 @@ export function CreateModal({
           }}
         >
           <Wrench size={16} />
-          {tr("Заявка")}
+          {tr("ui.request")}
         </button>
         {deliveryEnabled && (
           <button
@@ -353,7 +353,7 @@ export function CreateModal({
             }}
           >
             <Package size={16} />
-            {tr("Доставка")}
+            {tr("ui.delivery")}
           </button>
         )}
         <button
@@ -369,7 +369,7 @@ export function CreateModal({
           }}
         >
           <BriefcaseBusiness size={16} />
-          {tr("Предложение")}
+          {tr("ui.listing")}
         </button>
       </div>
       <form
@@ -390,14 +390,14 @@ export function CreateModal({
         {drafts[kind] && (
           <p className="draft-note">
             <Check size={15} />
-            {tr("Черновик сохранён в этой вкладке")}
+            {tr("ui.draftSavedInThisTab")}
           </p>
         )}
         <Field
           label={
             kind === "listing"
-              ? tr("Название предложения")
-              : tr("Коротко о задаче")
+              ? tr("ui.listingTitle")
+              : tr("ui.requestTitle")
           }
         >
           <input
@@ -408,14 +408,14 @@ export function CreateModal({
             defaultValue={draft.title ?? preset?.title ?? ""}
             placeholder={
               kind === "delivery"
-                ? tr("Например, доставить кофемашину из Европы")
-                : tr("Например, починить кондиционер в Шушани")
+                ? tr("ui.forExampleDeliverAnEspressoMachineFrom")
+                : tr("ui.forExampleFixAnAirConditionerIn")
             }
           />
         </Field>
         {kind === "delivery" && (
           <>
-            <Field label={tr("Ссылка на товар")}>
+            <Field label={tr("ui.productLink")}>
               <div className="input-with-icon">
                 <Link2 size={17} />
                 <input
@@ -429,7 +429,7 @@ export function CreateModal({
                 />
               </div>
             </Field>
-            <Field label={tr("Откуда доставить")}>
+            <Field label={tr("ui.shipsFrom")}>
               <select
                 name="origin"
                 defaultValue={draft.origin ?? preset?.origin ?? "Россия"}
@@ -448,8 +448,8 @@ export function CreateModal({
         <Field
           label={
             kind === "listing"
-              ? tr("Расскажите о своём предложении")
-              : tr("Подробности")
+              ? tr("ui.describeYourListing")
+              : tr("ui.details")
           }
         >
           <textarea
@@ -465,14 +465,14 @@ export function CreateModal({
             rows={4}
             placeholder={
               kind === "delivery"
-                ? tr("Что за товар, вес и размеры, удобный способ получения…")
-                : tr("Что нужно сделать, когда удобно, что важно учесть…")
+                ? tr("ui.productWeightDimensionsAndPickupPreference")
+                : tr("ui.whatNeedsDoingWhenAndAnythingElse")
             }
           />
         </Field>
         <div className="form-row">
           {kind !== "delivery" && (
-            <Field label={tr("Категория")}>
+            <Field label={tr("ui.category")}>
               <select
                 name="category"
                 value={selectedCategory}
@@ -486,7 +486,7 @@ export function CreateModal({
               </select>
             </Field>
           )}
-          <Field label={tr("Город")}>
+          <Field label={tr("ui.city")}>
             <select
               name="city"
               defaultValue={draft.city ?? preset?.city ?? user?.city ?? "Будва"}
@@ -501,11 +501,11 @@ export function CreateModal({
         </div>
         <div className="form-row">
           <Field
-            label={kind === "listing" ? tr("Стоимость от, €") : tr("Бюджет, €")}
+            label={kind === "listing" ? tr("ui.startingPrice") : tr("ui.budget")}
             hint={
               kind === "listing"
                 ? undefined
-                : tr("Можно оставить 0 — обсудите в откликах.")
+                : tr("ui.enterToDiscussTheBudgetInReplies")
             }
           >
             <input
@@ -521,21 +521,21 @@ export function CreateModal({
                 ""
               }
               required={kind === "listing"}
-              placeholder={tr("По договорённости")}
+              placeholder={tr("ui.negotiable")}
             />
           </Field>
           {kind === "listing" && (
-            <Field label={tr("За что")}>
+            <Field label={tr("ui.pricePer")}>
               <select
                 name="unit"
                 defaultValue={draft.unit ?? preset?.unit ?? "услуга"}
               >
-                <option value="услуга">{tr("За услугу")}</option>
-                <option value="час">{tr("За час")}</option>
-                <option value="порция">{tr("За порцию")}</option>
-                <option value="товар">{tr("За товар")}</option>
-                <option value="кг">{tr("За кг")}</option>
-                <option value="консультация">{tr("За консультацию")}</option>
+                <option value="услуга">{tr("ui.perService")}</option>
+                <option value="час">{tr("ui.perHour")}</option>
+                <option value="порция">{tr("ui.perPortion")}</option>
+                <option value="товар">{tr("ui.perItem")}</option>
+                <option value="кг">{tr("ui.perKg")}</option>
+                <option value="консультация">{tr("ui.perConsultation")}</option>
               </select>
             </Field>
           )}
@@ -546,12 +546,12 @@ export function CreateModal({
             open={!!(draft.telegram || draft.viber)}
           >
             <summary>
-              {tr("Контакты в объявлении")}{" "}
+              {tr("ui.listingContactDetails")}{" "}
               <ChevronDown size={16} aria-hidden="true" />
             </summary>
             <p>
               {tr(
-                "Указывайте только те контакты, которые хотите показать всем посетителям.",
+                "ui.addOnlyTheContactsYouWantTo",
               )}
             </p>
             <div className="form-row">
@@ -581,7 +581,7 @@ export function CreateModal({
           <ShieldCheck size={19} />
           <p>
             {tr(
-              "Цена и сроки согласовываются до начала работы. Оплата — напрямую между сторонами, наличными при встрече.",
+              "ui.agreeOnThePriceAndTimingBefore",
             )}
           </p>
         </div>
@@ -591,10 +591,10 @@ export function CreateModal({
           disabled={mutation.isPending}
         >
           {mutation.isPending
-            ? tr("Публикуем…")
+            ? tr("ui.publishing")
             : kind === "listing"
-              ? tr("Опубликовать предложение")
-              : tr("Создать заявку")}
+              ? tr("ui.publishListing")
+              : tr("ui.postARequest")}
           <Plus size={18} />
         </button>
       </form>
