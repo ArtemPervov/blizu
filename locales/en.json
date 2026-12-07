@@ -28,5 +28,11 @@
     "serviceUnavailable": "The service is temporarily unavailable. Please try again a bit later.",
     "requestFailed": "The request failed.",
     "closeToast": "Close notification",
-    "compareLimit": "You can compare up to three offers. Remove one to add another."
+    "compareLimit": "You can compare up to three offers. Remove one to add another.",
+    "cityAskAuthor": "Check the city with the author",
+    "savedToFavorites": "Saved to favorites",
+    "removedFromFavorites": "Removed from favorites",
+    "savedOnDevice": "Saved on this device",
+    "yourCity": "Your city: {city}",
+    "montenegroCities": "Cities of Montenegro"
   }

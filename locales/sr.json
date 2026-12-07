@@ -28,6 +28,12 @@
     "serviceUnavailable": "Servis je privremeno nedostupan. Pokušajte ponovo malo kasnije.",
     "requestFailed": "Zahtjev nije uspio.",
     "closeToast": "Zatvori obavještenje",
-    "compareLimit": "Možete uporediti najviše tri ponude. Uklonite jednu da dodate drugu."
+    "compareLimit": "Možete uporediti najviše tri ponude. Uklonite jednu da dodate drugu.",
+    "cityAskAuthor": "Grad provjerite kod autora",
+    "savedToFavorites": "Sačuvano u omiljenim",
+    "removedFromFavorites": "Uklonjeno iz omiljenih",
+    "savedOnDevice": "Sačuvano na ovom uređaju",
+    "yourCity": "Vaš grad: {city}",
+    "montenegroCities": "Gradovi Crne Gore"
     
   }

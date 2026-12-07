@@ -1,9 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronDown, MapPin } from "lucide-react";
-import { CITIES } from "../../shared/types";
-import { useI18n } from "../lib";
+import { ALL_CITIES, CITIES } from "../../shared/types";
+import { fmt, useI18n } from "../lib";
 
-const allCities = "Вся Черногория";
+const allCities = ALL_CITIES;
 const cities = [allCities, ...CITIES.filter((city) => city !== allCities)];
 
 export function CityPicker({
@@ -61,7 +61,7 @@ export function CityPicker({
         ref={trigger}
         className="city-picker-trigger"
         type="button"
-        aria-label={`Ваш город: ${label(cities[current])}`}
+        aria-label={fmt(t.yourCity, { city: label(cities[current]) })}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
@@ -83,7 +83,7 @@ export function CityPicker({
           id={id}
           className="city-picker-options"
           role="listbox"
-          aria-label="Города Черногории"
+          aria-label={t.montenegroCities}
           onKeyDown={(event) => {
             switch (event.key) {
               case "ArrowDown":

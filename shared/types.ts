@@ -220,3 +220,4 @@ export type OrderDetail = {
   messages: Message[];
   incident: Incident | null;
 };
+export const ALL_CITIES = "Вся Черногория";

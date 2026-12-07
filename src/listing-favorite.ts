@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Listing } from "../shared/types";
-import { api, json, useAuth, useToast } from "./lib";
+import { api, json, tr, useAuth, useToast } from "./lib";
 import { useMarket } from "./market-state";
 
 export function useListingFavorite(listing: Listing) {
@@ -25,7 +25,7 @@ export function useListingFavorite(listing: Listing) {
       }),
     onSuccess: async (_, next) => {
       await client.invalidateQueries({ queryKey });
-      toast(next ? "Сохранили в избранное" : "Убрали из избранного", "success");
+            toast(next ? tr("savedToFavorites") : tr("removedFromFavorites"), "success");
     },
     onError: (error) => toast(error.message, "error"),
   });
@@ -37,7 +37,7 @@ export function useListingFavorite(listing: Listing) {
       else {
         market.toggleSaved(listing);
         toast(
-          saved ? "Убрали из избранного" : "Сохранено на этом устройстве",
+                    saved ? tr("removedFromFavorites") : tr("savedOnDevice"),
           "success",
         );
       }
