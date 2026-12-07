@@ -10,6 +10,9 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { User } from "../shared/types";
 import { Check, CircleAlert, X } from "lucide-react";
+import ru from "../locales/ru.json";
+import en from "../locales/en.json";
+import sr from "../locales/sr.json";
 import { BrandSpark } from "./components/BrandIllustration";
 
 export async function api<T = Record<string, unknown>>(
@@ -71,89 +74,7 @@ export const plural = (n: number, forms: [string, string, string]) =>
           : 2
   ];
 type Language = "ru" | "en" | "sr";
-const dictionary = {
-  ru: {
-    services: "Услуги и товары",
-    requests: "Ищу исполнителя",
-    delivery: "Доставка",
-    how: "Как это работает",
-    login: "Войти",
-    create: "Разместить",
-    near: "Ваши люди в Черногории",
-    hero1: "Всё нужное.",
-    hero2: "Совсем рядом.",
-    intro:
-      "Найдите своего мастера, закажите домашний обед или доставьте посылку. Больше жизни — меньше поисков.",
-    search: "Что вы ищете?",
-    find: "Найти",
-    everywhere: "Вся Черногория",
-    popular: "Популярное рядом",
-    catalog: "Услуги и товары",
-    all: "Все предложения",
-    favorites: "Избранное",
-    orders: "Мои дела",
-    newRequest: "Создать заявку",
-    from: "от",
-    details: "Подробнее",
-    empty: "Пока ничего не нашлось",
-    emptyHint: "Попробуйте другой город, категорию или поисковый запрос.",
-    reset: "Сбросить фильтры",
-  },
-  en: {
-    services: "Services & goods",
-    requests: "Find a specialist",
-    delivery: "Delivery",
-    how: "How it works",
-    login: "Sign in",
-    create: "Post",
-    near: "Your people in Montenegro",
-    hero1: "Everything you need.",
-    hero2: "Closer than you think.",
-    intro:
-      "Find your specialist, order a homemade meal or get a parcel delivered. More living, less searching.",
-    search: "What are you looking for?",
-    find: "Search",
-    everywhere: "All Montenegro",
-    popular: "Discover nearby",
-    catalog: "Services & goods",
-    all: "All listings",
-    favorites: "Saved",
-    orders: "My activity",
-    newRequest: "Create a request",
-    from: "from",
-    details: "View details",
-    empty: "No matches yet",
-    emptyHint: "Try a different city, category or search term.",
-    reset: "Reset filters",
-  },
-  sr: {
-    services: "Usluge i proizvodi",
-    requests: "Tražim majstora",
-    delivery: "Dostava",
-    how: "Kako funkcioniše",
-    login: "Prijava",
-    create: "Objavi",
-    near: "Vaši ljudi u Crnoj Gori",
-    hero1: "Sve što vam treba.",
-    hero2: "Sasvim blizu.",
-    intro:
-      "Pronađite majstora, naručite domaći ručak ili dostavu paketa. Više života, manje traženja.",
-    search: "Šta tražite?",
-    find: "Pretraži",
-    everywhere: "Cijela Crna Gora",
-    popular: "Istražite u blizini",
-    catalog: "Usluge i proizvodi",
-    all: "Sve ponude",
-    favorites: "Sačuvano",
-    orders: "Moje aktivnosti",
-    newRequest: "Kreiraj zahtjev",
-    from: "od",
-    details: "Detaljnije",
-    empty: "Još nema rezultata",
-    emptyHint: "Pokušajte drugi grad, kategoriju ili termin.",
-    reset: "Poništi filtere",
-  },
-};
+const dictionary = { ru, en, sr };
 type AuthContextValue = {
   user: User | null;
   loading: boolean;

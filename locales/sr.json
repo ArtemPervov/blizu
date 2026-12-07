@@ -1,0 +1,27 @@
+{
+    "services": "Usluge i proizvodi",
+    "requests": "Tražim majstora",
+    "delivery": "Dostava",
+    "how": "Kako funkcioniše",
+    "login": "Prijava",
+    "create": "Objavi",
+    "near": "Vaši ljudi u Crnoj Gori",
+    "hero1": "Sve što vam treba.",
+    "hero2": "Sasvim blizu.",
+    "intro":
+      "Pronađite majstora, naručite domaći ručak ili dostavu paketa. Više života, manje traženja.",
+    "search": "Šta tražite?",
+    "find": "Pretraži",
+    "everywhere": "Cijela Crna Gora",
+    "popular": "Istražite u blizini",
+    "catalog": "Usluge i proizvodi",
+    "all": "Sve ponude",
+    "favorites": "Sačuvano",
+    "orders": "Moje aktivnosti",
+    "newRequest": "Kreiraj zahtjev",
+    "from": "od",
+    "details": "Detaljnije",
+    "empty": "Još nema rezultata",
+    "emptyHint": "Pokušajte drugi grad, kategoriju ili termin.",
+    "reset": "Poništi filtere"
+  }

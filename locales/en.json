@@ -1,0 +1,27 @@
+{
+    "services": "Services & goods",
+    "requests": "Find a specialist",
+    "delivery": "Delivery",
+    "how": "How it works",
+    "login": "Sign in",
+    "create": "Post",
+    "near": "Your people in Montenegro",
+    "hero1": "Everything you need.",
+    "hero2": "Closer than you think.",
+    "intro":
+      "Find your specialist, order a homemade meal or get a parcel delivered. More living, less searching.",
+    "search": "What are you looking for?",
+    "find": "Search",
+    "everywhere": "All Montenegro",
+    "popular": "Discover nearby",
+    "catalog": "Services & goods",
+    "all": "All listings",
+    "favorites": "Saved",
+    "orders": "My activity",
+    "newRequest": "Create a request",
+    "from": "from",
+    "details": "View details",
+    "empty": "No matches yet",
+    "emptyHint": "Try a different city, category or search term.",
+    "reset": "Reset filters"
+  }
