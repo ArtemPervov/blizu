@@ -14,7 +14,8 @@ function walk(dir) {
       readFileSync(path, "utf8")
         .split("\n")
         .forEach((line, i) => {
-          if (CYRILLIC.test(line)) problems.push(`${path}:${i + 1}  ${line.trim()}`);
+                    const isComment = /^\s*(\/\/|\/\*|\*)/.test(line); // строка-комментарий: //, /* или *
+          if (!isComment && CYRILLIC.test(line)) problems.push(`${path}:${i + 1}  ${line.trim()}`);
         });
     }
   }

@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import type { Listing } from "../shared/types";
-import { useToast } from "./lib";
+import { tr, useToast } from "./lib";
 
 function readListings(key: string): Listing[] {
   try {
@@ -69,7 +69,7 @@ export function MarketProvider({ children }: { children: ReactNode }) {
     else if (compared.length < 3) setCompared([...compared, listing]);
     else
       toast(
-        "Можно сравнить до трёх предложений. Уберите одно, чтобы добавить другое.",
+        tr("compareLimit"),
       );
   };
   const remember = (listing: Listing) => {

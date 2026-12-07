@@ -34,7 +34,7 @@ export async function api<T = Record<string, unknown>>(
     });
   } catch {
     throw new Error(
-      "Нет соединения с сервером. Проверьте подключение и попробуйте снова.",
+      tr("networkError"),
     );
   }
   let result;
@@ -42,11 +42,11 @@ export async function api<T = Record<string, unknown>>(
     result = await response.json();
   } catch {
     throw new Error(
-      "Сервис временно недоступен. Попробуйте ещё раз чуть позже.",
+      tr("serviceUnavailable"),
     );
   }
   if (!response.ok)
-    throw new Error(result.error ?? "Не удалось выполнить запрос.");
+    throw new Error(result.error ?? tr("requestFailed"));
   return result as T;
 }
 export const json = (data: unknown) => JSON.stringify(data);
@@ -75,6 +75,14 @@ export const plural = (n: number, forms: [string, string, string]) =>
   ];
 type Language = "ru" | "en" | "sr";
 const dictionary = { ru, en, sr };
+type Key = keyof typeof ru;
+// Текущий язык для кода вне компонентов (его обновляет I18nProvider)
+let currentLanguage: Language = "ru";
+// Текст по ключу там, где нельзя вызвать useI18n: api(), toast, обычные функции
+export const tr = (key: Key) => dictionary[currentLanguage][key];
+// Подставляет значения в шаблон: fmt("Ваш город: {city}", { city: "Бар" })
+export const fmt = (text: string, params: Record<string, string | number>) =>
+  text.replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? ""));
 type AuthContextValue = {
   user: User | null;
   loading: boolean;
@@ -144,6 +152,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       localStorage.setItem("blizu-language", language);
     } catch {}
   }, [language]);
+  currentLanguage = language;
   return (
     <I18nContext.Provider
       value={{ language, setLanguage, t: dictionary[language] }}
@@ -196,7 +205,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             {toast.text}
           </span>
           <button
-            aria-label="Закрыть уведомление"
+            aria-label={tr("closeToast")}
             onClick={() => setToast(null)}
           >
             <X size={15} />

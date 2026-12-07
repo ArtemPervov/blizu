@@ -23,5 +23,10 @@
     "details": "View details",
     "empty": "No matches yet",
     "emptyHint": "Try a different city, category or search term.",
-    "reset": "Reset filters"
+    "reset": "Reset filters",
+    "networkError": "No connection to the server. Check your connection and try again.",
+    "serviceUnavailable": "The service is temporarily unavailable. Please try again a bit later.",
+    "requestFailed": "The request failed.",
+    "closeToast": "Close notification",
+    "compareLimit": "You can compare up to three offers. Remove one to add another."
   }

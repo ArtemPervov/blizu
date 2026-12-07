@@ -23,5 +23,11 @@
     "details": "Detaljnije",
     "empty": "Još nema rezultata",
     "emptyHint": "Pokušajte drugi grad, kategoriju ili termin.",
-    "reset": "Poništi filtere"
+    "reset": "Poništi filtere",
+    "networkError": "Nema veze sa serverom. Provjerite konekciju i pokušajte ponovo.",
+    "serviceUnavailable": "Servis je privremeno nedostupan. Pokušajte ponovo malo kasnije.",
+    "requestFailed": "Zahtjev nije uspio.",
+    "closeToast": "Zatvori obavještenje",
+    "compareLimit": "Možete uporediti najviše tri ponude. Uklonite jednu da dodate drugu."
+    
   }
