@@ -28,12 +28,13 @@ import {
   X,
 } from "lucide-react";
 import {
+  ALL_CITIES,
   CATEGORIES,
   CITIES,
   type Listing,
   type ServiceRequest,
 } from "../shared/types";
-import { api, euro, plural } from "./lib";
+import { api, categoryLabel, euro, fmt, plural, useI18n } from "./lib";
 import { useMarket } from "./market-state";
 import { Empty, ErrorState, ListingCard, Modal } from "./components/ui";
 import type { CreateAction } from "./App";
@@ -50,16 +51,6 @@ const icons = {
   business: BriefcaseBusiness,
   goods: ShoppingBag,
   delivery: Package,
-};
-const shortNames: Record<string, string> = {
-  all: "Все категории",
-  repair: "Дом и ремонт",
-  food: "Домашняя еда",
-  auto: "Авто",
-  beauty: "Красота",
-  business: "Документы",
-  goods: "Магазины",
-  delivery: "Доставка",
 };
 const PAGE_SIZE = 12;
 function storedHistory(): string[] {
@@ -114,6 +105,8 @@ export function DiscoverPage({
     };
   };
 }) {
+  const { t } = useI18n();
+  const d = t.discover;
   const [params, setParams] = useSearchParams();
   const q = (params.get("q") || "").slice(0, 200);
   const telegramOnly = params.get("source") === "telegram";
@@ -228,7 +221,7 @@ export function DiscoverPage({
       maxDraft !== "" &&
       Number(minDraft) > Number(maxDraft)
     ) {
-      setPriceError("Цена «от» не должна быть больше цены «до».");
+      setPriceError(d.priceError);
       return;
     }
     setPriceError("");
@@ -237,7 +230,7 @@ export function DiscoverPage({
   };
   const chips = [
     ...(telegramOnly
-      ? [{ label: "Из Telegram", clear: () => update({ source: "" }) }]
+      ? [{ label: d.fromTelegram, clear: () => update({ source: "" }) }]
       : []),
     ...(q
       ? [
@@ -253,47 +246,49 @@ export function DiscoverPage({
     ...(category !== "all"
       ? [
           {
-            label: CATEGORIES.find((item) => item.id === category)!.name,
+            label: categoryLabel(
+              CATEGORIES.find((item) => item.id === category),
+            )!,
             clear: () => update({ category: "" }),
           },
         ]
       : []),
-    ...(city !== "Вся Черногория"
-      ? [{ label: city, clear: () => setCity("Вся Черногория") }]
+    ...(city !== ALL_CITIES
+      ? [{ label: city, clear: () => setCity(ALL_CITIES) }]
       : []),
     ...(min || max
       ? [
           {
-            label: `${min ? `от ${min}` : ""}${min && max ? " " : ""}${max ? `до ${max}` : ""} €`,
+            label: `${min ? fmt(d.chipFrom, { n: min }) : ""}${min && max ? " " : ""}${max ? fmt(d.chipTo, { n: max }) : ""} €`,
             clear: () => update({ minPrice: "", maxPrice: "" }),
           },
         ]
       : []),
     ...(verified
-      ? [{ label: "С отметкой профиля", clear: () => update({ verified: "" }) }]
+      ? [{ label: d.verified, clear: () => update({ verified: "" }) }]
       : []),
     ...(rated
-      ? [{ label: "Рейтинг от 4,5", clear: () => update({ minRating: "" }) }]
+      ? [{ label: d.rated, clear: () => update({ minRating: "" }) }]
       : []),
   ];
   const filterPanel = (
     <div className="filter-panel">
       <div className="filter-panel-title">
-        <h3>Точнее под вашу задачу</h3>
+        <h3>{d.filtersTitle}</h3>
         <SlidersHorizontal size={17} />
       </div>
       <form onSubmit={applyPrice}>
-        <fieldset aria-label="Стоимость в евро">
-          <legend>Стоимость</legend>
+        <fieldset aria-label={d.priceFieldset}>
+          <legend>{d.price}</legend>
           <div className="price-fields">
             <label>
-              <span className="price-field-label">От</span>
+              <span className="price-field-label">{d.from}</span>
               <span className="price-field-control">
                 <input
                   type="number"
                   inputMode="decimal"
                   step="any"
-                  aria-label="Минимальная цена"
+                  aria-label={d.minPrice}
                   aria-invalid={!!priceError}
                   min={0}
                   max={1000000}
@@ -308,13 +303,13 @@ export function DiscoverPage({
               </span>
             </label>
             <label>
-              <span className="price-field-label">До</span>
+              <span className="price-field-label">{d.to}</span>
               <span className="price-field-control">
                 <input
                   type="number"
                   inputMode="decimal"
                   step="any"
-                  aria-label="Максимальная цена"
+                  aria-label={d.maxPrice}
                   aria-invalid={!!priceError}
                   min={0}
                   max={1000000}
@@ -329,7 +324,7 @@ export function DiscoverPage({
               </span>
             </label>
           </div>
-          <p className="filter-hint">Укажите одну границу цены или обе.</p>
+          <p className="filter-hint">{d.priceHint}</p>
           {priceError && (
             <p className="form-error" role="alert">
               {priceError}
@@ -337,7 +332,7 @@ export function DiscoverPage({
           )}
         </fieldset>
         <fieldset>
-          <legend>Больше уверенности</legend>
+          <legend>{d.confidence}</legend>
           <label className="filter-check">
             <input
               type="checkbox"
@@ -348,7 +343,7 @@ export function DiscoverPage({
             />
             <span>
               <Star size={16} />
-              Рейтинг от 4,5
+              {d.rated}
             </span>
           </label>
           <label className="filter-check">
@@ -360,36 +355,37 @@ export function DiscoverPage({
               }
             />
             <span>
-              <BadgeCheck size={17} />С отметкой профиля
+              <BadgeCheck size={17} />
+              {d.verified}
             </span>
           </label>
         </fieldset>
         <button className="button secondary full">
-          Применить фильтры
+          {d.apply}
           <ArrowRight size={15} />
         </button>
       </form>
       {chips.length > 0 && (
         <button className="filter-reset" onClick={reset}>
-          Сбросить всё
+          {d.resetAll}
         </button>
       )}
       <div className="filter-help">
         <span className="filter-help-icon">
           <MessageCircle size={22} />
         </span>
-        <h3>Проще рассказать?</h3>
-        <p>Опишите задачу. Исполнители сами предложат цену и время.</p>
+        <h3>{d.easier}</h3>
+        <p>{d.easierText}</p>
         <button
           onClick={() => {
             setFiltersOpen(false);
             create("request", {
-              city: city === "Вся Черногория" ? undefined : city,
+              city: city === ALL_CITIES ? undefined : city,
               category: category === "all" ? undefined : category,
             });
           }}
         >
-          Создать заявку
+          {t.newRequest}
           <ArrowUpRight size={17} />
         </button>
       </div>
@@ -402,12 +398,12 @@ export function DiscoverPage({
           <AdriaticLight />
           <div className="discovery-eyebrow">
             <span />
-            ДЛЯ ЖИЗНИ В ЧЕРНОГОРИИ
+            {d.eyebrow}
           </div>
           <h1 id="discover-title">
-            Всё нужное. <span>Совсем рядом.</span>
+            {t.hero1} <span>{t.hero2}</span>
           </h1>
-          <p>Местные услуги, товары и хорошие люди в Черногории.</p>
+          <p>{d.subtitle}</p>
           <form
             className="discovery-search glass-panel"
             role="search"
@@ -418,13 +414,13 @@ export function DiscoverPage({
           >
             <label className="discovery-search-field">
               <Search size={21} />
-              <span className="visually-hidden">Что вы ищете?</span>
+              <span className="visually-hidden">{t.search}</span>
               <input
                 type="search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 maxLength={200}
-                placeholder="Что нужно сделать или найти?"
+                placeholder={d.searchPlaceholder}
                 list="search-ideas"
                 autoComplete="off"
               />
@@ -432,10 +428,7 @@ export function DiscoverPage({
                 {[
                   ...new Set([
                     ...history,
-                    "Кондиционер",
-                    "Домашняя еда",
-                    "Бухгалтер",
-                    "Массаж",
+                    ...d.ideas,
                   ]),
                 ].map((term) => (
                   <option key={term} value={term} />
@@ -444,22 +437,24 @@ export function DiscoverPage({
             </label>
             <label className="discovery-city">
               <MapPin size={16} />
-              <span className="visually-hidden">Город поиска</span>
+              <span className="visually-hidden">{d.searchCity}</span>
               <select
                 value={city}
                 onChange={(event) => setCity(event.target.value)}
               >
                 {CITIES.map((item) => (
-                  <option key={item}>{item}</option>
+                  <option key={item} value={item}>
+                    {item === ALL_CITIES ? t.everywhere : item}
+                  </option>
                 ))}
               </select>
             </label>
             <button
               className="discovery-search-submit"
               type="submit"
-              aria-label="Найти предложения"
+              aria-label={d.findListings}
             >
-              Найти
+              {t.find}
               <ArrowRight size={18} />
             </button>
           </form>
@@ -468,15 +463,15 @@ export function DiscoverPage({
               {history.length ? (
                 <>
                   <Clock3 size={13} />
-                  Недавнее:
+                  {d.recent}
                 </>
               ) : (
-                "Например:"
+                d.example
               )}
             </span>
             {(history.length
               ? history.slice(0, 3)
-              : ["Уборка", "Домашняя еда", "Кондиционер"]
+              : d.examples
             ).map((term) => (
               <button key={term} onClick={() => find(term)}>
                 {term}
@@ -485,7 +480,7 @@ export function DiscoverPage({
             {history.length > 0 && (
               <button
                 className="clear-history"
-                aria-label="Очистить историю поиска"
+                aria-label={d.clearHistory}
                 onClick={() => {
                   setHistory([]);
                   try {
@@ -499,30 +494,30 @@ export function DiscoverPage({
           </div>
           <div className="discovery-hero-links">
             <button onClick={() => create("request")}>
-              Нужна помощь с задачей?{" "}
+              {d.needHelp}{" "}
               <span>
-                Создайте заявку
+                {d.createRequest}
                 <ArrowUpRight size={14} />
               </span>
             </button>
             <span className="hero-link-divider" />
             <Link to="/delivery">
-              Покупка издалека?{" "}
+              {d.fromAfar}{" "}
               <span>
-                Закажите доставку
+                {d.orderDelivery}
                 <ArrowUpRight size={14} />
               </span>
             </Link>
           </div>
         </div>
       </section>
-      <nav className="discovery-categories" aria-label="Категории предложений">
+      <nav className="discovery-categories" aria-label={d.categories}>
         {CATEGORIES.map((item) => {
           const Icon = icons[item.id];
           return (
             <button
               key={item.id}
-              aria-label={item.name}
+              aria-label={categoryLabel(item)}
               aria-pressed={category === item.id}
               onClick={() => {
                 update({ category: item.id });
@@ -530,7 +525,7 @@ export function DiscoverPage({
               }}
             >
               <Icon size={21} strokeWidth={1.6} />
-              <span>{shortNames[item.id]}</span>
+              <span>{d.short[item.id]}</span>
               {category === item.id && <span className="category-active-dot" />}
             </button>
           );
@@ -539,27 +534,29 @@ export function DiscoverPage({
       <section className="discovery-catalog" id="catalog">
         <div className="discovery-section-heading">
           <div>
-            <span className="section-kicker">ПОЛЕЗНОЕ НА КАЖДЫЙ ДЕНЬ</span>
+            <span className="section-kicker">{d.catalogKicker}</span>
             <h2>
               {q
-                ? `Результаты поиска`
+                ? d.searchResults
                 : category !== "all"
-                  ? CATEGORIES.find((item) => item.id === category)?.name
-                  : "Найдите своего человека"}
+                  ? categoryLabel(
+                      CATEGORIES.find((item) => item.id === category),
+                    )
+                  : d.findYours}
             </h2>
             <p aria-live="polite">
               {isFetching
-                ? "Обновляем предложения…"
-                : `${data?.total ?? 0} ${plural(data?.total ?? 0, ["предложение", "предложения", "предложений"])}${city !== "Вся Черногория" ? ` · ${city}` : " по всей Черногории"}`}
+                ? d.updating
+                : `${data?.total ?? 0} ${plural(data?.total ?? 0, t.plurals.listings)}${city !== ALL_CITIES ? fmt(d.inCity, { city }) : d.everywhere}`}
               {meta?.demo && (
                 <span className="demo-tag">
-                  {meta.stats.imported ? "Локальная версия" : "Демо-каталог"}
+                  {meta.stats.imported ? d.localVersion : d.demoCatalog}
                 </span>
               )}
             </p>
           </div>
           <Link className="quiet-link" to="/requests">
-            Смотреть заявки
+            {d.viewRequests}
             <ArrowUpRight size={16} />
           </Link>
         </div>
@@ -567,26 +564,27 @@ export function DiscoverPage({
           <div
             className="catalog-source-switch"
             role="group"
-            aria-label="Источник предложений"
+            aria-label={d.source}
           >
             <button
               type="button"
               aria-pressed={!telegramOnly}
               onClick={() => update({ source: "" })}
             >
-              Все предложения
+              {t.all}
             </button>
             <button
               type="button"
               aria-pressed={telegramOnly}
               onClick={() => update({ source: "telegram", sort: "newest" })}
             >
-              <Send size={14} /> Из Telegram <span>{meta.stats.imported}</span>
+              <Send size={14} /> {d.fromTelegram}{" "}
+              <span>{meta.stats.imported}</span>
             </button>
           </div>
         )}
         <div className="catalog-layout">
-          <aside className="catalog-sidebar" aria-label="Фильтры каталога">
+          <aside className="catalog-sidebar" aria-label={d.sidebar}>
             {filterPanel}
           </aside>
           <div className="catalog-results" aria-busy={isFetching}>
@@ -596,31 +594,34 @@ export function DiscoverPage({
                 onClick={() => setFiltersOpen(true)}
               >
                 <SlidersHorizontal size={17} />
-                Фильтры{chips.length > 0 && <span>{chips.length}</span>}
+                {d.filters}
+                {chips.length > 0 && <span>{chips.length}</span>}
               </button>
               <label className="catalog-sort">
-                <span>Показывать</span>
+                <span>{d.show}</span>
                 <select
-                  aria-label="Сортировка предложений"
+                  aria-label={d.sortLabel}
                   value={sort}
                   onChange={(event) => update({ sort: event.target.value })}
                 >
-                  <option value="recommended">Рекомендуем</option>
-                  <option value="rating">По рейтингу</option>
-                  <option value="price">Сначала дешевле</option>
-                  <option value="price_desc">Сначала дороже</option>
-                  <option value="newest">Сначала новые</option>
+                  {(Object.keys(d.sort) as (keyof typeof d.sort)[]).map(
+                    (key) => (
+                      <option key={key} value={key}>
+                        {d.sort[key]}
+                      </option>
+                    ),
+                  )}
                 </select>
               </label>
               <div
                 className="view-switch"
                 role="group"
-                aria-label="Вид каталога"
+                aria-label={d.view}
               >
                 {["grid", "list"].map((mode) => (
                   <button
                     key={mode}
-                    aria-label={mode === "grid" ? "Плитка" : "Список"}
+                    aria-label={mode === "grid" ? d.grid : d.list}
                     aria-pressed={view === mode}
                     onClick={() => {
                       setView(mode);
@@ -644,7 +645,7 @@ export function DiscoverPage({
                   <button
                     key={chip.label}
                     onClick={chip.clear}
-                    aria-label={`Убрать фильтр: ${chip.label}`}
+                    aria-label={fmt(d.removeFilter, { label: chip.label })}
                   >
                     {chip.label}
                     <X size={13} />
@@ -682,23 +683,23 @@ export function DiscoverPage({
               </div>
             ) : (
               <Empty
-                title="Кажется, здесь пока тихо"
-                description="Попробуйте другой запрос, расширьте бюджет или расскажите о задаче — подходящие люди смогут откликнуться."
+                title={d.quiet}
+                description={d.quietHint}
               >
                 <div className="empty-actions">
                   <button className="button secondary" onClick={reset}>
-                    Сбросить фильтры
+                    {t.reset}
                   </button>
                   <button
                     className="button primary"
                     onClick={() =>
                       create("request", {
                         title: q || undefined,
-                        city: city === "Вся Черногория" ? undefined : city,
+                        city: city === ALL_CITIES ? undefined : city,
                       })
                     }
                   >
-                    Создать заявку
+                    {t.newRequest}
                     <ArrowRight size={16} />
                   </button>
                 </div>
@@ -707,7 +708,7 @@ export function DiscoverPage({
             {data && data.total > PAGE_SIZE && (
               <nav
                 className="catalog-pagination"
-                aria-label="Страницы каталога"
+                aria-label={d.pages}
               >
                 <button
                   className="button secondary"
@@ -718,7 +719,7 @@ export function DiscoverPage({
                   }}
                 >
                   <ChevronLeft size={17} />
-                  Назад
+                  {t.common.back}
                 </button>
                 <span>
                   {page} / {Math.ceil(data.total / PAGE_SIZE)}
@@ -731,7 +732,7 @@ export function DiscoverPage({
                     scrollResults();
                   }}
                 >
-                  Дальше
+                  {t.common.next}
                   <ChevronRight size={17} />
                 </button>
               </nav>
@@ -742,13 +743,13 @@ export function DiscoverPage({
       <section className="discovery-request-banner">
         <div>
           <span className="section-kicker">
-            НЕ НУЖНО РАЗБИРАТЬСЯ ВО ВСЁМ САМОМУ
+            {d.bannerKicker}
           </span>
-          <h2>Нужна помощь с вашей задачей?</h2>
-          <p>Расскажите о ней. Исполнители предложат свои условия.</p>
+          <h2>{d.bannerTitle}</h2>
+          <p>{d.bannerText}</p>
         </div>
         <button className="button primary" onClick={() => create("request")}>
-          Рассказать о задаче
+          {d.bannerButton}
           <ArrowUpRight size={18} />
         </button>
       </section>
@@ -757,9 +758,9 @@ export function DiscoverPage({
           <div className="discovery-section-heading">
             <div>
               <span className="section-kicker">
-                ПРОДОЛЖИТЕ, ГДЕ ОСТАНОВИЛИСЬ
+                {d.recentKicker}
               </span>
-              <h2>Вы недавно смотрели</h2>
+              <h2>{d.recentTitle}</h2>
             </div>
           </div>
           <div className="recent-grid">
@@ -783,12 +784,12 @@ export function DiscoverPage({
           <div className="discovery-section-heading">
             <div>
               <span className="section-kicker">
-                КОМУ-ТО ПРИГОДИТСЯ ВАШ ТАЛАНТ
+                {d.requestsKicker}
               </span>
-              <h2>Рядом нужна помощь</h2>
+              <h2>{d.requestsTitle}</h2>
             </div>
             <Link className="quiet-link" to="/requests">
-              Все заявки
+              {t.common.allRequests}
               <ArrowUpRight size={16} />
             </Link>
           </div>
@@ -801,18 +802,19 @@ export function DiscoverPage({
                   <span>
                     <MapPin size={13} />
                     {item.city}
-                    <i>Открыта</i>
+                    <i>{t.common.open}</i>
                   </span>
                   <h3>{item.title}</h3>
                   <p>{item.description}</p>
                   <footer>
                     <strong>
                       {item.budget
-                        ? `до ${euro(item.budget)}`
-                        : "По договорённости"}
+                        ? fmt(t.common.upTo, { amount: euro(item.budget) })
+                        : t.common.negotiable}
                     </strong>
                     <span>
-                      {item.offerCount} откликов
+                      {item.offerCount}{" "}
+                      {plural(item.offerCount, t.plurals.offers)}
                       <ArrowUpRight size={16} />
                     </span>
                   </footer>
@@ -824,35 +826,24 @@ export function DiscoverPage({
       <section className="discovery-how" id="how-it-works">
         <div>
           <span className="section-kicker">
-            ПРОСТО. ПОНЯТНО. ПО-ЧЕЛОВЕЧЕСКИ.
+            {d.howKicker}
           </span>
           <h2>
-            Меньше забот.
+            {d.howTitle1}
             <br />
-            <span>Больше жизни.</span>
+            <span>{d.howTitle2}</span>
           </h2>
           <Link className="quiet-link" to="/delivery">
-            А если нужна доставка?
+            {d.howDelivery}
             <ArrowUpRight size={16} />
           </Link>
         </div>
-        {[
-          {
-            icon: Search,
-            title: "Найдите или расскажите",
-            text: "Выберите услугу в каталоге или создайте заявку с вашей задачей.",
-          },
-          {
-            icon: MessageCircle,
-            title: "Согласуйте детали",
-            text: "Сравните отклики. Выберите исполнителя и зафиксируйте цену до начала работ.",
-          },
-          {
-            icon: ShieldCheck,
-            title: "Сохраняйте спокойствие",
-            text: "Переписка и статусы остаются в заказе. Если возник спор, можно обратиться к арбитру.",
-          },
-        ].map((item, i) => (
+        {d.steps
+          .map((step, i) => ({
+            ...step,
+            icon: [Search, MessageCircle, ShieldCheck][i],
+          }))
+          .map((item, i) => (
           <div className="discovery-step" key={item.title}>
             <span>
               <item.icon size={21} />
@@ -865,7 +856,7 @@ export function DiscoverPage({
       </section>
       {filtersOpen && (
         <Modal
-          title="Фильтры предложений"
+          title={d.filtersModal}
           onClose={() => setFiltersOpen(false)}
         >
           {filterPanel}

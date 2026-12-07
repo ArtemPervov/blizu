@@ -220,4 +220,20 @@ export type OrderDetail = {
   messages: Message[];
   incident: Incident | null;
 };
-export const ALL_CITIES = "Вся Черногория";
+export const ALL_CITIES = "Вся Черногория";export const DEFAULT_CITY = "Будва";
+// Значения, которые уходят в базу как данные (подписи к ним — в locales/*.json)
+export const ORIGINS = {
+  russia: "Россия",
+  china: "Китай",
+  europe: "Европа",
+  other: "Другая страна",
+} as const;
+export const UNITS = {
+  service: "услуга",
+  hour: "час",
+  portion: "порция",
+  item: "товар",
+  kg: "кг",
+  consultation: "консультация",
+} as const;
+export const TELEGRAM_TAG = "Из Telegram";

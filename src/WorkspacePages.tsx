@@ -23,14 +23,13 @@ import {
   X,
 } from "lucide-react";
 import {
-  STATUS_LABELS,
   type Incident,
   type Listing,
   type Order,
   type ServiceRequest,
   type User,
 } from "../shared/types";
-import { api, date, euro, plural, useAuth } from "./lib";
+import { api, date, euro, fmt, plural, useAuth, useI18n } from "./lib";
 import { Empty, ErrorState, ListingCard, Loading } from "./components/ui";
 import { RequestCard } from "./pages";
 import type { CreateAction } from "./App";
@@ -55,22 +54,18 @@ function useWorkspace(user?: User | null) {
 const active = (order: Order) =>
   !["completed", "resolved"].includes(order.status);
 const newest = (a: Order, b: Order) => b.createdAt.localeCompare(a.createdAt);
-const roleNames = {
-  customer: "Заказчик",
-  provider: "Исполнитель",
-  arbiter: "Арбитр",
-};
 
 function AccountRequired({ onLogin }: { onLogin: () => void }) {
+  const { t } = useI18n();
   return (
     <div className="page-shell refined-page">
       <Empty
-        title="Ваши дела — в одном месте"
-        description="Войдите, чтобы видеть свои заявки, заказы и переписку."
+        title={t.ws.accountTitle}
+        description={t.ws.accountText}
       >
         <button className="button primary" onClick={onLogin}>
           <UserRound size={17} />
-          Войти в аккаунт
+          {t.auth.loginAccount}
         </button>
       </Empty>
     </div>
@@ -83,13 +78,15 @@ function WorkspaceFrame({
   user: User;
   children: ReactNode;
 }) {
+  const { t } = useI18n();
+  const w = t.ws;
   const [profileOpen, setProfileOpen] = useState(false);
   return (
     <div className="page-shell workspace-page refined-page">
       <div className="page-breadcrumb">
-        <Link to="/">Главная</Link>
+        <Link to="/">{t.home}</Link>
         <span>/</span>
-        <span>Личное пространство</span>
+        <span>{w.space}</span>
       </div>
       <div className="workspace-layout">
         <aside className="workspace-sidebar glass-panel">
@@ -103,33 +100,33 @@ function WorkspaceFrame({
             </span>
             <strong>{user.name}</strong>
             <span className="profile-role">
-              {roleNames[user.role]}
-              {user.isOperator && " · Оператор"}
+              {t.roles[user.role]}
+              {user.isOperator && w.operatorSuffix}
               {user.verified && (
-                <BadgeCheck size={15} aria-label="Профиль с отметкой" />
+                <BadgeCheck size={15} aria-label={t.card.verified} />
               )}
             </span>
           </div>
-          <nav className="workspace-nav" aria-label="Личное пространство">
+          <nav className="workspace-nav" aria-label={w.space}>
             <NavLink to="/dashboard">
               <LayoutDashboard size={18} />
-              Обзор
+              {w.overview}
               <ArrowUpRight size={14} />
             </NavLink>
             <NavLink to="/orders">
               <Package size={18} />
-              Мои заказы
+              {t.app.myOrders}
               <ArrowUpRight size={14} />
             </NavLink>
             <NavLink to="/favorites">
               <Heart size={18} />
-              Избранное
+              {t.favorites}
               <ArrowUpRight size={14} />
             </NavLink>
             {user.isOperator && (
               <NavLink to="/operator">
                 <ShieldCheck size={18} />
-                Оператор
+                {t.roles.operator}
                 <ArrowUpRight size={14} />
               </NavLink>
             )}
@@ -140,14 +137,14 @@ function WorkspaceFrame({
             aria-controls="workspace-profile-details"
             onClick={() => setProfileOpen((v) => !v)}
           >
-            Данные профиля
+            {w.profileData}
             <ChevronDown size={14} />
           </button>
           <div
             className={`profile-details${profileOpen ? " is-expanded" : ""}`}
             id="workspace-profile-details"
           >
-            <span className="tiny-label">ВАШ ПРОФИЛЬ</span>
+            <span className="tiny-label">{w.yourProfile}</span>
             <span>
               <MapPin size={14} />
               {user.city}
@@ -158,17 +155,17 @@ function WorkspaceFrame({
             )}
             <span className="profile-rating">
               <ShieldCheck size={14} />
-              Рейтинг {user.rating.toFixed(1)}
+              {fmt(w.rating, { rating: user.rating.toFixed(1) })}
             </span>
           </div>
           <div className="workspace-sidebar-note">
             <span className="sidebar-note-line" />
             <p>
-              Меньше хлопот.
+              {w.note1}
               <br />
-              <em>Больше жизни.</em>
+              <em>{w.note2}</em>
             </p>
-            <span>blizu — рядом с вами</span>
+            <span>{w.noteBrand}</span>
           </div>
         </aside>
         <div className="workspace-content">{children}</div>
@@ -177,6 +174,7 @@ function WorkspaceFrame({
   );
 }
 function OrderRow({ order, user }: { order: Order; user: User }) {
+  const { t } = useI18n();
   const action = getOrderAction(order, user.id);
   const person =
     user.role === "arbiter"
@@ -198,7 +196,9 @@ function OrderRow({ order, user }: { order: Order; user: User }) {
         </span>
         <div className="workspace-order-main">
           <span className="order-row-meta">
-            {order.kind === "delivery" ? "Доставка" : "Услуга"}
+            {order.kind === "delivery"
+              ? t.orderProgress.delivery
+              : t.orderProgress.service}
             <span>·</span>
             {order.city}
           </span>
@@ -213,17 +213,17 @@ function OrderRow({ order, user }: { order: Order; user: User }) {
         </div>
         <div className="workspace-order-state">
           <span className={`status-pill status-${order.status}`}>
-            {STATUS_LABELS[order.status]}
+            {t.orderStatus[order.status]}
           </span>
           <OrderProgress order={order} compact />
           <small>
-            Обновлён{" "}
+            {t.ws.updated}{" "}
             <time dateTime={order.updatedAt}>{date(order.updatedAt)}</time>
           </small>
         </div>
         <div className="workspace-order-price">
           <strong>{euro(order.price)}</strong>
-          <span>Заказ от {date(order.createdAt)}</span>
+          <span>{fmt(t.ws.orderFrom, { date: date(order.createdAt) })}</span>
         </div>
         <ArrowUpRight className="order-open-arrow" size={18} />
       </Link>
@@ -237,6 +237,7 @@ function WorkspaceAttention({
   data: WorkspaceData;
   user: User;
 }) {
+  const { t } = useI18n();
   const items = [
     ...data.orders.flatMap((order) => {
       const action = getOrderAction(order, user.id);
@@ -260,7 +261,10 @@ function WorkspaceAttention({
       .map((item) => ({
         id: `request-${item.id}`,
         href: `/requests/${item.id}`,
-        title: `Сравнить ${item.offerCount} ${plural(item.offerCount, ["отклик", "отклика", "откликов"])}`,
+        title: fmt(t.ws.compareOffers, {
+          n: item.offerCount,
+          offers: plural(item.offerCount, t.plurals.offers),
+        }),
         description: item.title,
         icon: MessageCircle,
       })),
@@ -270,7 +274,7 @@ function WorkspaceAttention({
           .map((item) => ({
             id: `incident-${item.id}`,
             href: `/orders/${item.orderId}`,
-            title: "Рассмотреть спор",
+            title: t.ws.reviewDispute,
             description: item.title,
             icon: ShieldCheck,
           }))
@@ -283,8 +287,8 @@ function WorkspaceAttention({
         <span className="attention-spark" aria-hidden="true">
           <BrandSpark />
         </span>
-        <h2 id="attention-title">С чего продолжить</h2>
-        <span>Ближайшие действия</span>
+        <h2 id="attention-title">{t.ws.continueTitle}</h2>
+        <span>{t.ws.nextActions}</span>
       </div>
       <ul>
         {items
@@ -308,8 +312,9 @@ function WorkspaceAttention({
   );
 }
 function OrderRows({ orders, user }: { orders: Order[]; user: User }) {
+  const { t } = useI18n();
   return (
-    <ul className="workspace-order-list" aria-label="Список заказов">
+    <ul className="workspace-order-list" aria-label={t.ws.orderList}>
       {orders.map((order) => (
         <OrderRow key={order.id} order={order} user={user} />
       ))}
@@ -325,6 +330,8 @@ export function DashboardPage({
   requireLogin: () => void;
 }) {
   const { user, loading } = useAuth();
+  const { t } = useI18n();
+  const w = t.ws;
   const query = useWorkspace(user);
   const [params, setParams] = useSearchParams();
   const available = [
@@ -345,16 +352,16 @@ export function DashboardPage({
   if (!user) return <AccountRequired onLogin={requireLogin} />;
   const { data, isPending, error, refetch } = query;
   const tabs = [
-    { id: "overview", label: "Обзор" },
-    { id: "requests", label: "Мои заявки", count: data?.requests.length },
+    { id: "overview", label: w.overview },
+    { id: "requests", label: w.myRequests, count: data?.requests.length },
     ...(user.role === "provider"
-      ? [{ id: "listings", label: "Предложения", count: data?.listings.length }]
+      ? [{ id: "listings", label: w.listings, count: data?.listings.length }]
       : []),
     ...(user.role === "arbiter"
       ? [
           {
             id: "incidents",
-            label: "Споры",
+            label: w.disputes,
             count: data?.incidents.filter((i) => i.status === "open").length,
           },
         ]
@@ -364,13 +371,13 @@ export function DashboardPage({
     <WorkspaceFrame user={user}>
       <div className="workspace-heading">
         <div>
-          <span className="section-kicker">ВАШ ДЕНЬ СТАЛ ЧУТЬ ПРОЩЕ</span>
+          <span className="section-kicker">{w.dayKicker}</span>
           <h1>
             {user.role === "arbiter" ? (
-              "Помогаем договориться"
+              w.arbiterTitle
             ) : (
               <>
-                Здравствуйте,
+                {w.hello}
                 <br />
                 <em>{user.name.split(" ")[0]}.</em>
               </>
@@ -378,8 +385,8 @@ export function DashboardPage({
           </h1>
           <p>
             {user.role === "arbiter"
-              ? "История договорённостей и споры, которым нужно решение."
-              : "Всё, о чём договорились. Всё, что ещё впереди."}
+              ? w.arbiterText
+              : w.userText}
           </p>
         </div>
         <button
@@ -389,10 +396,10 @@ export function DashboardPage({
           }
         >
           <Plus size={17} />
-          {user.role === "provider" ? "Добавить предложение" : "Новая заявка"}
+          {user.role === "provider" ? w.addListing : w.newRequest}
         </button>
       </div>
-      <nav className="workspace-tabs" aria-label="Разделы кабинета">
+      <nav className="workspace-tabs" aria-label={w.sections}>
         {tabs.map((item) => (
           <button
             key={item.id}
@@ -418,13 +425,13 @@ export function DashboardPage({
             <Link to="/orders?phase=active">
               <span>
                 <Package size={17} />
-                Активные заказы
+                {w.activeOrders}
                 <ArrowUpRight size={15} />
               </span>
               <strong>
                 {data.orders.filter(active).length.toString().padStart(2, "0")}
               </strong>
-              <small>Статусы и переписка</small>
+              <small>{w.activeOrdersHint}</small>
             </Link>
             <button
               onClick={() =>
@@ -433,7 +440,7 @@ export function DashboardPage({
             >
               <span>
                 <MessageCircle size={17} />
-                Открытые заявки
+                {w.openRequests}
                 <ArrowUpRight size={15} />
               </span>
               <strong>
@@ -442,7 +449,7 @@ export function DashboardPage({
                   .length.toString()
                   .padStart(2, "0")}
               </strong>
-              <small>Здесь приходят отклики</small>
+              <small>{w.openRequestsHint}</small>
             </button>
             <Link
               to={
@@ -458,8 +465,8 @@ export function DashboardPage({
                   <Check size={17} />
                 )}
                 {user.role === "arbiter"
-                  ? "Открытые споры"
-                  : "Завершённые заказы"}
+                  ? w.openDisputes
+                  : w.completedOrders}
                 <ArrowUpRight size={15} />
               </span>
               <strong>
@@ -472,8 +479,8 @@ export function DashboardPage({
               </strong>
               <small>
                 {user.role === "arbiter"
-                  ? "Требуют вашего решения"
-                  : "Вся история сохранена"}
+                  ? w.needDecision
+                  : w.historyKept}
               </small>
             </Link>
           </div>
@@ -481,11 +488,11 @@ export function DashboardPage({
           <section className="workspace-recent">
             <div className="refined-section-heading">
               <div>
-                <span className="section-kicker">ПОД РУКОЙ</span>
-                <h2>Последние заказы</h2>
+                <span className="section-kicker">{w.handyKicker}</span>
+                <h2>{w.recentOrders}</h2>
               </div>
               <Link className="quiet-link" to="/orders">
-                Все заказы
+                {w.allOrders}
                 <ArrowUpRight size={15} />
               </Link>
             </div>
@@ -497,14 +504,14 @@ export function DashboardPage({
             ) : (
               <Empty
                 illustration="orders"
-                title="Начнём с хорошего дела?"
-                description="Создайте заявку и выберите подходящий отклик. Здесь появится ваш первый заказ."
+                title={w.firstTitle}
+                description={w.firstText}
               >
                 <button
                   className="button secondary"
                   onClick={() => create("request")}
                 >
-                  Создать заявку
+                  {t.newRequest}
                   <ArrowRight size={16} />
                 </button>
               </Empty>
@@ -516,8 +523,8 @@ export function DashboardPage({
                 <Truck size={24} strokeWidth={1.3} />
               </span>
               <div>
-                <h3>Что-то важное издалека?</h3>
-                <p>Найдите логиста для вашей покупки.</p>
+                <h3>{w.farTitle}</h3>
+                <p>{w.farText}</p>
               </div>
               <ArrowUpRight size={19} />
             </Link>
@@ -526,8 +533,8 @@ export function DashboardPage({
                 <Search size={24} strokeWidth={1.3} />
               </span>
               <div>
-                <h3>Хорошие люди рядом</h3>
-                <p>Услуги и полезные находки в вашем городе.</p>
+                <h3>{w.goodTitle}</h3>
+                <p>{w.goodText}</p>
               </div>
               <ArrowUpRight size={19} />
             </Link>
@@ -537,13 +544,11 @@ export function DashboardPage({
         <section
           key={tab}
           className="workspace-collection"
-          aria-label="Мои заявки"
+          aria-label={w.myRequests}
         >
           <div className="collection-heading">
-            <h2>Ваши задачи</h2>
-            <p>
-              Откройте заявку, чтобы сравнить отклики и выбрать исполнителя.
-            </p>
+            <h2>{w.yourTasks}</h2>
+            <p>{w.yourTasksText}</p>
           </div>
           {data.requests.length ? (
             <div className="request-list">
@@ -554,14 +559,14 @@ export function DashboardPage({
           ) : (
             <Empty
               illustration="conversation"
-              title="Пока без забот"
-              description="Нужна помощь? Расскажите о задаче — исполнители предложат свои условия."
+              title={w.noWorries}
+              description={w.noWorriesText}
             >
               <button
                 className="button primary"
                 onClick={() => create("request")}
               >
-                Создать заявку
+                {t.newRequest}
               </button>
             </Empty>
           )}
@@ -570,11 +575,11 @@ export function DashboardPage({
         <section
           key={tab}
           className="workspace-collection"
-          aria-label="Мои предложения"
+          aria-label={w.myListings}
         >
           <div className="collection-heading">
-            <h2>Ваши предложения</h2>
-            <p>Услуги и товары, которые люди могут найти в каталоге.</p>
+            <h2>{w.yourListings}</h2>
+            <p>{w.yourListingsText}</p>
           </div>
           {data.listings.length ? (
             <div className="listing-grid workspace-listings">
@@ -583,24 +588,25 @@ export function DashboardPage({
               ))}
             </div>
           ) : (
-            <Empty title="Покажите, чем можете помочь">
+            <Empty title={w.showHelp}>
               <button
                 className="button primary"
                 onClick={() => create("listing")}
               >
-                Добавить предложение
+                {w.addListing}
               </button>
             </Empty>
           )}
         </section>
       ) : (
-        <section key={tab} className="workspace-collection" aria-label="Споры">
+        <section
+          key={tab}
+          className="workspace-collection"
+          aria-label={w.disputes}
+        >
           <div className="collection-heading">
-            <h2>Помогаем найти решение</h2>
-            <p>
-              Переписка, история заказа и материалы сторон — внутри каждого
-              спора.
-            </p>
+            <h2>{w.helpTitle}</h2>
+            <p>{w.helpText}</p>
           </div>
           {data.incidents.length ? (
             <ul className="workspace-incident-list">
@@ -618,8 +624,8 @@ export function DashboardPage({
                       className={`status-pill ${i.status === "open" ? "status-disputed" : "status-completed"}`}
                     >
                       {i.status === "open"
-                        ? "Нужно решение"
-                        : "Решение принято"}
+                        ? w.decisionNeeded
+                        : w.decisionMade}
                     </span>
                     <ArrowUpRight size={17} />
                   </Link>
@@ -628,8 +634,8 @@ export function DashboardPage({
             </ul>
           ) : (
             <Empty
-              title="Всё спокойно"
-              description="Открытых споров нет."
+              title={w.allCalm}
+              description={w.noDisputes}
               illustration="conversation"
             />
           )}
@@ -647,6 +653,8 @@ export function OrdersPage({
   requireLogin: () => void;
 }) {
   const { user, loading } = useAuth();
+  const { t } = useI18n();
+  const w = t.ws;
   const { data, isPending, error, refetch } = useWorkspace(user);
   const [params, setParams] = useSearchParams();
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -703,16 +711,16 @@ export function OrdersPage({
           : newest,
     );
   const phases = [
-    { id: "all", label: "Все", count: orders.length },
-    { id: "active", label: "Активные", count: orders.filter(active).length },
+    { id: "all", label: w.phaseAll, count: orders.length },
+    { id: "active", label: w.phaseActive, count: orders.filter(active).length },
     {
       id: "completed",
-      label: "Завершённые",
+      label: w.phaseCompleted,
       count: orders.filter((o) => !active(o)).length,
     },
     {
       id: "disputed",
-      label: "Споры",
+      label: w.disputes,
       count: orders.filter((o) => o.status === "disputed").length,
     },
   ];
@@ -723,16 +731,16 @@ export function OrdersPage({
       <div className="workspace-heading orders-heading">
         <div>
           <span className="section-kicker">
-            ДОГОВОРИЛИСЬ. СОХРАНИЛИ. СДЕЛАЛИ.
+            {w.ordersKicker}
           </span>
           <h1>
-            Мои <em>заказы.</em>
+            {w.ordersTitle1} <em>{w.ordersTitle2}</em>
           </h1>
-          <p>Услуги, доставки и все договорённости — перед глазами.</p>
+          <p>{w.ordersText}</p>
         </div>
         <button className="button primary" onClick={() => create("request")}>
           <Plus size={17} />
-          Новая заявка
+          {w.newRequest}
         </button>
       </div>
       {isPending ? (
@@ -744,7 +752,7 @@ export function OrdersPage({
           <div
             className="workspace-tabs order-phase-tabs"
             role="group"
-            aria-label="Состояние заказов"
+            aria-label={w.orderState}
           >
             {phases.map((item) => (
               <button
@@ -760,17 +768,17 @@ export function OrdersPage({
           <div className="orders-toolbar glass-panel">
             <label className="orders-search">
               <Search size={18} />
-              <span className="visually-hidden">Поиск по заказам</span>
+              <span className="visually-hidden">{w.searchOrders}</span>
               <input
                 type="search"
-                placeholder="Название, человек или город"
+                placeholder={w.searchPlaceholder}
                 maxLength={200}
                 value={search}
                 onChange={(e) => update("q", e.target.value)}
               />
               {search && (
                 <button
-                  aria-label="Очистить поиск заказов"
+                  aria-label={w.clearSearch}
                   onClick={() => update("q", "")}
                 >
                   <X size={16} />
@@ -784,34 +792,37 @@ export function OrdersPage({
               onClick={() => setFiltersOpen((v) => !v)}
             >
               <SlidersHorizontal size={16} />
-              Фильтры{kind !== "all" && <span className="filter-indicator" />}
+              {t.discover.filters}
+              {kind !== "all" && <span className="filter-indicator" />}
             </button>
             <div
               id="order-filter-options"
               className={`orders-filter-options ${filtersOpen ? "is-open" : ""}`}
             >
               <label>
-                <span className="visually-hidden">Тип заказа</span>
+                <span className="visually-hidden">{w.orderType}</span>
                 <select
-                  aria-label="Тип заказа"
+                  aria-label={w.orderType}
                   value={kind}
                   onChange={(e) => update("kind", e.target.value)}
                 >
-                  <option value="all">Все типы</option>
-                  <option value="service">Услуги</option>
-                  <option value="delivery">Доставки</option>
+                  <option value="all">{w.allTypes}</option>
+                  <option value="service">{w.services}</option>
+                  <option value="delivery">{w.deliveries}</option>
                 </select>
               </label>
               <label>
-                <span className="visually-hidden">Сортировка заказов</span>
+                <span className="visually-hidden">{w.sortOrders}</span>
                 <select
-                  aria-label="Сортировка заказов"
+                  aria-label={w.sortOrders}
                   value={sort}
                   onChange={(e) => update("sort", e.target.value)}
                 >
-                  <option value="newest">Сначала новые</option>
-                  <option value="price">Сначала дешевле</option>
-                  <option value="price_desc">Сначала дороже</option>
+                  <option value="newest">{t.discover.sort.newest}</option>
+                  <option value="price">{t.discover.sort.price}</option>
+                  <option value="price_desc">
+                    {t.discover.sort.price_desc}
+                  </option>
                 </select>
               </label>
             </div>
@@ -819,18 +830,18 @@ export function OrdersPage({
           <div className="orders-result-summary">
             <span role="status">
               {filtered.length}{" "}
-              {plural(filtered.length, ["заказ", "заказа", "заказов"])}
+              {plural(filtered.length, t.plurals.orders)}
               {kind === "delivery"
-                ? " · Доставки"
+                ? ` · ${w.deliveries}`
                 : kind === "service"
-                  ? " · Услуги"
+                  ? ` · ${w.services}`
                   : ""}
             </span>
             {hasFilters && (
               <button
                 onClick={() => setParams({}, { preventScrollReset: true })}
               >
-                Сбросить фильтры
+                {t.reset}
                 <X size={13} />
               </button>
             )}
@@ -839,35 +850,34 @@ export function OrdersPage({
             <OrderRows orders={filtered} user={user} />
           ) : orders.length ? (
             <Empty
-              title="Таких заказов пока нет"
-              description="Попробуйте другое название, город или сочетание фильтров."
+              title={w.noneTitle}
+              description={w.noneText}
             >
               <button
                 className="button secondary"
                 onClick={() => setParams({}, { preventScrollReset: true })}
               >
-                Показать все заказы
+                {w.showAll}
               </button>
             </Empty>
           ) : (
             <Empty
-              title="Здесь начнутся хорошие дела"
+              title={w.startTitle}
               illustration="orders"
-              description="Выберите отклик на свою заявку — заказ появится здесь вместе с перепиской и историей статусов."
+              description={w.startText}
             >
               <button
                 className="button primary"
                 onClick={() => create("request")}
               >
-                Создать первую заявку
+                {w.firstRequest}
                 <ArrowRight size={16} />
               </button>
             </Empty>
           )}
           <p className="orders-footnote">
             <ShieldCheck size={15} />
-            Все условия, сообщения и изменения статуса сохраняются внутри
-            заказа.
+            {w.footnote}
           </p>
         </>
       )}

@@ -1,18 +1,7 @@
 import { Check, CircleAlert, ShieldCheck } from "lucide-react";
-import {
-  STATUS_LABELS,
-  type Order,
-  type OrderStatus,
-} from "../../shared/types";
+import type { Order } from "../../shared/types";
+import { fmt, useI18n } from "../lib";
 import { getOrderPosition } from "../order-state";
-
-const shortLabels: Partial<Record<OrderStatus, string>> = {
-  confirmed: "Согласовано",
-  in_progress: "В работе",
-  in_transit: "В пути",
-  arrived: "Прибыло",
-  completed: "Завершено",
-};
 
 export function OrderProgress({
   order,
@@ -21,6 +10,8 @@ export function OrderProgress({
   order: Pick<Order, "kind" | "status">;
   compact?: boolean;
 }) {
+  const { t } = useI18n();
+  const p = t.orderProgress;
   const { steps, index, exceptional, complete } = getOrderPosition(order);
   if (exceptional) {
     if (compact) return null;
@@ -34,17 +25,22 @@ export function OrderProgress({
           <ShieldCheck size={23} />
         )}
         <div>
-          <strong>{STATUS_LABELS[order.status]}</strong>
+          <strong>{t.orderStatus[order.status]}</strong>
           <p>
             {order.status === "disputed"
-              ? "Дальнейшие действия — в разделе спора. История заказа и договорённостей сохранена."
-              : "Решение и договорённости сторон сохранены в истории заказа."}
+              ? p.disputedNote
+              : p.resolvedNote}
           </p>
         </div>
       </div>
     );
   }
-  const label = `${order.kind === "delivery" ? "Доставка" : "Услуга"}: ${STATUS_LABELS[order.status]}. Этап ${index + 1} из ${steps.length}.`;
+  const label = fmt(p.summary, {
+    kind: order.kind === "delivery" ? p.delivery : p.service,
+    status: t.orderStatus[order.status],
+    step: index + 1,
+    total: steps.length,
+  });
   if (compact)
     return (
       <div className="order-progress-mini" role="img" aria-label={label}>
@@ -67,7 +63,7 @@ export function OrderProgress({
     <ol
       className="order-stages"
       data-kind={order.kind}
-      aria-label="Этапы заказа"
+      aria-label={p.stages}
     >
       {steps.map((step, i) => (
         <li
@@ -86,15 +82,15 @@ export function OrderProgress({
           </span>
           <span className="order-stage-label">
             {step === "completed" && order.kind === "delivery"
-              ? "Получено"
-              : shortLabels[step]}
+              ? p.received
+              : p[step as keyof typeof p]}
           </span>
           <span className="visually-hidden">
             {i < index || complete
-              ? " — пройден"
+              ? p.passed
               : i === index
-                ? " — текущий этап"
-                : " — впереди"}
+                ? p.current
+                : p.ahead}
           </span>
         </li>
       ))}

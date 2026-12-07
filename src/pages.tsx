@@ -26,9 +26,10 @@ import {
   UserRound,
 } from "lucide-react";
 import {
+  ALL_CITIES,
   CATEGORIES,
   CITIES,
-  STATUS_LABELS,
+  TELEGRAM_TAG,
   type Incident,
   type Listing,
   type Offer,
@@ -36,7 +37,18 @@ import {
   type OrderStatus,
   type ServiceRequest,
 } from "../shared/types";
-import { api, date, euro, json, useAuth, useToast } from "./lib";
+import {
+  api,
+  categoryLabel,
+  date,
+  euro,
+  fmt,
+  json,
+  plural,
+  useAuth,
+  useI18n,
+  useToast,
+} from "./lib";
 import {
   Empty,
   ErrorState,
@@ -56,14 +68,12 @@ import { listingAuthor, listingCity } from "./listing-format";
 import { useListingFavorite } from "./listing-favorite";
 
 function LoginRequired({ onLogin }: { onLogin: () => void }) {
+  const { t } = useI18n();
   return (
-    <Empty
-      title="Ваши дела — в одном месте"
-      description="Войдите, чтобы создавать заявки, договариваться и следить за заказами."
-    >
+    <Empty title={t.pg.loginTitle} description={t.pg.loginText}>
       <button className="button primary" onClick={onLogin}>
         <UserRound size={17} />
-        Войти в аккаунт
+        {t.auth.loginAccount}
       </button>
     </Empty>
   );
@@ -75,6 +85,7 @@ export function RequestCard({
   item: ServiceRequest;
   showStatus?: boolean;
 }) {
+  const { t } = useI18n();
   return (
     <Link className="request-card" to={`/requests/${item.id}`}>
       <div
@@ -94,16 +105,16 @@ export function RequestCard({
           </span>
           <span>
             {item.kind === "delivery"
-              ? "Доставка"
-              : CATEGORIES.find((c) => c.id === item.category)?.name}
+              ? t.delivery
+              : categoryLabel(CATEGORIES.find((c) => c.id === item.category))}
           </span>
           {showStatus && (
             <span className={`request-state request-state-${item.status}`}>
               {item.status === "open"
-                ? "Открыта"
+                ? t.common.open
                 : item.status === "assigned"
-                  ? "Исполнитель выбран"
-                  : "Закрыта"}
+                  ? t.pg.assigned
+                  : t.pg.closed}
             </span>
           )}
         </div>
@@ -116,13 +127,13 @@ export function RequestCard({
           </span>
           <span>
             <MessageCircle size={13} />
-            {item.offerCount} откликов
+            {item.offerCount} {plural(item.offerCount, t.plurals.offers)}
           </span>
         </div>
       </div>
       <div className="request-price">
-        <strong>{item.budget ? euro(item.budget) : "Обсудим"}</strong>
-        <span>{item.budget ? "бюджет" : "стоимость"}</span>
+        <strong>{item.budget ? euro(item.budget) : t.pg.discuss}</strong>
+        <span>{item.budget ? t.pg.budget : t.pg.cost}</span>
         <ArrowUpRight size={20} />
       </div>
     </Link>
@@ -138,6 +149,7 @@ export function RequestsPage({
   setCity: (value: string) => void;
   create: CreateAction;
 }) {
+  const { t } = useI18n();
   const [category, setCategory] = useState("all");
   const [kind, setKind] = useState("");
   const query = new URLSearchParams({
@@ -153,25 +165,24 @@ export function RequestsPage({
     <div className="page-shell">
       <div className="page-heading heading-with-action">
         <div>
-          <span className="section-kicker">ПОМОЩЬ НАЧИНАЕТСЯ С ЗАПРОСА</span>
+          <span className="section-kicker">{t.pg.reqKicker}</span>
           <h1>
-            Ищу исполнителя<span className="heading-dot">.</span>
+            {t.requests}
+            <span className="heading-dot">.</span>
           </h1>
-          <p>
-            У кого-то есть задача. У кого-то — свободное время и нужный навык.
-          </p>
+          <p>{t.pg.reqText}</p>
         </div>
         <button className="button primary" onClick={() => create("request")}>
           <Plus size={18} />
-          Создать заявку
+          {t.newRequest}
         </button>
       </div>
       <div className="filter-bar">
         <div className="pill-tabs">
           {[
-            ["", "Все заявки"],
-            ["service", "Услуги"],
-            ["delivery", "Доставка"],
+            ["", t.common.allRequests],
+            ["service", t.ws.services],
+            ["delivery", t.delivery],
           ].map(([value, label]) => (
             <button
               className={kind === value ? "active" : ""}
@@ -186,26 +197,28 @@ export function RequestsPage({
         <div
           className="filter-bar-selects"
           role="group"
-          aria-label="Фильтры заявок"
+          aria-label={t.pg.reqFilters}
         >
           <select
-            aria-label="Категория заявок"
+            aria-label={t.pg.reqCategory}
             value={category}
             onChange={(e) => setCategory(e.target.value)}
           >
             {CATEGORIES.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.name}
+                {categoryLabel(c)}
               </option>
             ))}
           </select>
           <select
-            aria-label="Город заявок"
+            aria-label={t.pg.reqCity}
             value={city}
             onChange={(e) => setCity(e.target.value)}
           >
             {CITIES.map((c) => (
-              <option key={c}>{c}</option>
+              <option key={c} value={c}>
+                {c === ALL_CITIES ? t.everywhere : c}
+              </option>
             ))}
           </select>
         </div>
@@ -220,14 +233,14 @@ export function RequestsPage({
             data.items.map((item) => <RequestCard key={item.id} item={item} />)
           ) : (
             <Empty
-              title="Пока тихо"
-              description="Создайте первую заявку в этой категории — пусть нужные люди вас найдут."
+              title={t.pg.quiet}
+              description={t.pg.quietText}
             >
               <button
                 className="button primary"
                 onClick={() => create("request")}
               >
-                Создать заявку
+                {t.newRequest}
               </button>
             </Empty>
           )}
@@ -237,26 +250,23 @@ export function RequestsPage({
             <Handshake size={29} />
           </span>
           <h3>
-            Хорошие дела
+            {t.pg.helpTitle1}
             <br />
-            находят своих людей.
+            {t.pg.helpTitle2}
           </h3>
-          <p>
-            Опишите задачу, сравните отклики и выберите человека, которому
-            доверяете.
-          </p>
+          <p>{t.pg.helpText}</p>
           <div className="help-divider" />
           <span>
             <Check size={15} />
-            Цена до начала работы
+            {t.pg.helpPrice}
           </span>
           <span>
             <Check size={15} />
-            Контакты после выбора
+            {t.pg.helpContacts}
           </span>
           <span>
             <Check size={15} />
-            Помощь при споре
+            {t.pg.helpDispute}
           </span>
         </aside>
       </div>
@@ -270,6 +280,8 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
+  const { t } = useI18n();
+  const p = t.pg;
   const { data, isPending, error, refetch } = useQuery({
     queryKey: ["request", id, user?.id],
     queryFn: () =>
@@ -283,7 +295,7 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["request", id] });
-      toast("Отклик отправлен. Заказчик получил уведомление.");
+      toast(p.offerSent);
     },
   });
   const accept = useMutation({
@@ -295,7 +307,7 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
     onSuccess: (r) => {
       qc.invalidateQueries();
       navigate(`/orders/${r.id}`);
-      toast("Исполнитель выбран. Условия сохранены в заказе.");
+      toast(p.accepted);
     },
   });
   if (isPending)
@@ -317,7 +329,7 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
     <div className="page-shell">
       <Link className="back-link" to="/requests">
         <ArrowLeft size={16} />
-        Все заявки
+        {t.common.allRequests}
       </Link>
       <div className="detail-layout">
         <div>
@@ -325,10 +337,10 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
             className={`status-pill ${item.status === "open" ? "green-pill" : ""}`}
           >
             {item.status === "open"
-              ? "Ищет исполнителя"
+              ? p.seeking
               : item.status === "assigned"
-                ? "Исполнитель выбран"
-                : "Заявка закрыта"}
+                ? p.assigned
+                : p.reqClosed}
           </span>
           <h1 className="detail-title">{item.title}</h1>
           <div className="detail-meta">
@@ -346,13 +358,13 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
             </span>
           </div>
           <section className="content-card">
-            <h2>О задаче</h2>
+            <h2>{p.aboutTask}</h2>
             <p className="preserve-lines">{item.description}</p>
             {item.kind === "delivery" && (
               <div className="delivery-details">
                 <span>
                   <Package size={17} />
-                  Отправление: {item.origin}
+                  {fmt(p.origin, { origin: item.origin ?? "" })}
                 </span>
                 {item.productUrl && (
                   <a
@@ -360,7 +372,7 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    Посмотреть товар
+                    {p.viewProduct}
                     <ExternalLink size={14} />
                   </a>
                 )}
@@ -369,17 +381,16 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
           </section>
           <section className="content-card">
             <h2>
-              {owner ? "Отклики исполнителей" : "Отклики"}{" "}
+              {owner ? p.providerOffers : p.offers}{" "}
               <span className="count-badge">{item.offerCount}</span>
             </h2>
             {!user ? (
               <p className="muted">
-                Войдите, чтобы откликнуться или увидеть свой отклик.
+                {p.loginToOffer}
               </p>
             ) : !owner && user.role !== "arbiter" ? (
               <p className="muted small">
-                Вам видны только ваши отклики. Полный список доступен автору
-                заявки.
+                {p.onlyYours}
               </p>
             ) : null}
             {offers.length ? (
@@ -392,7 +403,7 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
                       <span className="offer-rating">
                         <Star size={12} fill="currentColor" />
                         {o.providerRating.toFixed(1)}
-                        <span>Исполнитель</span>
+                        <span>{t.roles.provider}</span>
                       </span>
                     </div>
                     <strong className="offer-price">{euro(o.price)}</strong>
@@ -408,7 +419,7 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
                       disabled={accept.isPending}
                       onClick={() => accept.mutate(o.id)}
                     >
-                      Выбрать за {euro(o.price)}
+                      {fmt(p.chooseFor, { price: euro(o.price) })}
                       <Check size={16} />
                     </button>
                   )}
@@ -417,8 +428,8 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
             ) : (
               <div className="muted padded">
                 {owner
-                  ? "Первые отклики появятся здесь. Мы уведомим вас."
-                  : "Пока нет доступных откликов."}
+                  ? p.firstOffers
+                  : p.noOffers}
               </div>
             )}
             <FormError message={accept.error?.message} />
@@ -426,17 +437,16 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
         </div>
         <aside className="sticky-aside">
           <div className="content-card">
-            <span className="section-kicker">БЮДЖЕТ ЗАКАЗЧИКА</span>
+            <span className="section-kicker">{p.budgetKicker}</span>
             <div className="big-price">
-              {item.budget ? euro(item.budget) : "Обсудим"}
+              {item.budget ? euro(item.budget) : p.discuss}
             </div>
             <p className="muted small">
-              Итоговая цена фиксируется при выборе отклика. Оплата — при личной
-              встрече.
+              {p.priceFixed}
             </p>
             {!user ? (
               <button className="button primary full" onClick={requireLogin}>
-                Войти и откликнуться
+                {p.loginAndOffer}
                 <ArrowRight size={16} />
               </button>
             ) : user.role === "provider" &&
@@ -450,8 +460,8 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
                   offer.mutate(new FormData(e.currentTarget));
                 }}
               >
-                <h3>Поможете с задачей?</h3>
-                <Field label="Ваша цена, €">
+                <h3>{p.canHelp}</h3>
+                <Field label={p.yourPrice}>
                   <input
                     type="number"
                     name="price"
@@ -459,26 +469,26 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
                     min={1}
                     max={1000000}
                     step="0.01"
-                    placeholder="Итоговая стоимость"
+                    placeholder={p.finalCost}
                   />
                 </Field>
-                <Field label="Когда сможете">
+                <Field label={p.when}>
                   <input
                     name="eta"
                     required
                     minLength={3}
                     maxLength={120}
-                    placeholder="Например, завтра после 14:00"
+                    placeholder={p.whenExample}
                   />
                 </Field>
-                <Field label="Сообщение">
+                <Field label={p.message}>
                   <textarea
                     name="message"
                     required
                     minLength={10}
                     maxLength={2000}
                     rows={3}
-                    placeholder="Как поможете, что входит в цену…"
+                    placeholder={p.messageExample}
                   />
                 </Field>
                 <FormError message={offer.error?.message} />
@@ -486,7 +496,7 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
                   className="button primary full"
                   disabled={offer.isPending}
                 >
-                  {offer.isPending ? "Отправляем…" : "Отправить отклик"}
+                  {offer.isPending ? p.sending : p.sendOffer}
                   <Send size={16} />
                 </button>
               </form>
@@ -495,12 +505,12 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
                 <ShieldCheck size={20} />
                 <p>
                   {owner
-                    ? "Сравните предложения и выберите подходящее."
+                    ? p.compareChoose
                     : already
-                      ? "Ваш отклик отправлен. Ждём решения заказчика."
+                      ? p.offerWaiting
                       : user.role === "provider"
-                        ? "По заявке уже выбран исполнитель."
-                        : "Откликаться могут аккаунты исполнителей."}
+                        ? p.alreadyAssigned
+                        : p.providersOnly}
                 </p>
               </div>
             )}
@@ -554,21 +564,23 @@ function ListingDetail({
   report: (target: ReportTarget) => void;
 }) {
   const { user } = useAuth();
+  const { t } = useI18n();
+  const p = t.pg;
   const favorite = useListingFavorite(listing);
   const source = listing.source;
   const author = listingAuthor(listing);
-  const category = CATEGORIES.find(
-    (item) => item.id === listing.category,
-  )?.name;
-  const tags = listing.tags.filter((tag) => !source || tag !== "Из Telegram");
+  const category = categoryLabel(
+    CATEGORIES.find((item) => item.id === listing.category),
+  );
+  const tags = listing.tags.filter((tag) => !source || tag !== TELEGRAM_TAG);
   return (
     <div className="page-shell listing-detail-page">
       <Link className="back-link listing-detail-back" to="/">
-        <ArrowLeft size={16} /> Все предложения
+        <ArrowLeft size={16} /> {t.all}
       </Link>
       <header className="listing-detail-heading">
         <p className="listing-detail-kicker">
-          {category ?? "Местное предложение"}
+          {category ?? t.card.localOffer}
         </p>
         <h1>{listing.title}</h1>
         <div className="listing-detail-meta">
@@ -586,7 +598,7 @@ function ListingDetail({
               <span>
                 <Star size={14} fill="currentColor" />
                 {listing.providerRating.toFixed(1)} · {listing.reviewCount}{" "}
-                оценок
+                {plural(listing.reviewCount, t.compare.ratings)}
               </span>
             )
           )}
@@ -599,22 +611,22 @@ function ListingDetail({
       {listing.hidden && (
         <p className="listing-moderation-notice">
           <EyeOff size={17} />
-          Скрыто оператором: {listing.moderationReason}
+          {fmt(p.hiddenBy, { reason: listing.moderationReason ?? "" })}
         </p>
       )}
       {listing.ownerBlocked && (
         <p className="listing-moderation-notice">
-          Автор заблокирован. Предложение недоступно в каталоге.
+          {p.ownerBlocked}
         </p>
       )}
       <div className="listing-detail-layout">
         <ListingGallery key={listing.id} listing={listing} />
         <aside
           className="listing-detail-panel"
-          aria-label="Цена и связь с автором"
+          aria-label={p.pricePanel}
         >
           <p className="listing-detail-price-label">
-            {source ? "Условия автора" : "Стоимость от"}
+            {source ? p.authorTerms : p.priceFrom}
           </p>
           <p
             className={
@@ -634,14 +646,14 @@ function ListingDetail({
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Открыть в Telegram <ExternalLink size={17} />
+                {p.openTelegram} <ExternalLink size={17} />
               </a>
             ) : (
               <button
                 className="button primary full"
                 onClick={() => create("request", listing)}
               >
-                Создать заявку <ArrowUpRight size={18} />
+                {t.newRequest} <ArrowUpRight size={18} />
               </button>
             )}
             {!listing.hidden && !listing.ownerBlocked && (
@@ -650,7 +662,7 @@ function ListingDetail({
                 type="button"
                 aria-pressed={favorite.saved}
                 aria-label={
-                  favorite.saved ? "Убрать из избранного" : "В избранное"
+                  favorite.saved ? t.card.unsave : t.card.save
                 }
                 aria-busy={favorite.busy}
                 disabled={favorite.busy}
@@ -660,7 +672,7 @@ function ListingDetail({
                   size={17}
                   fill={favorite.saved ? "currentColor" : "none"}
                 />
-                {favorite.saved ? "В избранном" : "В избранное"}
+                {favorite.saved ? p.inFavorites : t.card.save}
               </button>
             )}
           </div>
@@ -677,19 +689,19 @@ function ListingDetail({
                   <BadgeCheck
                     size={17}
                     className="green"
-                    aria-label="Профиль с отметкой"
+                    aria-label={t.card.verified}
                   />
                 )}
               </strong>
               <span>
-                {source ? "Автор объявления в Telegram" : "Местный исполнитель"}
+                {source ? p.telegramAuthor : p.localProvider}
               </span>
             </div>
           </div>
           <p className="listing-detail-hint">
             {source
-              ? "Наличие и условия можно уточнить у автора в оригинальной публикации."
-              : "Исполнители пришлют отклики на заявку. Контакты откроются после выбора исполнителя."}
+              ? p.sourceHint
+              : p.listingHint}
           </p>
           {!source && (
             <ReportButton
@@ -702,7 +714,7 @@ function ListingDetail({
           )}
         </aside>
         <section className="listing-detail-description">
-          <h2>{source ? "Описание объявления" : "Чем могу помочь"}</h2>
+          <h2>{source ? p.adText : p.howHelp}</h2>
           <p className="preserve-lines">{listing.description}</p>
           {!!tags.length && (
             <div className="tag-list">
@@ -715,9 +727,9 @@ function ListingDetail({
             <div className="listing-detail-provenance">
               <Send size={17} />
               <div>
-                <span>Публикация в @{source.channel}</span>
+                <span>{fmt(p.publishedIn, { channel: source.channel })}</span>
                 <a href={source.url} target="_blank" rel="noopener noreferrer">
-                  Оригинал объявления <ExternalLink size={13} />
+                  {p.original} <ExternalLink size={13} />
                 </a>
               </div>
             </div>
@@ -737,7 +749,7 @@ function ListingDetail({
                   "/operator?tab=listings&q=" + encodeURIComponent(listing.id)
                 }
               >
-                Модерация предложения <ArrowUpRight size={15} />
+                {p.moderate} <ArrowUpRight size={15} />
               </Link>
             )}
           </div>
@@ -752,6 +764,8 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
   const { user, loading } = useAuth();
   const qc = useQueryClient();
   const toast = useToast();
+  const { t } = useI18n();
+  const p = t.pg;
   const [incidentOpen, setIncidentOpen] = useState(false);
   const [message, setMessage] = useState("");
   const { data, isPending, error, refetch } = useQuery({
@@ -772,7 +786,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
       }),
     onSuccess: () => {
       refresh();
-      toast("Статус заказа обновлён");
+      toast(p.statusUpdated);
     },
   });
   const send = useMutation({
@@ -817,22 +831,22 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
     <div className="page-shell">
       <Link className="back-link" to="/orders">
         <ArrowLeft size={16} />
-        Все заказы
+        {t.ws.allOrders}
       </Link>
       <div className="page-heading">
         <span className="section-kicker">
-          ЗАКАЗ #{order.id.slice(0, 8).toUpperCase()}
+          {fmt(p.orderNo, { id: order.id.slice(0, 8).toUpperCase() })}
         </span>
         <h1 className="order-title">{order.title}</h1>
         <div className="detail-meta">
           <span className={`status-pill status-${order.status}`}>
-            {STATUS_LABELS[order.status]}
+            {t.orderStatus[order.status]}
           </span>
           <span>
             <MapPin size={15} />
             {order.city}
           </span>
-          <span>Обновлён {date(order.updatedAt)}</span>
+          <span>{fmt(p.updated, { date: date(order.updatedAt) })}</span>
         </div>
       </div>
       <div className="detail-layout">
@@ -841,8 +855,8 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
             <div className="card-section-header">
               <h2>
                 {order.kind === "delivery"
-                  ? "Путь вашей посылки"
-                  : "История заказа"}
+                  ? p.parcelPath
+                  : p.orderHistory}
               </h2>
               {order.kind === "delivery" && (
                 <Truck size={23} className="muted" />
@@ -860,7 +874,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
                   </span>
                   <div>
                     <span className="muted small">{date(event.createdAt)}</span>
-                    <h3>{STATUS_LABELS[event.status]}</h3>
+                    <h3>{t.orderStatus[event.status]}</h3>
                     <p>{event.note}</p>
                   </div>
                 </div>
@@ -872,7 +886,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
                 disabled={status.isPending}
                 onClick={() => status.mutate(action.status)}
               >
-                {status.isPending ? "Сохраняем…" : action.label}
+                {status.isPending ? p.saving : action.label}
                 <Check size={17} />
               </button>
             )}
@@ -885,10 +899,10 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
               >
                 <ShieldCheck size={13} />
                 {incident.status === "open"
-                  ? "Арбитр разбирается"
-                  : "Решение принято"}
+                  ? p.arbiterWorking
+                  : p.decisionMade}
               </span>
-              <h2>Проблема с заказом</h2>
+              <h2>{p.problem}</h2>
               <p className="preserve-lines">{incident.description}</p>
               {incident.evidence && (
                 <a
@@ -898,7 +912,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
                   rel="noreferrer"
                 >
                   <FileImage size={17} />
-                  Фото к претензии
+                  {p.evidence}
                   <ExternalLink size={13} />
                 </a>
               )}
@@ -906,14 +920,16 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
                 <div className="resolution">
                   <strong>
                     {incident.decision === "refund"
-                      ? "Полный возврат"
+                      ? p.fullRefund
                       : incident.decision === "partial"
-                        ? "Частичный возврат"
-                        : "Жалоба отклонена"}
+                        ? p.partialRefund
+                        : p.rejected}
                   </strong>
                   <p>{incident.resolution}</p>
-                  <span>Сумма возврата: {euro(incident.refundAmount)}</span>
-                  <small>Возврат выполняется сторонами напрямую.</small>
+                  <span>
+                    {fmt(p.refundSum, { amount: euro(incident.refundAmount) })}
+                  </span>
+                  <small>{p.refundNote}</small>
                 </div>
               )}
               {user.role === "arbiter" && incident.status === "open" && (
@@ -927,16 +943,16 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
           )}
           <section className="content-card">
             <div className="card-section-header">
-              <h2>Диалог по заказу</h2>
+              <h2>{p.dialog}</h2>
               <MessageCircle size={21} className="muted" />
             </div>
             <p className="muted small">
-              Договорённости сохраняются здесь. При споре их увидит арбитр.
+              {p.dialogNote}
             </p>
             <div
               className="messages"
               role="log"
-              aria-label="Сообщения по заказу"
+              aria-label={p.messages}
             >
               {messages.length ? (
                 messages.map((m) => (
@@ -952,7 +968,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
               ) : (
                 <div className="conversation-empty">
                   <BrandIllustration kind="conversation" />
-                  <p>Поздоровайтесь и уточните детали.</p>
+                  <p>{p.sayHello}</p>
                 </div>
               )}
             </div>
@@ -964,16 +980,16 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
               }}
             >
               <input
-                aria-label="Сообщение"
+                aria-label={p.message}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 maxLength={2000}
                 required
-                placeholder="Напишите сообщение…"
+                placeholder={p.messagePlaceholder}
               />
               <button
                 className="button primary"
-                aria-label="Отправить сообщение"
+                aria-label={p.sendMessage}
                 disabled={send.isPending || !message.trim()}
               >
                 <Send size={17} />
@@ -984,19 +1000,19 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
         </div>
         <aside className="sticky-aside">
           <section className="content-card">
-            <span className="section-kicker">СОГЛАСОВАННАЯ СТОИМОСТЬ</span>
+            <span className="section-kicker">{p.agreedKicker}</span>
             <div className="big-price">{euro(order.price)}</div>
             <div className="payment-note">
               <Handshake size={18} />
-              <span>Наличными при личной встрече</span>
+              <span>{p.cash}</span>
             </div>
             <div className="price-divider" />
-            <h3>Ваши контакты</h3>
+            <h3>{p.contacts}</h3>
             <div className="contact-block">
               <span className="mini-avatar">{order.providerName[0]}</span>
               <div>
                 <strong>{order.providerName}</strong>
-                <span>Исполнитель</span>
+                <span>{t.roles.provider}</span>
                 <p>{order.providerContact}</p>
               </div>
             </div>
@@ -1004,7 +1020,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
               <span className="mini-avatar">{order.customerName[0]}</span>
               <div>
                 <strong>{order.customerName}</strong>
-                <span>Заказчик</span>
+                <span>{t.roles.customer}</span>
                 <p>{order.customerContact}</p>
               </div>
             </div>
@@ -1016,16 +1032,16 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
                   onClick={() => setIncidentOpen(true)}
                 >
                   <CircleAlert size={16} />
-                  Проблема с заказом
+                  {p.problem}
                 </button>
               )}
             <p className="muted small">
-              Контакты видны только участникам заказа и арбитру.
+              {p.contactsNote}
             </p>
           </section>
           <div className="aside-care">
             <ShieldCheck size={23} />
-            <p>Если что-то пошло не так, мы поможем разобраться.</p>
+            <p>{p.care}</p>
           </div>
         </aside>
       </div>
@@ -1036,7 +1052,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
           onSuccess={() => {
             setIncidentOpen(false);
             refresh();
-            toast("Спор открыт. Арбитр и исполнитель получили уведомления.");
+            toast(p.disputeOpened);
           }}
         />
       )}
@@ -1053,16 +1069,17 @@ function IncidentModal({
   onClose: () => void;
   onSuccess: () => void;
 }) {
+  const { t } = useI18n();
+  const p = t.pg;
   const mutation = useMutation({
     mutationFn: (body: FormData) =>
       api(`/orders/${orderId}/incident`, { method: "POST", body }),
     onSuccess,
   });
   return (
-    <Modal title="Поможем разобраться" onClose={onClose}>
+    <Modal title={p.incidentTitle} onClose={onClose}>
       <p className="modal-description">
-        Опишите, что произошло. Исполнитель и арбитр получат уведомление, а
-        заказ перейдёт в статус «Открыт спор».
+        {p.incidentText}
       </p>
       <form
         className="form-stack"
@@ -1071,19 +1088,19 @@ function IncidentModal({
           mutation.mutate(new FormData(e.currentTarget));
         }}
       >
-        <Field label="Что пошло не так">
+        <Field label={p.whatWrong}>
           <textarea
             name="description"
             required
             minLength={15}
             maxLength={5000}
             rows={5}
-            placeholder="Что ожидали получить, что получили, как хотели бы решить вопрос…"
+            placeholder={p.whatWrongExample}
           />
         </Field>
         <Field
-          label="Фото, если есть"
-          hint="JPG, PNG или WebP, до 5 МБ. Видно только участникам и арбитру."
+          label={p.photo}
+          hint={p.photoHint}
         >
           <input
             name="evidence"
@@ -1093,7 +1110,7 @@ function IncidentModal({
         </Field>
         <FormError message={mutation.error?.message} />
         <button className="button primary full" disabled={mutation.isPending}>
-          {mutation.isPending ? "Отправляем…" : "Открыть спор"}
+          {mutation.isPending ? p.sending : p.openDispute}
           <ShieldCheck size={17} />
         </button>
       </form>
@@ -1112,6 +1129,8 @@ function ResolveForm({
 }) {
   const [decision, setDecision] = useState("refund");
   const toast = useToast();
+  const { t } = useI18n();
+  const p = t.pg;
   const mutation = useMutation({
     mutationFn: (f: FormData) =>
       api(`/incidents/${incident.id}/resolve`, {
@@ -1129,7 +1148,7 @@ function ResolveForm({
       }),
     onSuccess: () => {
       onSuccess();
-      toast("Решение зафиксировано, стороны уведомлены.");
+      toast(p.resolved);
     },
   });
   return (
@@ -1140,16 +1159,16 @@ function ResolveForm({
         mutation.mutate(new FormData(e.currentTarget));
       }}
     >
-      <h3>Решение арбитра</h3>
-      <Field label="Результат">
+      <h3>{p.arbiterDecision}</h3>
+      <Field label={p.result}>
         <select value={decision} onChange={(e) => setDecision(e.target.value)}>
-          <option value="refund">Полный возврат</option>
-          <option value="partial">Частичный возврат</option>
-          <option value="rejected">Отклонить жалобу</option>
+          <option value="refund">{p.fullRefund}</option>
+          <option value="partial">{p.partialRefund}</option>
+          <option value="rejected">{p.reject}</option>
         </select>
       </Field>
       {decision === "partial" && (
-        <Field label="Сумма возврата, €">
+        <Field label={p.refundAmount}>
           <input
             name="refundAmount"
             type="number"
@@ -1160,30 +1179,29 @@ function ResolveForm({
           />
         </Field>
       )}
-      <Field label="Комментарий к решению">
+      <Field label={p.comment}>
         <textarea
           name="resolution"
           minLength={15}
           maxLength={3000}
           rows={3}
           required
-          placeholder="На основании чего принято решение и что должны сделать стороны…"
+          placeholder={p.commentExample}
         />
       </Field>
-      <Field label="Ответственная сторона">
+      <Field label={p.guilty}>
         <select name="guilty">
-          <option value="none">Рейтинг не меняется</option>
-          <option value="provider">Исполнитель · рейтинг −0,2</option>
-          <option value="customer">Заказчик · рейтинг −0,2</option>
+          <option value="none">{p.guiltyNone}</option>
+          <option value="provider">{p.guiltyProvider}</option>
+          <option value="customer">{p.guiltyCustomer}</option>
         </select>
       </Field>
       <p className="muted small">
-        Решение закрывает спор. Перевод средств стороны выполняют
-        самостоятельно.
+        {p.closesDispute}
       </p>
       <FormError message={mutation.error?.message} />
       <button className="button dark" disabled={mutation.isPending}>
-        Зафиксировать решение
+        {p.fixDecision}
         <CheckCheck size={17} />
       </button>
     </form>

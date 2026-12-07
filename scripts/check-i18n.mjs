@@ -5,26 +5,35 @@ import { join } from "node:path";
 const CYRILLIC = /[\u0400-\u04FF]/; // диапазон русских (и вообще кириллических) букв
 const problems = [];
 
-// Обходим папку src рекурсивно и проверяем .ts/.tsx/.html
-function walk(dir) {
-  for (const name of readdirSync(dir)) {
-    const path = join(dir, name);
+// Обходим папку src рекурсивно (и отдельные файлы) и проверяем .ts/.tsx/.html
+function walk(target) {
+  const paths = statSync(target).isDirectory()
+    ? readdirSync(target).map((name) => join(target, name))
+    : [target];
+  for (const path of paths) {
     if (statSync(path).isDirectory()) walk(path);
-    else if (/\.(tsx?|html)$/.test(name)) {
+    else if (/\.(tsx?|html)$/.test(path)) {
       readFileSync(path, "utf8")
         .split("\n")
         .forEach((line, i) => {
-                    const isComment = /^\s*(\/\/|\/\*|\*)/.test(line); // строка-комментарий: //, /* или *
+          const isComment = /^\s*(\/\/|\/\*|\*)/.test(line); // строка-комментарий: //, /* или *
           if (!isComment && CYRILLIC.test(line)) problems.push(`${path}:${i + 1}  ${line.trim()}`);
         });
     }
   }
 }
 walk("src");
+walk("index.html");
 
-// Сверяем ключи языков с ru.json
+// Сверяем ключи языков с ru.json, включая вложенные разделы ("operator.title")
+const flatten = (obj, prefix = "") =>
+  Object.entries(obj).flatMap(([k, v]) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? flatten(v, `${prefix}${k}.`)
+      : [`${prefix}${k}`],
+  );
 const keys = (lang) =>
-  Object.keys(JSON.parse(readFileSync(`locales/${lang}.json`, "utf8"))).sort();
+  flatten(JSON.parse(readFileSync(`locales/${lang}.json`, "utf8"))).sort();
 const ruKeys = keys("ru");
 for (const lang of ["en", "sr"]) {
   const other = keys(lang);

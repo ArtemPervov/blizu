@@ -51,35 +51,49 @@ export async function api<T = Record<string, unknown>>(
 }
 export const json = (data: unknown) => JSON.stringify(data);
 export const euro = (value: number) =>
-  new Intl.NumberFormat("ru-RU", {
+  new Intl.NumberFormat(locale(), {
     style: "currency",
     currency: "EUR",
     maximumFractionDigits: 0,
   }).format(value);
 export const date = (value: string) =>
-  new Intl.DateTimeFormat("ru-RU", {
+  new Intl.DateTimeFormat(locale(), {
     day: "numeric",
     month: "short",
     hour: "2-digit",
     minute: "2-digit",
   }).format(new Date(value));
-export const plural = (n: number, forms: [string, string, string]) =>
-  forms[
-    n % 100 >= 11 && n % 100 <= 14
-      ? 2
-      : n % 10 === 1
-        ? 0
-        : n % 10 >= 2 && n % 10 <= 4
-          ? 1
-          : 2
-  ];
-type Language = "ru" | "en" | "sr";
+// Формы слова из словаря: [одна, несколько (2–4), много]. Какую взять, решает
+// Intl.PluralRules по правилам текущего языка (в английском форм всего две).
+export const plural = (n: number, forms: readonly string[]) => {
+  const rule = new Intl.PluralRules(locale()).select(n);
+  return forms[rule === "one" ? 0 : rule === "few" ? 1 : 2] ?? forms[0];
+};
+export type Language = "ru" | "en" | "sr";
 const dictionary = { ru, en, sr };
-type Key = keyof typeof ru;
+type Dict = typeof ru;
 // Текущий язык для кода вне компонентов (его обновляет I18nProvider)
 let currentLanguage: Language = "ru";
+const LOCALES: Record<Language, string> = {
+  ru: "ru-RU",
+  en: "en-GB",
+  sr: "sr-Latn-ME",
+};
+// Локаль для дат, чисел и цен: «12 дек.» / «12 Dec» / «12. dec»
+export const locale = () => LOCALES[currentLanguage];
+// Весь словарь текущего языка — для кода вне компонентов
+export const dict = (): Dict => dictionary[currentLanguage];
 // Текст по ключу там, где нельзя вызвать useI18n: api(), toast, обычные функции
-export const tr = (key: Key) => dictionary[currentLanguage][key];
+export const tr = <K extends keyof Dict>(key: K): Dict[K] => dict()[key];
+// Название категории на текущем языке (переводы лежат в shared/types: name/en/sr)
+export const categoryLabel = (
+  category: { name: string; en: string; sr: string } | undefined,
+) =>
+  !category
+    ? undefined
+    : currentLanguage === "ru"
+      ? category.name
+      : category[currentLanguage];
 // Подставляет значения в шаблон: fmt("Ваш город: {city}", { city: "Бар" })
 export const fmt = (text: string, params: Record<string, string | number>) =>
   text.replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? ""));

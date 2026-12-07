@@ -12,8 +12,16 @@ import {
   UserRound,
   Wrench,
 } from "lucide-react";
-import { CATEGORIES, CITIES, type Listing } from "../shared/types";
-import { api, json, useAuth, useToast } from "./lib";
+import {
+  ALL_CITIES,
+  CATEGORIES,
+  CITIES,
+  DEFAULT_CITY,
+  ORIGINS,
+  UNITS,
+  type Listing,
+} from "../shared/types";
+import { api, categoryLabel, json, useAuth, useI18n, useToast } from "./lib";
 import { Field, FormError, Modal } from "./components/ui";
 
 export type CreateKind = "request" | "delivery" | "listing";
@@ -45,6 +53,8 @@ export function AuthModal({
   const [pending, setPending] = useState(false);
   const auth = useAuth();
   const qc = useQueryClient();
+  const { t } = useI18n();
+  const a = t.auth;
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
@@ -71,13 +81,13 @@ export function AuthModal({
   }
   return (
     <Modal
-      title={mode === "login" ? "С возвращением" : "Будем ближе"}
+      title={mode === "login" ? a.welcomeBack : a.join}
       onClose={onClose}
     >
       <p className="modal-description">
         {mode === "login"
-          ? "Ваши заказы, любимые мастера и полезные находки — здесь."
-          : "Присоединяйтесь к своим людям в Черногории."}
+          ? a.loginIntro
+          : a.registerIntro}
       </p>
       <div className="segmented">
         <button
@@ -88,7 +98,7 @@ export function AuthModal({
             setError("");
           }}
         >
-          Войти
+          {t.login}
         </button>
         <button
           className={mode === "register" ? "active" : ""}
@@ -98,47 +108,47 @@ export function AuthModal({
             setError("");
           }}
         >
-          Создать аккаунт
+          {a.createAccount}
         </button>
       </div>
       <form className="form-stack" onSubmit={submit}>
         {mode === "register" && (
           <>
-            <Field label="Как к вам обращаться">
+            <Field label={a.name}>
               <input
                 name="name"
                 required
                 minLength={2}
                 maxLength={80}
                 autoComplete="name"
-                placeholder="Ваше имя"
+                placeholder={a.namePlaceholder}
               />
             </Field>
             <div className="form-row">
-              <Field label="Ваш город">
-                <select name="city" defaultValue="Будва">
+              <Field label={a.city}>
+                <select name="city" defaultValue={DEFAULT_CITY}>
                   {CITIES.map((c) => (
                     <option key={c}>{c}</option>
                   ))}
                 </select>
               </Field>
-              <Field label="Я здесь, чтобы…">
+              <Field label={a.purpose}>
                 <select name="role">
-                  <option value="customer">Находить и заказывать</option>
-                  <option value="provider">Предлагать услуги и товары</option>
+                  <option value="customer">{a.purposeCustomer}</option>
+                  <option value="provider">{a.purposeProvider}</option>
                 </select>
               </Field>
             </div>
             <Field
-              label="Контакт для связи"
-              hint="Будет доступен только второй стороне после согласования заказа."
+              label={a.contact}
+              hint={a.contactHint}
             >
               <input
                 name="contact"
                 required
                 minLength={3}
                 maxLength={150}
-                placeholder="Телефон или @telegram"
+                placeholder={a.contactPlaceholder}
                 autoComplete="tel"
               />
             </Field>
@@ -155,8 +165,8 @@ export function AuthModal({
           />
         </Field>
         <Field
-          label="Пароль"
-          hint={mode === "register" ? "Не меньше 10 символов." : undefined}
+          label={a.password}
+          hint={mode === "register" ? a.passwordHint : undefined}
         >
           <input
             name="password"
@@ -167,28 +177,28 @@ export function AuthModal({
             autoComplete={
               mode === "register" ? "new-password" : "current-password"
             }
-            placeholder="Ваш пароль"
+            placeholder={a.passwordPlaceholder}
           />
         </Field>
         <FormError message={error} />
         <button className="button primary full" disabled={pending}>
           {pending
-            ? "Подождите…"
+            ? a.wait
             : mode === "login"
-              ? "Войти в аккаунт"
-              : "Создать аккаунт"}
+              ? a.loginAccount
+              : a.createAccount}
           <ArrowRight size={17} />
         </button>
       </form>
       {demo && (
         <div className="demo-login">
-          <span>ПОЗНАКОМИТЬСЯ БЕЗ РЕГИСТРАЦИИ</span>
+          <span>{a.demoKicker}</span>
           <div>
             {[
-              ["customer", "Заказчик", UserRound],
-              ["provider", "Мастер", Wrench],
-              ["arbiter", "Арбитр", ShieldCheck],
-              ["operator", "Оператор", BriefcaseBusiness],
+              ["customer", t.roles.customer, UserRound],
+              ["provider", a.demoProvider, Wrench],
+              ["arbiter", t.roles.arbiter, ShieldCheck],
+              ["operator", t.roles.operator, BriefcaseBusiness],
             ].map(([role, name, Icon]) => {
               const I = Icon as typeof UserRound;
               return (
@@ -214,7 +224,7 @@ export function AuthModal({
               );
             })}
           </div>
-          <small>Демонстрационные аккаунты и вымышленные данные.</small>
+          <small>{a.demoNote}</small>
         </div>
       )}
     </Modal>
@@ -231,6 +241,8 @@ export function CreateModal({
   onClose: () => void;
 }) {
   const { user } = useAuth();
+  const { t } = useI18n();
+  const c = t.createForm;
   const [kind, setKind] = useState(initialKind);
   const draftKey = `blizu.draft.${user?.id}.${preset?.id ?? preset?.productUrl ?? "new"}`;
   const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>(
@@ -288,8 +300,8 @@ export function CreateModal({
       );
       toast(
         kind === "listing"
-          ? "Предложение опубликовано"
-          : "Заявка создана. Ждём первые отклики!",
+          ? c.published
+          : c.requestCreated,
       );
     },
   });
@@ -301,17 +313,17 @@ export function CreateModal({
     <Modal
       title={
         kind === "delivery"
-          ? "Доставим то, чего не хватает"
+          ? c.titleDelivery
           : kind === "listing"
-            ? "Ваше предложение"
-            : "Что нужно сделать?"
+            ? c.titleListing
+            : c.titleRequest
       }
       onClose={onClose}
     >
       <p className="modal-description">
         {kind === "delivery"
-          ? "Добавьте ссылку — логисты рассчитают итоговую стоимость и сроки."
-          : "Расскажите чуть подробнее, чтобы быстрее найти своих людей."}
+          ? c.introDelivery
+          : c.introOther}
       </p>
       <div className="create-tabs">
         <button
@@ -327,7 +339,7 @@ export function CreateModal({
           }}
         >
           <Wrench size={16} />
-          Заявка
+          {c.tabRequest}
         </button>
         <button
           disabled={mutation.isPending}
@@ -339,7 +351,7 @@ export function CreateModal({
           }}
         >
           <Package size={16} />
-          Доставка
+          {c.tabDelivery}
         </button>
         {user?.role === "provider" && (
           <button
@@ -355,7 +367,7 @@ export function CreateModal({
             }}
           >
             <BriefcaseBusiness size={16} />
-            Предложение
+            {c.tabListing}
           </button>
         )}
       </div>
@@ -377,12 +389,12 @@ export function CreateModal({
         {drafts[kind] && (
           <p className="draft-note">
             <Check size={15} />
-            Черновик сохранён в этой вкладке
+            {c.draftSaved}
           </p>
         )}
         <Field
           label={
-            kind === "listing" ? "Название предложения" : "Коротко о задаче"
+            kind === "listing" ? c.listingName : c.taskShort
           }
         >
           <input
@@ -393,14 +405,14 @@ export function CreateModal({
             defaultValue={draft.title ?? preset?.title ?? ""}
             placeholder={
               kind === "delivery"
-                ? "Например, доставить кофемашину из Европы"
-                : "Например, починить кондиционер в Шушани"
+                ? c.deliveryExample
+                : c.taskExample
             }
           />
         </Field>
         {kind === "delivery" && (
           <>
-            <Field label="Ссылка на товар">
+            <Field label={c.productUrl}>
               <div className="input-with-icon">
                 <Link2 size={17} />
                 <input
@@ -410,19 +422,22 @@ export function CreateModal({
                   type="url"
                   pattern="https?://.*"
                   maxLength={2000}
-                  placeholder="https://магазин.ру/товар"
+                  placeholder={c.urlExample}
                 />
               </div>
             </Field>
-            <Field label="Откуда доставить">
+            <Field label={c.originLabel}>
               <select
                 name="origin"
-                defaultValue={draft.origin ?? preset?.origin ?? "Россия"}
+                defaultValue={draft.origin ?? preset?.origin ?? ORIGINS.russia}
               >
-                <option>Россия</option>
-                <option>Китай</option>
-                <option>Европа</option>
-                <option>Другая страна</option>
+                {(Object.keys(ORIGINS) as (keyof typeof ORIGINS)[]).map(
+                  (key) => (
+                    <option key={key} value={ORIGINS[key]}>
+                      {t.deliveryPage.origins[key]}
+                    </option>
+                  ),
+                )}
               </select>
             </Field>
           </>
@@ -430,8 +445,8 @@ export function CreateModal({
         <Field
           label={
             kind === "listing"
-              ? "Расскажите о своём предложении"
-              : "Подробности"
+              ? c.aboutListing
+              : c.details
           }
         >
           <textarea
@@ -443,14 +458,14 @@ export function CreateModal({
             rows={4}
             placeholder={
               kind === "delivery"
-                ? "Что за товар, вес и размеры, удобный способ получения…"
-                : "Что нужно сделать, когда удобно, что важно учесть…"
+                ? c.deliveryDetails
+                : c.taskDetails
             }
           />
         </Field>
         <div className="form-row">
           {kind !== "delivery" && (
-            <Field label="Категория">
+            <Field label={c.category}>
               <select
                 name="category"
                 value={selectedCategory}
@@ -458,18 +473,18 @@ export function CreateModal({
               >
                 {CATEGORIES.filter((c) => c.id !== "all").map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name}
+                    {categoryLabel(c)}
                   </option>
                 ))}
               </select>
             </Field>
           )}
-          <Field label="Город">
+          <Field label={c.city}>
             <select
               name="city"
-              defaultValue={draft.city ?? preset?.city ?? user?.city ?? "Будва"}
+              defaultValue={draft.city ?? preset?.city ?? user?.city ?? DEFAULT_CITY}
             >
-              {CITIES.filter((c) => c !== "Вся Черногория").map((c) => (
+              {CITIES.filter((c) => c !== ALL_CITIES).map((c) => (
                 <option key={c}>{c}</option>
               ))}
             </select>
@@ -477,11 +492,11 @@ export function CreateModal({
         </div>
         <div className="form-row">
           <Field
-            label={kind === "listing" ? "Стоимость от, €" : "Бюджет, €"}
+            label={kind === "listing" ? c.priceFrom : c.budget}
             hint={
               kind === "listing"
                 ? undefined
-                : "Можно оставить 0 — обсудите в откликах."
+                : c.budgetHint
             }
           >
             <input
@@ -496,18 +511,17 @@ export function CreateModal({
                 ""
               }
               required={kind === "listing"}
-              placeholder="По договорённости"
+              placeholder={c.negotiable}
             />
           </Field>
           {kind === "listing" && (
-            <Field label="За что">
-              <select name="unit" defaultValue={draft.unit ?? "услуга"}>
-                <option value="услуга">За услугу</option>
-                <option value="час">За час</option>
-                <option value="порция">За порцию</option>
-                <option value="товар">За товар</option>
-                <option value="кг">За кг</option>
-                <option value="консультация">За консультацию</option>
+            <Field label={c.per}>
+              <select name="unit" defaultValue={draft.unit ?? UNITS.service}>
+                {(Object.keys(UNITS) as (keyof typeof UNITS)[]).map((key) => (
+                  <option key={key} value={UNITS[key]}>
+                    {t.units[key]}
+                  </option>
+                ))}
               </select>
             </Field>
           )}
@@ -515,17 +529,16 @@ export function CreateModal({
         <div className="form-note">
           <ShieldCheck size={19} />
           <p>
-            Цена и сроки согласовываются до начала работы. Оплата — напрямую
-            между сторонами, наличными при встрече.
+            {c.note}
           </p>
         </div>
         <FormError message={mutation.error?.message} />
         <button className="button primary full" disabled={mutation.isPending}>
           {mutation.isPending
-            ? "Публикуем…"
+            ? c.publishing
             : kind === "listing"
-              ? "Опубликовать предложение"
-              : "Создать заявку"}
+              ? c.publish
+              : t.newRequest}
           <Plus size={18} />
         </button>
       </form>

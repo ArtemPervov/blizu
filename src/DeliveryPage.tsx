@@ -13,53 +13,20 @@ import {
 import type { CreateAction } from "./App";
 import { Accordion } from "./components/Accordion";
 import { BrandIllustration } from "./components/BrandIllustration";
+import { useI18n } from "./lib";
+import { ORIGINS } from "../shared/types";
 
 const ParticleScene = lazy(() => import("./components/Particles"));
 
-const steps = [
-  {
-    icon: Link2,
-    title: "Расскажите о покупке",
-    text: "Ссылка на товар, страна отправления и город получения.",
-  },
-  {
-    icon: Handshake,
-    title: "Сравните предложения",
-    text: "Логисты предложат цену и срок. Вы выбираете подходящие условия.",
-  },
-  {
-    icon: Truck,
-    title: "Следите за доставкой",
-    text: "Переписка и история статусов сохранятся в одном заказе.",
-  },
-  {
-    icon: Check,
-    title: "Подтвердите получение",
-    text: "Проверьте покупку и завершите заказ. Оплата — напрямую логисту.",
-  },
-];
-const answers = [
-  [
-    "Как узнать стоимость?",
-    "Создайте заявку со ссылкой на товар. Логисты пришлют свои предложения с ценой и сроками. До выбора отклика заказ не создаётся.",
-  ],
-  [
-    "Можно ли обсудить детали с логистом?",
-    "В отклике логист описывает условия. После выбора предложения в заказе доступны контакты исполнителя и общая переписка.",
-  ],
-  [
-    "Как проходит оплата?",
-    "Вы рассчитываетесь напрямую с логистом. Заранее согласуйте способ и порядок оплаты: сервис не принимает и не хранит деньги.",
-  ],
-  [
-    "Что делать, если возникла проблема?",
-    "Откройте спор из заказа, опишите ситуацию и приложите фотографии. Арбитру будет доступна история заказа и переписки.",
-  ],
-];
+const STEP_ICONS = [Link2, Handshake, Truck, Check];
+
+type OriginKey = keyof typeof ORIGINS;
 
 export function DeliveryPage({ create }: { create: CreateAction }) {
+  const { t } = useI18n();
+  const d = t.deliveryPage;
   const [productUrl, setProductUrl] = useState("");
-  const [origin, setOrigin] = useState("Европа");
+  const [origin, setOrigin] = useState<string>(ORIGINS.europe);
   const [error, setError] = useState("");
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -69,36 +36,34 @@ export function DeliveryPage({ create }: { create: CreateAction }) {
       setError("");
       create("delivery", { productUrl: url.href, origin });
     } catch {
-      setError(
-        "Добавьте ссылку на товар, начинающуюся с https:// или http://.",
-      );
+      setError(d.urlError);
     }
   }
   return (
     <div className="page-shell delivery-page refined-page">
       <div className="page-breadcrumb">
-        <Link to="/">Главная</Link>
+        <Link to="/">{t.home}</Link>
         <span>/</span>
-        <span>Доставка</span>
+        <span>{t.delivery}</span>
       </div>
       <section className="delivery-intro" aria-labelledby="delivery-title">
         <div className="delivery-intro-copy">
-          <span className="section-kicker">ИЗ ДРУГИХ СТРАН — К ВАМ ДОМОЙ</span>
+          <span className="section-kicker">{d.kicker}</span>
           <h1 id="delivery-title">
-            Важное —<br />
-            <em>ближе, чем кажется.</em>
+            {d.title1}
+            <br />
+            <em>{d.title2}</em>
           </h1>
           <p>
-            Любимая вещь из России, Китая или Европы. Найдите логиста, сравните
-            условия и договоритесь о доставке в Черногорию.
+            {d.intro}
           </p>
           <form
             className="delivery-quote glass-panel"
             onSubmit={submit}
-            aria-label="Заявка на доставку"
+            aria-label={d.form}
           >
             <label className="quote-url">
-              <span>Что хотите доставить?</span>
+              <span>{d.what}</span>
               <div>
                 <Link2 size={18} />
                 <input
@@ -111,8 +76,8 @@ export function DeliveryPage({ create }: { create: CreateAction }) {
                     setProductUrl(e.target.value);
                     setError("");
                   }}
-                  placeholder="Вставьте ссылку на товар"
-                  aria-label="Ссылка на покупку"
+                  placeholder={d.urlPlaceholder}
+                  aria-label={d.urlLabel}
                   aria-describedby={error ? "quote-error" : "quote-help"}
                   aria-invalid={!!error}
                 />
@@ -120,20 +85,21 @@ export function DeliveryPage({ create }: { create: CreateAction }) {
             </label>
             <div className="quote-bottom">
               <label>
-                <span>Откуда</span>
+                <span>{d.from}</span>
                 <select
-                  aria-label="Страна отправления"
+                  aria-label={d.originLabel}
                   value={origin}
                   onChange={(e) => setOrigin(e.target.value)}
                 >
-                  <option>Россия</option>
-                  <option>Китай</option>
-                  <option>Европа</option>
-                  <option>Другая страна</option>
+                  {(Object.keys(ORIGINS) as OriginKey[]).map((key) => (
+                    <option key={key} value={ORIGINS[key]}>
+                      {d.origins[key]}
+                    </option>
+                  ))}
                 </select>
               </label>
               <button className="button primary" type="submit">
-                Получить предложения
+                {d.submit}
                 <ArrowRight size={17} />
               </button>
             </div>
@@ -145,15 +111,15 @@ export function DeliveryPage({ create }: { create: CreateAction }) {
           </form>
           <p className="quote-help" id="quote-help">
             <ShieldCheck size={14} />
-            Сначала условия и цена. Затем — ваше решение.
+            {d.help}
           </p>
         </div>
         <div
           className="delivery-visual"
-          aria-label="Доставка из России, Китая и Европы в Черногорию"
+          aria-label={d.visual}
         >
           <div className="delivery-visual-heading">
-            <span className="tiny-label">ДАЛЬШЕ — ТОЛЬКО ПУТЬ</span>
+            <span className="tiny-label">{d.visualKicker}</span>
             <span>RU · CN · EU → ME</span>
           </div>
           <div className="parcel-art refined-parcel" aria-hidden="true">
@@ -172,14 +138,14 @@ export function DeliveryPage({ create }: { create: CreateAction }) {
               <Package size={21} strokeWidth={1.4} />
             </span>
             <div>
-              <small>ТОЧКА НАЗНАЧЕНИЯ</small>
-              <strong>Черногория</strong>
+              <small>{d.destination}</small>
+              <strong>{d.montenegro}</strong>
             </div>
             <span className="destination-line" />
             <ArrowUpRight size={20} />
           </div>
           <p className="delivery-visual-caption">
-            От покупки до получения — в одном заказе
+            {d.caption}
           </p>
         </div>
       </section>
@@ -189,16 +155,18 @@ export function DeliveryPage({ create }: { create: CreateAction }) {
       >
         <div className="refined-section-heading">
           <div>
-            <span className="section-kicker">БЕЗ ЛИШНИХ СЛОЖНОСТЕЙ</span>
-            <h2 id="delivery-process-title">Четыре простых шага</h2>
+            <span className="section-kicker">{d.processKicker}</span>
+            <h2 id="delivery-process-title">{d.processTitle}</h2>
           </div>
           <Link className="quiet-link" to="/orders?kind=delivery">
-            Мои доставки
+            {d.myDeliveries}
             <ArrowUpRight size={16} />
           </Link>
         </div>
         <div className="delivery-process-grid">
-          {steps.map(({ icon: Icon, title, text }, i) => (
+          {d.steps.map(({ title, text }, i) => {
+            const Icon = STEP_ICONS[i];
+            return (
             <div className="process-item" key={title}>
               <div className="process-item-top">
                 <Icon size={23} strokeWidth={1.4} />
@@ -207,7 +175,8 @@ export function DeliveryPage({ create }: { create: CreateAction }) {
               <h3>{title}</h3>
               <p>{text}</p>
             </div>
-          ))}
+            );
+          })}
         </div>
       </section>
       <section
@@ -215,19 +184,19 @@ export function DeliveryPage({ create }: { create: CreateAction }) {
         aria-labelledby="delivery-answers-title"
       >
         <div>
-          <span className="section-kicker">ПОЛЕЗНО ЗНАТЬ ЗАРАНЕЕ</span>
+          <span className="section-kicker">{d.answersKicker}</span>
           <h2 id="delivery-answers-title">
-            Всё начинается
+            {d.answersTitle1}
             <br />
-            <em>с ясности.</em>
+            <em>{d.answersTitle2}</em>
           </h2>
-          <p>Чтобы вы чувствовали себя спокойно на каждом этапе.</p>
+          <p>{d.answersText}</p>
           <BrandIllustration kind="route" />
         </div>
         <div className="answer-list">
-          {answers.map(([question, answer]) => (
-            <Accordion key={question} title={question}>
-              <p>{answer}</p>
+          {d.answers.map(({ q, a }) => (
+            <Accordion key={q} title={q}>
+              <p>{a}</p>
             </Accordion>
           ))}
         </div>

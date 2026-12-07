@@ -25,7 +25,12 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { CITIES, type Listing, type Notification } from "../shared/types";
+import {
+  ALL_CITIES,
+  CITIES,
+  type Listing,
+  type Notification,
+} from "../shared/types";
 import { api, json, useAuth, useI18n, useToast } from "./lib";
 import {
   Brand,
@@ -69,7 +74,7 @@ export default function App() {
   const [userMenu, setUserMenu] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [city, setCityState] = useState("Вся Черногория");
+  const [city, setCityState] = useState<string>(ALL_CITIES);
   const setCity = (value: string) => {
     setCityState(value);
     if (location.pathname === "/") {
@@ -88,7 +93,7 @@ export default function App() {
     setCityState(
       selected && CITIES.some((item) => item === selected)
         ? selected
-        : "Вся Черногория",
+        : ALL_CITIES,
     );
   }, [location.pathname, location.search]);
   const intent = useRef<(() => void) | null>(null);
@@ -144,17 +149,17 @@ export default function App() {
   return (
     <>
       <a className="skip-link" href="#main-content">
-        Перейти к содержимому
+        {t.app.skip}
       </a>
       <header className="site-header">
         <div className="header-inner">
           <Brand />
-          <nav className="desktop-nav" aria-label="Основная навигация">
+          <nav className="desktop-nav" aria-label={t.app.mainNav}>
             <NavLink to="/" end>
               {t.services}
             </NavLink>
             <NavLink to="/requests">
-              {language === "ru" ? "Заявки" : t.requests}
+              {t.app.navRequests}
             </NavLink>
             <NavLink to="/delivery">{t.delivery}</NavLink>
           </nav>
@@ -163,7 +168,7 @@ export default function App() {
             <label className="language-control">
               <Globe2 size={15} />
               <select
-                aria-label="Язык интерфейса"
+                aria-label={t.app.language}
                 value={language}
                 onChange={(e) => setLanguage(e.target.value as typeof language)}
               >
@@ -176,7 +181,7 @@ export default function App() {
               <Link
                 className="header-favorites icon-button"
                 to="/favorites"
-                aria-label="Избранное"
+                aria-label={t.favorites}
               >
                 <Heart size={20} />
               </Link>
@@ -184,7 +189,7 @@ export default function App() {
                 <>
                   <button
                     className="icon-button notifications-button"
-                    aria-label="Уведомления"
+                    aria-label={t.app.notifications}
                     aria-expanded={notificationsOpen}
                     onClick={() => {
                       setNotificationsOpen((v) => !v);
@@ -207,7 +212,7 @@ export default function App() {
                   </button>
                   <button
                     className="avatar-button"
-                    aria-label="Меню аккаунта"
+                    aria-label={t.app.accountMenu}
                     aria-expanded={userMenu}
                     onClick={() => {
                       setUserMenu((v) => !v);
@@ -221,26 +226,26 @@ export default function App() {
                       <strong>{user.name}</strong>
                       <small>
                         {user.isOperator
-                          ? "Оператор"
+                          ? t.roles.operator
                           : user.role === "arbiter"
-                            ? "Арбитр"
+                            ? t.roles.arbiter
                             : user.role === "provider"
-                              ? "Исполнитель"
-                              : "Заказчик"}
+                              ? t.roles.provider
+                              : t.roles.customer}
                       </small>
                       <Link to="/dashboard">
                         <UserRound size={16} />
-                        Личный кабинет
+                        {t.app.dashboard}
                       </Link>
                       {user.isOperator && (
                         <Link to="/operator">
                           <ShieldCheck size={16} />
-                          Панель оператора
+                          {t.app.operatorPanel}
                         </Link>
                       )}
                       <Link to="/orders">
                         <Package size={16} />
-                        Мои заказы
+                        {t.app.myOrders}
                       </Link>
                       <Link to="/favorites">
                         <Heart size={16} />
@@ -251,11 +256,11 @@ export default function App() {
                           await logout();
                           setUserMenu(false);
                           navigate("/");
-                          toast("Вы вышли из аккаунта");
+                          toast(t.app.loggedOut);
                         }}
                       >
                         <LogOut size={16} />
-                        Выйти
+                        {t.app.logout}
                       </button>
                     </div>
                   )}
@@ -263,7 +268,7 @@ export default function App() {
                     <div className="dropdown notifications-dropdown">
                       <strong>
                         <BrandSpark />
-                        Уведомления
+                        {t.app.notifications}
                       </strong>
                       {notifications?.items.length ? (
                         notifications.items.map((n) => (
@@ -277,7 +282,7 @@ export default function App() {
                         ))
                       ) : (
                         <p className="muted">
-                          Здесь появятся отклики и новости ваших заказов.
+                          {t.app.noNotifications}
                         </p>
                       )}
                     </div>
@@ -300,11 +305,11 @@ export default function App() {
               }
             >
               <Plus size={18} />
-              {user?.role === "provider" ? "Добавить услугу" : "Создать заявку"}
+              {user?.role === "provider" ? t.app.addService : t.newRequest}
             </button>
             <button
               className="icon-button mobile-toggle"
-              aria-label="Открыть меню"
+              aria-label={t.app.openMenu}
               aria-expanded={mobileOpen}
               onClick={() => setMobileOpen((v) => !v)}
             >
@@ -317,13 +322,13 @@ export default function App() {
             <NavLink to="/">{t.services}</NavLink>
             <NavLink to="/requests">{t.requests}</NavLink>
             <NavLink to="/delivery">{t.delivery}</NavLink>
-            <NavLink to="/dashboard">Личный кабинет</NavLink>
-            <NavLink to="/orders">Мои заказы</NavLink>
+            <NavLink to="/dashboard">{t.app.dashboard}</NavLink>
+            <NavLink to="/orders">{t.app.myOrders}</NavLink>
             {user?.isOperator && (
-              <NavLink to="/operator">Панель оператора</NavLink>
+              <NavLink to="/operator">{t.app.operatorPanel}</NavLink>
             )}
             <button onClick={() => createAction("request")}>
-              Создать заявку
+              {t.newRequest}
             </button>
           </nav>
         )}
@@ -400,11 +405,11 @@ export default function App() {
             element={
               <div className="page-shell">
                 <Empty
-                  title="Такой страницы нет"
-                  description="Но рядом наверняка найдётся что-то полезное."
+                  title={t.app.notFound}
+                  description={t.app.notFoundHint}
                 >
                   <Link className="button primary" to="/">
-                    На главную
+                    {t.app.toHome}
                   </Link>
                 </Empty>
               </div>
@@ -412,26 +417,26 @@ export default function App() {
           />
         </Routes>
       </main>
-      <nav className="bottom-navigation" aria-label="Мобильная навигация">
+      <nav className="bottom-navigation" aria-label={t.app.mobileNav}>
         <NavLink to="/" end>
           <House size={20} />
-          <span>Главная</span>
+          <span>{t.home}</span>
         </NavLink>
         <NavLink to="/requests">
           <MessageCircle size={20} />
-          <span>Заявки</span>
+          <span>{t.app.requestsTab}</span>
         </NavLink>
         <button onClick={() => createAction("request")}>
           <Plus size={22} />
-          <span>Создать</span>
+          <span>{t.app.createTab}</span>
         </button>
         <NavLink to="/favorites">
           <Heart size={20} />
-          <span>Избранное</span>
+          <span>{t.favorites}</span>
         </NavLink>
         <NavLink to="/dashboard">
           <UserRound size={20} />
-          <span>Мои дела</span>
+          <span>{t.orders}</span>
         </NavLink>
       </nav>
       <CompareTray />
@@ -440,26 +445,26 @@ export default function App() {
           <div>
             <Brand />
             <p>
-              Ближе к людям.
+              {t.app.footerTagline1}
               <br />
-              Ближе к дому.
+              {t.app.footerTagline2}
             </p>
           </div>
           <div className="footer-links">
-            <Link to="/">Услуги и товары</Link>
-            <Link to="/requests">Найти исполнителя</Link>
-            <Link to="/delivery">Заказать доставку</Link>
-            <Link to="/dashboard">Личный кабинет</Link>
+            <Link to="/">{t.services}</Link>
+            <Link to="/requests">{t.app.findProvider}</Link>
+            <Link to="/delivery">{t.app.orderDelivery}</Link>
+            <Link to="/dashboard">{t.app.dashboard}</Link>
           </div>
           <div className="footer-note">
             <span>
               <Leaf size={16} />
-              Сделано для жизни в Черногории
+              {t.app.madeFor}
             </span>
             <small>
-              Договаривайтесь, помогайте друг другу,
+              {t.app.footerNote1}
               <br />
-              чувствуйте себя дома.
+              {t.app.footerNote2}
             </small>
           </div>
         </div>
@@ -467,13 +472,13 @@ export default function App() {
           <span>
             © {new Date().getFullYear()} blizu ·{" "}
             <a href="/credits.html" target="_blank" rel="noreferrer">
-              Фотографии
+              {t.app.photos}
             </a>
           </span>
           <span>
             {meta?.demo
-              ? "Демо-режим · предложения и отзывы вымышлены"
-              : "Оплата напрямую между сторонами"}
+              ? t.app.demoNote
+              : t.app.paymentNote}
           </span>
           <span className="footer-coordinates">42°25′ N &nbsp; 18°46′ E</span>
         </div>
@@ -511,6 +516,8 @@ function Favorites({ requireLogin }: { requireLogin: () => void }) {
   const market = useMarket();
   const qc = useQueryClient();
   const toast = useToast();
+  const { t } = useI18n();
+  const f = t.favoritesPage;
   const transfer = useMutation({
     mutationFn: () =>
       Promise.all(
@@ -524,11 +531,10 @@ function Favorites({ requireLogin }: { requireLogin: () => void }) {
     onSuccess: () => {
       market.clearSaved();
       qc.invalidateQueries({ queryKey: ["favorites"] });
-      toast("Избранное перенесено в аккаунт");
+      toast(f.moved);
     },
     onError: (error) => toast(error.message, "error"),
   });
-  const { t } = useI18n();
   const ids = useQuery({
     queryKey: ["favorites", user?.id],
     queryFn: () => api<{ ids: string[]; items: Listing[] }>("/favorites"),
@@ -541,11 +547,11 @@ function Favorites({ requireLogin }: { requireLogin: () => void }) {
       {user && (
         <Link className="back-link" to="/dashboard">
           <ArrowLeft size={16} aria-hidden="true" />
-          В личный кабинет
+          {f.toDashboard}
         </Link>
       )}
       <div className="page-heading">
-        <span className="section-kicker">ТО, ЧТО ПОНРАВИЛОСЬ</span>
+        <span className="section-kicker">{f.kicker}</span>
         <h1>
           {t.favorites}
           <span className="heading-dot">.</span>
@@ -555,15 +561,14 @@ function Favorites({ requireLogin }: { requireLogin: () => void }) {
         <div className="guest-saved-note">
           <Heart size={18} />
           <p>
-            На этом устройстве есть сохранённые предложения. Перенести их в ваш
-            аккаунт?
+            {f.transferAsk}
           </p>
           <button
             className="button primary"
             disabled={transfer.isPending}
             onClick={() => transfer.mutate()}
           >
-            {transfer.isPending ? "Переносим…" : "Перенести избранное"}
+            {transfer.isPending ? f.transferring : f.transfer}
           </button>
         </div>
       )}
@@ -571,11 +576,10 @@ function Favorites({ requireLogin }: { requireLogin: () => void }) {
         <div className="guest-saved-note">
           <Heart size={18} />
           <p>
-            Избранное сохранено на этом устройстве. Предложения доступны и без
-            регистрации.
+            {f.guestNote}
           </p>
           <button className="button secondary" onClick={requireLogin}>
-            Войти
+            {t.login}
           </button>
         </div>
       )}
@@ -585,12 +589,12 @@ function Favorites({ requireLogin }: { requireLogin: () => void }) {
         <ErrorState error={guestSaved.error} retry={guestSaved.refetch} />
       ) : !user && !items?.length ? (
         <Empty
-          title="Сохраните полезные контакты"
+          title={f.guestEmpty}
           illustration="favorites"
-          description="Нажимайте сердечко на карточках. Ваши находки останутся на этом устройстве."
+          description={f.guestEmptyHint}
         >
           <button className="button primary" onClick={requireLogin}>
-            Войти в аккаунт
+            {f.loginAccount}
           </button>
         </Empty>
       ) : user && ids.isPending ? (
@@ -605,12 +609,12 @@ function Favorites({ requireLogin }: { requireLogin: () => void }) {
         </div>
       ) : (
         <Empty
-          title="Соберите своё избранное"
+          title={f.empty}
           illustration="favorites"
-          description="Нажимайте на сердечко у предложений, которые хотите сохранить."
+          description={f.emptyHint}
         >
           <Link className="button primary" to="/">
-            Найти что-нибудь полезное
+            {f.findSomething}
           </Link>
         </Empty>
       )}
