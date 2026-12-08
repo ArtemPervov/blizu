@@ -1,3 +1,4 @@
+import { uiMessages } from "../shared/ui-messages.js";
 import type { Express, Response } from "express";
 import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import { z } from "zod";
@@ -72,7 +73,7 @@ const modelReply = z.object({
 const greeting =
   /^(привет|здравствуйте|здравствуй|добрый день|доброе утро|добрый вечер|hi|hello|hey|ćao|cao|zdravo|dobar dan)[!.\s]*$/iu;
 const greetings = {
-  ru: "Привет! Чем могу помочь в Blizu?",
+  ru: uiMessages["ui.assistantGreeting"],
   en: "Hello! How can I help you with Blizu?",
   me: "Zdravo! Kako mogu da vam pomognem u Blizu?",
 };
@@ -179,7 +180,7 @@ export function registerAssistant(
     standardHeaders: "draft-8",
     legacyHeaders: false,
     message: {
-      error: "Слишком много запросов к ассистенту. Попробуйте через минуту.",
+      error: uiMessages["ui.assistantRateLimit"],
     },
   });
   let running = 0;
@@ -215,7 +216,7 @@ export function registerAssistant(
       }
     }
     if (running >= 2) {
-      throw new HttpError(429, "Ассистент занят. Попробуйте чуть позже.");
+      throw new HttpError(429, uiMessages["ui.assistantBusy"]);
     }
     const previousQuestion = input.history.at(-2)?.content;
     const draftKind =
@@ -315,8 +316,8 @@ export function registerAssistant(
     } catch {
       if (controller.signal.aborted) return;
       const error = timeout.aborted
-        ? new HttpError(504, "Модель не успела ответить. Попробуйте ещё раз.")
-        : new HttpError(503, "AI ассистент временно недоступен.");
+        ? new HttpError(504, uiMessages["ui.assistantTimeout"])
+        : new HttpError(503, uiMessages["ui.assistantUnavailable"]);
       if (res.headersSent) {
         writeEvent(res, { error: error.message });
         res.end();

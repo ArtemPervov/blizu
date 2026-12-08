@@ -1,3 +1,4 @@
+import { uiMessages } from "../shared/ui-messages.js";
 import { randomBytes } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -48,7 +49,7 @@ export function createListingEditor(store: Store, uploadDir: string) {
        LEFT JOIN listing_contacts c ON c.listingId=l.id WHERE l.id=?`,
       id,
     );
-    if (!row) throw new HttpError(404, "Предложение не найдено.");
+    if (!row) throw new HttpError(404, uiMessages["ui.listingNotFound"]);
     if (
       isBlocked(store, actorId) ||
       (row.providerId !== actorId && !store.get(
@@ -56,7 +57,7 @@ export function createListingEditor(store: Store, uploadDir: string) {
         actorId,
       ))
     )
-      throw new HttpError(403, "Редактировать объявление может автор или администратор.");
+      throw new HttpError(403, uiMessages["ui.theListingAuthorOrAnAdministratorCan"]);
     return row;
   }
 
@@ -73,7 +74,7 @@ export function createListingEditor(store: Store, uploadDir: string) {
 
   function enforceRevision(row: EditRow, revision: number) {
     if (revision !== row.revision) {
-      throw new HttpError(409, "Объявление уже изменилось. Откройте форму редактирования снова.");
+      throw new HttpError(409, uiMessages["ui.theListingHasChangedReopenTheEditor"]);
     }
   }
 
@@ -92,7 +93,7 @@ export function createListingEditor(store: Store, uploadDir: string) {
     try {
       const { format } = await photo.metadata();
       if (!format || !["jpeg", "png", "webp"].includes(format)) {
-        throw new HttpError(400, "Загрузите фотографии в формате JPEG, PNG или WebP.");
+        throw new HttpError(400, uiMessages["ui.useJpegPngOrWebpPhotos"]);
       }
       image = await photo
         .autoOrient()
@@ -101,7 +102,7 @@ export function createListingEditor(store: Store, uploadDir: string) {
         .toBuffer();
     } catch (error) {
       if (error instanceof HttpError) throw error;
-      throw new HttpError(400, "Не удалось обработать фотографию. Выберите другой файл.");
+      throw new HttpError(400, uiMessages["ui.couldnTProcessThisPhotoChooseAnother"]);
     }
     await writeFile(resolve(uploadDir, "listings", name), image, { flag: "wx" });
   }
@@ -115,7 +116,7 @@ export function createListingEditor(store: Store, uploadDir: string) {
     const current = editable(id, actorId);
     enforceRevision(current, input.revision);
     if (input.price === null && !current.imported)
-      throw new HttpError(400, "Укажите цену объявления.");
+      throw new HttpError(400, uiMessages["ui.enterTheListingPrice"]);
     const original = JSON.parse(current.photos) as string[];
     const keep = input.photos.flatMap((photo) => "keep" in photo ? [photo.keep] : []);
     const uploads = input.photos.flatMap((photo) => "upload" in photo ? [photo.upload] : []);
@@ -126,9 +127,9 @@ export function createListingEditor(store: Store, uploadDir: string) {
       new Set(uploads).size !== uploads.length ||
       uploads.some((index) => index >= files.length)
     )
-      throw new HttpError(400, "Проверьте список фотографий объявления.");
+      throw new HttpError(400, uiMessages["ui.checkListingPhotos"]);
     if (files.reduce((total, file) => total + file.size, 0) > maxListingPhotoBytes)
-      throw new HttpError(413, "Общий размер новых фотографий превышает 5 МБ.");
+      throw new HttpError(413, uiMessages["ui.newPhotosExceedTheMbUploadLimit"]);
 
     const created: string[] = [];
     try {

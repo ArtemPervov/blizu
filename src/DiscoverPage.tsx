@@ -1,3 +1,4 @@
+import { marketValues } from "../shared/market-values";
 import { useUiText } from "./lib";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
@@ -617,7 +618,7 @@ export function DiscoverPage({
           onClick={() => {
             setMobileFilters(null);
             create("request", {
-              city: city === "Вся Черногория" ? undefined : city,
+              city: city === marketValues.allCities ? undefined : city,
               category: category === "all" ? undefined : category,
             });
           }}
@@ -999,7 +1000,7 @@ export function DiscoverPage({
                     onClick={() =>
                       create("request", {
                         title: q || undefined,
-                        city: city === "Вся Черногория" ? undefined : city,
+                        city: city === marketValues.allCities ? undefined : city,
                       })
                     }
                   >

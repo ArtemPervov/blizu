@@ -1,3 +1,4 @@
+import { marketValues } from "../shared/market-values";
 import { useUiText } from "./lib";
 import {
   lazy,
@@ -80,7 +81,7 @@ export function DeliveryPage({ create }: { create: CreateAction }) {
   const showVisual = useSyncExternalStore(observeScreen, isWideScreen);
   const copy = localeCatalogs[language].delivery;
   const [productUrl, setProductUrl] = useState("");
-  const [origin, setOrigin] = useState("Европа");
+  const [origin, setOrigin] = useState(marketValues.europeanOrigin);
   const [error, setError] = useState("");
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -152,7 +153,7 @@ export function DeliveryPage({ create }: { create: CreateAction }) {
                   value={origin}
                   onChange={(e) => setOrigin(e.target.value)}
                 >
-                  {["Россия", "Китай", "Европа", "Другая страна"].map(
+                  {marketValues.origins.map(
                     (value, index) => (
                       <option key={value} value={value}>
                         {copy.countries[index]}

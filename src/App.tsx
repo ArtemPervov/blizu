@@ -1,3 +1,4 @@
+import { marketValues } from "../shared/market-values";
 import { useUiText } from "./lib";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -91,7 +92,7 @@ export default function App() {
   const [userMenu, setUserMenu] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [city, setCityState] = useState("Вся Черногория");
+  const [city, setCityState] = useState(marketValues.allCities);
   const activeCatalogCities =
     location.pathname === "/"
       ? catalogCities(new URLSearchParams(location.search))
@@ -115,7 +116,7 @@ export default function App() {
     setCityState(
       selected && CITIES.some((item) => item === selected)
         ? selected
-        : "Вся Черногория",
+        : marketValues.allCities,
     );
   }, [location.pathname, location.search]);
   const intent = useRef<(() => void) | null>(null);

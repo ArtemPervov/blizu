@@ -1,3 +1,4 @@
+import { marketValues } from "../../shared/market-values";
 import { useUiText } from "../lib";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronDown, MapPin } from "lucide-react";
@@ -5,7 +6,7 @@ import { CITIES } from "../../shared/types";
 import { useI18n } from "../lib";
 import { cityName } from "../market-copy";
 
-const allCities = "Вся Черногория";
+const allCities = marketValues.allCities;
 const cities = [allCities, ...CITIES.filter((city) => city !== allCities)];
 
 export function CityPicker({

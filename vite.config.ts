@@ -5,6 +5,12 @@ import ru from "./src/locales/ru.json";
 
 export default defineConfig({
   plugins: [
+    {
+      name: "localized-html",
+      transformIndexHtml: (html) => html
+        .replace("__BLIZU_TITLE__", ru.metadata.title)
+        .replace("__BLIZU_DESCRIPTION__", ru.metadata.description),
+    },
     react(),
     VitePWA({
       injectRegister: false,

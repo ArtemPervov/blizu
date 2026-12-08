@@ -1,3 +1,4 @@
+import { uiMessages } from "../shared/ui-messages.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { CATEGORIES, CITIES, type Listing } from "../shared/types.js";
@@ -101,18 +102,18 @@ export const assistantTools = [
 
 const responses = {
   ru: {
-    found: "Нашёл подходящие объявления в каталоге.",
-    empty: "По этим условиям в каталоге пока нет объявлений.",
+    found: uiMessages["ui.assistantFoundListings"],
+    empty: uiMessages["ui.assistantNoListings"],
     draft:
-      "Подготовил черновик. Проверьте детали в форме и нажмите «Опубликовать».",
+      uiMessages["ui.assistantListingDraftReady"],
     request:
-      "Подготовил черновик заявки. Проверьте детали и отправьте её из формы.",
+      uiMessages["ui.assistantRequestDraftReady"],
     requestDetails:
-      "Расскажите, что нужно сделать и в каком городе. Бюджет можно указать по желанию.",
+      uiMessages["ui.assistantDescribeTask"],
     refine:
-      "Уточните запрос. Можно указать товар, услугу, город или диапазон цен.",
+      uiMessages["ui.assistantClarifySearch"],
     details:
-      "Для черновика уточните, что предлагаете, в каком городе и по какой цене.",
+      uiMessages["ui.assistantDescribeListing"],
   },
   en: {
     found: "I found matching listings in the catalog.",

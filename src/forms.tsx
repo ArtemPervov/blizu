@@ -1,3 +1,4 @@
+import { marketValues } from "../shared/market-values";
 import { useUiText } from "./lib";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -144,7 +145,7 @@ export function AuthModal({
             </Field>
             <div className="form-row">
               <Field label={tr("ui.yourCity")}>
-                <select name="city" defaultValue="Будва">
+                <select name="city" defaultValue={marketValues.defaultCity}>
                   {CITIES.map((c) => (
                     <option key={c} value={c}>
                       {cityName(c, language)}
@@ -446,16 +447,16 @@ export function CreateModal({
                   type="url"
                   pattern="https?://.*"
                   maxLength={2000}
-                  placeholder="https://магазин.ру/товар"
+                  placeholder={tr("ui.productUrlExample")}
                 />
               </div>
             </Field>
             <Field label={tr("ui.shipsFrom")}>
               <select
                 name="origin"
-                defaultValue={draft.origin ?? preset?.origin ?? "Россия"}
+                defaultValue={draft.origin ?? preset?.origin ?? marketValues.defaultOrigin}
               >
-                {["Россия", "Китай", "Европа", "Другая страна"].map(
+                {marketValues.origins.map(
                   (origin) => (
                     <option key={origin} value={origin}>
                       {tr(origin)}
@@ -510,9 +511,9 @@ export function CreateModal({
           <Field label={tr("ui.city")}>
             <select
               name="city"
-              defaultValue={draft.city ?? preset?.city ?? user?.city ?? "Будва"}
+              defaultValue={draft.city ?? preset?.city ?? user?.city ?? marketValues.defaultCity}
             >
-              {CITIES.filter((c) => c !== "Вся Черногория").map((c) => (
+              {CITIES.filter((c) => c !== marketValues.allCities).map((c) => (
                 <option key={c} value={c}>
                   {cityName(c, language)}
                 </option>
@@ -549,14 +550,14 @@ export function CreateModal({
             <Field label={tr("ui.pricePer")}>
               <select
                 name="unit"
-                defaultValue={draft.unit ?? preset?.unit ?? "услуга"}
+                defaultValue={draft.unit ?? preset?.unit ?? marketValues.defaultUnit}
               >
-                <option value="услуга">{tr("ui.perService")}</option>
-                <option value="час">{tr("ui.perHour")}</option>
-                <option value="порция">{tr("ui.perPortion")}</option>
-                <option value="товар">{tr("ui.perItem")}</option>
-                <option value="кг">{tr("ui.perKg")}</option>
-                <option value="консультация">{tr("ui.perConsultation")}</option>
+                <option value={marketValues.units[0]}>{tr("ui.perService")}</option>
+                <option value={marketValues.units[1]}>{tr("ui.perHour")}</option>
+                <option value={marketValues.units[2]}>{tr("ui.perPortion")}</option>
+                <option value={marketValues.units[3]}>{tr("ui.perItem")}</option>
+                <option value={marketValues.units[4]}>{tr("ui.perKg")}</option>
+                <option value={marketValues.units[5]}>{tr("ui.perConsultation")}</option>
               </select>
             </Field>
           )}

@@ -1,3 +1,4 @@
+import { uiMessages } from "../shared/ui-messages.js";
 import { randomUUID } from "node:crypto";
 import type { Express, NextFunction, Response } from "express";
 import { z } from "zod";
@@ -29,14 +30,14 @@ export function registerConversationRoutes(
       userId,
       userId,
     );
-    if (!thread) throw new HttpError(404, "Диалог не найден.");
+    if (!thread) throw new HttpError(404, uiMessages["ui.conversationNotFound"]);
     return thread;
   };
   const writeMessage = (thread: Thread, userId: string, text: string) => {
     const recipient =
       thread.customerId === userId ? thread.providerId : thread.customerId;
     if (isBlocked(store, recipient))
-      throw new HttpError(409, "Участник диалога недоступен.");
+      throw new HttpError(409, uiMessages["ui.thisParticipantIsUnavailable"]);
     const at = now();
     store.run(
       "INSERT INTO listing_messages VALUES (?,?,?,?,?)",
@@ -68,9 +69,9 @@ export function registerConversationRoutes(
        WHERE l.id=? AND ${publicListings} AND NOT EXISTS(SELECT 1 FROM listing_sources WHERE listingId=l.id)`,
         String(req.params.id),
       );
-      if (!listing) throw new HttpError(404, "Предложение не найдено.");
+      if (!listing) throw new HttpError(404, uiMessages["ui.listingNotFound"]);
       if (listing.providerId === userId)
-        throw new HttpError(400, "Это ваше объявление.");
+        throw new HttpError(400, uiMessages["ui.thisIsYourOwnListing"]);
       const id = store.transaction(() => {
         const existing = store.get<{ id: string }>(
           "SELECT id FROM listing_conversations WHERE listingId=? AND customerId=?",

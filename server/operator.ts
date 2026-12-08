@@ -1,3 +1,4 @@
+import { uiMessages } from "../shared/ui-messages.js";
 import { Router, type Express, type RequestHandler } from "express";
 import { rateLimit } from "express-rate-limit";
 import { randomUUID } from "node:crypto";
@@ -20,7 +21,7 @@ import { readProductMetrics } from "./product-metrics.js";
 const reason = z
   .string()
   .trim()
-  .min(10, "Опишите причину: не менее 10 символов.")
+  .min(10, uiMessages["ui.reportReasonMinimum"])
   .max(2000);
 const pageQuery = z.object({
   q: z.string().trim().max(200).default(""),
@@ -51,7 +52,7 @@ export function registerOperatorRoutes(
     windowMs: 60 * 60_000,
     limit: 12,
     keyGenerator: (req) => (req as AuthRequest).user!.id,
-    message: { error: "Слишком много обращений. Попробуйте позже." },
+    message: { error: uiMessages["ui.reportRateLimit"] },
   });
   app.post(
     "/api/reports",
@@ -83,11 +84,11 @@ export function registerOperatorRoutes(
               input.targetId,
             );
       if (!target || isBlocked(store, target.ownerId))
-        throw new HttpError(404, "Объект обращения не найден.");
+        throw new HttpError(404, uiMessages["ui.reportTargetNotFound"]);
       if (target.ownerId === req.user!.id)
         throw new HttpError(
           400,
-          "Нельзя отправить жалобу на себя или своё предложение.",
+          uiMessages["ui.cannotReportSelf"],
         );
       const id = randomUUID();
       store.transaction(() => {
@@ -101,7 +102,7 @@ export function registerOperatorRoutes(
         )
           throw new HttpError(
             409,
-            "Вы уже отправили жалобу на этот объект. Дождитесь ответа оператора.",
+            uiMessages["ui.reportAlreadySent"],
           );
         store.run(
           "INSERT INTO reports (id,targetType,targetId,reporterId,category,description,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?,?)",
@@ -119,7 +120,7 @@ export function registerOperatorRoutes(
         ))
           store.notify(
             operator.userId,
-            "Новое обращение в очереди оператора",
+            uiMessages["ui.operatorNewReport"],
             "/operator?tab=reports",
           );
       });
@@ -134,7 +135,7 @@ export function registerOperatorRoutes(
       req.user?.isOperator
         ? next()
         : next(
-            new HttpError(403, "Панель доступна только операторам сервиса."),
+            new HttpError(403, uiMessages["ui.operatorsOnly"]),
           ),
     router,
   );
@@ -314,7 +315,7 @@ export function registerOperatorRoutes(
       })
       .strict()
       .refine((v) => v.status !== "dismissed" || v.action === "none", {
-        message: "При отклонении жалобы действие над объектом недоступно.",
+        message: uiMessages["ui.rejectedReportAction"],
       })
       .parse(req.body);
     store.transaction(() => {
@@ -324,15 +325,15 @@ export function registerOperatorRoutes(
         reporterId: string;
         status: string;
       }>("SELECT * FROM reports WHERE id=?", String(req.params.id));
-      if (!item) throw new HttpError(404, "Жалоба не найдена.");
+      if (!item) throw new HttpError(404, uiMessages["ui.reportNotFound"]);
       if (item.status !== "open")
         throw new HttpError(
           409,
-          "Жалоба уже рассмотрена другим оператором. Обновите список.",
+          uiMessages["ui.reportAlreadyReviewed"],
         );
       if (input.action === "hide") {
         if (item.targetType !== "listing")
-          throw new HttpError(400, "Скрыть можно только предложение.");
+          throw new HttpError(400, uiMessages["ui.onlyListingCanBeHidden"]);
         if (
           !store.get(
             "SELECT listingId FROM listing_moderation WHERE listingId=?",
@@ -349,7 +350,7 @@ export function registerOperatorRoutes(
       }
       if (input.action === "block") {
         if (item.targetType !== "user")
-          throw new HttpError(400, "Заблокировать можно только аккаунт.");
+          throw new HttpError(400, uiMessages["ui.onlyAccountCanBeBlocked"]);
         if (!isBlocked(store, item.targetId))
           moderateUser(
             store,

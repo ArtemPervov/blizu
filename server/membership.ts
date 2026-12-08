@@ -1,3 +1,4 @@
+import { uiMessages } from "../shared/ui-messages.js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { Express, RequestHandler, Response } from "express";
 import { z } from "zod";
@@ -166,21 +167,21 @@ export function registerMembership(
   if (miniApp) app.post("/api/auth/telegram-mini-app", options.limiter, (req: AuthRequest, res) => {
     const { initData } = z.object({ initData: z.string().min(1).max(8192) }).parse(req.body);
     const verified = verifyMiniApp(initData, miniApp);
-    if (!verified) throw new HttpError(401, "Проверка данных Telegram не прошла.", { code: "MINI_APP_INVALID" });
+    if (!verified) throw new HttpError(401, uiMessages["ui.telegramVerificationFailed"], { code: "MINI_APP_INVALID" });
     const account = store.get<{ userId: string }>("SELECT userId FROM telegram_accounts WHERE telegramId=?", verified.userId);
-    if (!account) throw new HttpError(409, "Сначала войдите через Telegram на сайте Blizu.", { code: "MINI_APP_LINK_REQUIRED" });
-    if (isBlocked(store, account.userId)) throw new HttpError(403, "Аккаунт заблокирован.", {
+    if (!account) throw new HttpError(409, uiMessages["ui.telegramWebsiteSignInRequired"], { code: "MINI_APP_LINK_REQUIRED" });
+    if (isBlocked(store, account.userId)) throw new HttpError(403, uiMessages["ui.accountBlockedShort"], {
       code: "ACCOUNT_BLOCKED", reason: accountBlockReason(store, account.userId),
     });
     if (req.user && req.user.id !== account.userId)
-      throw new HttpError(409, "В этом браузере уже открыт другой аккаунт.", { code: "MINI_APP_SESSION_CONFLICT" });
+      throw new HttpError(409, uiMessages["ui.differentSessionAccount"], { code: "MINI_APP_SESSION_CONFLICT" });
     const user = store.transaction(() => {
       store.run("DELETE FROM telegram_mini_app_receipts WHERE expiresAt<=?", now());
       const receipt = store.run(
         "INSERT OR IGNORE INTO telegram_mini_app_receipts (digest,expiresAt) VALUES (?,?)",
         tokenDigest(verified.signature), verified.expiresAt,
       );
-      if (!receipt.changes && !req.user) throw new HttpError(401, "Откройте Blizu в Telegram ещё раз.", { code: "MINI_APP_REOPEN" });
+      if (!receipt.changes && !req.user) throw new HttpError(401, uiMessages["ui.reopenTelegramApp"], { code: "MINI_APP_REOPEN" });
       return req.user ?? options.startSession(res, account.userId);
     });
     res.set("Cache-Control", "no-store").json({ user, membership: membershipInfo(config) });
@@ -189,12 +190,12 @@ export function registerMembership(
   app.post("/api/auth/oauth/:provider/start", options.limiter, async (req: AuthRequest, res) => {
     const name = z.enum(signInProviders).parse(req.params.provider);
     const provider = config.providers[name];
-    if (!provider) throw new HttpError(404, "Этот способ входа недоступен.");
+    if (!provider) throw new HttpError(404, uiMessages["ui.providerUnavailable"]);
     const { intent } = z.object({ intent: z.enum(["sign-in", "link"]) }).parse(req.body);
     if (intent === "link" && (!req.user || typeof req.cookies.blizu_session !== "string"))
-      throw new HttpError(401, "Войдите в аккаунт, чтобы продолжить.");
+      throw new HttpError(401, uiMessages["ui.signInToContinue"]);
     if (intent === "sign-in" && req.user)
-      throw new HttpError(409, "Вы уже вошли. Привяжите способ входа в профиле.");
+      throw new HttpError(409, uiMessages["ui.pointToProfileForProvider"]);
     const token = randomToken();
     const flow = { state: randomToken(), nonce: randomToken(), verifier: randomToken(), callback: callbackFor(name) };
     const url = await provider.authorize(flow);

@@ -1,3 +1,4 @@
+import { uiMessages } from "../shared/ui-messages.js";
 import { randomUUID } from "node:crypto";
 import { Store, now } from "./db.js";
 import { HttpError } from "./errors.js";
@@ -54,19 +55,19 @@ export function moderateUser(
     `SELECT id,name,role,verified,${operatorAccessSql("users")} isOperator FROM users WHERE id=?`,
     id,
   );
-  if (!user) throw new HttpError(404, "Пользователь не найден.");
+  if (!user) throw new HttpError(404, uiMessages["ui.userNotFound"]);
   const blocked = isBlocked(store, id);
   if (action === "block" || action === "unblock") {
     if (user.isOperator || actorId === id)
       throw new HttpError(
         403,
-        "Блокировка учётных записей операторов через панель запрещена.",
+        uiMessages["ui.operatorBlockingForbidden"],
       );
     const next = action === "block";
     if (blocked === next)
       throw new HttpError(
         409,
-        "Состояние аккаунта уже изменено. Обновите список.",
+        uiMessages["ui.accountStateChanged"],
       );
     if (next) {
       store.run(
@@ -97,13 +98,13 @@ export function moderateUser(
     )
       throw new HttpError(
         400,
-        "Отметка доступна только профилям исполнителей.",
+        uiMessages["ui.providerBadgeOnly"],
       );
     const next = action === "verify";
     if (!!user.verified === next)
       throw new HttpError(
         409,
-        "Отметка профиля уже изменена. Обновите список.",
+        uiMessages["ui.badgeAlreadyChanged"],
       );
     store.run("UPDATE users SET verified=? WHERE id=?", Number(next), id);
     audit(
@@ -130,14 +131,14 @@ export function moderateListing(
     "SELECT title,providerId FROM listings WHERE id=?",
     id,
   );
-  if (!listing) throw new HttpError(404, "Предложение не найдено.");
+  if (!listing) throw new HttpError(404, uiMessages["ui.listingNotFound"]);
   const hidden = !!store.get(
     "SELECT listingId FROM listing_moderation WHERE listingId=?",
     id,
   );
   const next = action === "hide";
   if (hidden === next)
-    throw new HttpError(409, "Видимость уже изменена. Обновите список.");
+    throw new HttpError(409, uiMessages["ui.visibilityChanged"]);
   if (next)
     store.run(
       "INSERT INTO listing_moderation VALUES (?,?,?,?)",

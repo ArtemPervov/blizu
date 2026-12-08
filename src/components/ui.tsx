@@ -1,3 +1,4 @@
+import { marketValues } from "../../shared/market-values";
 import { useUiText } from "../lib";
 import {
   lazy,
@@ -327,7 +328,7 @@ export function ListingCard({
                 </strong>
                 {!listing.source.priceKnown && (
                   <span className="mobile-source-price">
-                    {listing.source.priceLabel === "Цены в объявлении"
+                    {listing.source.priceLabel === marketValues.multiplePrices
                       ? t.pricesInDescription
                       : t.askPrice}
                   </span>
@@ -345,7 +346,7 @@ export function ListingCard({
         <p className="listing-excerpt">{listing.description}</p>
         <div
           className={
-            listing.source && listing.city === "Вся Черногория"
+            listing.source && listing.city === marketValues.allCities
               ? "listing-location listing-location-undisclosed"
               : "listing-location"
           }

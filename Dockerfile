@@ -9,6 +9,7 @@ COPY src ./src
 COPY public ./public
 COPY shared ./shared
 COPY server ./server
+COPY scripts ./scripts
 ARG VITE_RUSSIAN_ONLY=false
 RUN npm run build
 

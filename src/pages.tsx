@@ -1,3 +1,4 @@
+import { marketValues } from "../shared/market-values";
 import { useUiText } from "./lib";
 import {
   useEffect,
@@ -659,7 +660,7 @@ function ListingDetail({
   const category = categoryName(listing.category, language);
   const contact = listing.publicContact;
   const price = source ? tr(source.priceLabel) : euro(listing.price);
-  const tags = listing.tags.filter((tag) => !source || tag !== "Из Telegram");
+  const tags = listing.tags.filter((tag) => !source || tag !== marketValues.telegramTag);
   const visible = !listing.hidden && !listing.ownerBlocked;
   const owner = user?.id === listing.providerId;
   const canEdit = owner || user?.isOperator === true;

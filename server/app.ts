@@ -1,3 +1,4 @@
+import { uiMessages } from "../shared/ui-messages.js";
 import express, {
   type Request,
   type Response,
@@ -92,7 +93,7 @@ const telegramUsername = z
   .max(64)
   .regex(
     /^(?:(?:@|(?:https?:\/\/)?t\.me\/)?[a-z][a-z0-9_]{3,31}\/?)?$/i,
-    "Укажите имя пользователя Telegram, например @username.",
+    uiMessages["ui.enterATelegramUsernameSuchAsUsername"],
   )
   .transform((value) =>
     value.replace(/^(?:@|(?:https?:\/\/)?t\.me\/)|\/$/gi, ""),
@@ -107,7 +108,7 @@ const viberNumber = z
       .string()
       .regex(
         /^(?:\+[1-9]\d{7,14})?$/,
-        "Укажите номер Viber с кодом страны, например +382…",
+        uiMessages["ui.enterAViberNumberWithItsCountry"],
       ),
   );
 const listingFields = z.object({
@@ -147,7 +148,7 @@ const link = z
   .max(2000)
   .refine(
     (value) => /^https?:\/\//i.test(value),
-    "Используйте ссылку http или https",
+    uiMessages["ui.httpUrlRequired"],
   );
 export type AuthRequest = Request & { user?: User };
 export type AppOptions = {
@@ -231,7 +232,7 @@ export function createApp(options: AppOptions = {}) {
       limit: 180,
       standardHeaders: "draft-8",
       legacyHeaders: false,
-      message: { error: "Слишком много запросов. Попробуйте через минуту." },
+      message: { error: uiMessages["ui.tooManyRequests"] },
     }),
   );
   app.use("/api", (req, res, next) => {
@@ -246,14 +247,14 @@ export function createApp(options: AppOptions = {}) {
           origin !== expected &&
           (production || !devOrigins.includes(origin)))
       )
-        return next(new HttpError(403, "Запрос с другого сайта отклонён."));
+        return next(new HttpError(403, uiMessages["ui.crossSiteRequest"]));
       if (
         production &&
         !origin &&
         !req.is("application/json") &&
         req.method !== "GET"
       )
-        return next(new HttpError(403, "Для этого запроса требуется Origin."));
+        return next(new HttpError(403, uiMessages["ui.originRequired"]));
     }
     next();
   });
@@ -275,19 +276,19 @@ export function createApp(options: AppOptions = {}) {
     if (req.user) return next();
     const denial = membership && readSignInDenial(store, req);
     return next(denial
-      ? new HttpError(403, "Аккаунт заблокирован. Обратитесь в поддержку сервиса.", { code: "ACCOUNT_BLOCKED", reason: denial.reason })
-      : new HttpError(401, "Войдите в аккаунт, чтобы продолжить."));
+      ? new HttpError(403, uiMessages["ui.blockedAccountSupport"], { code: "ACCOUNT_BLOCKED", reason: denial.reason })
+      : new HttpError(401, uiMessages["ui.signInToContinue"]));
   };
   const requireUser = (req: AuthRequest, res: Response, next: NextFunction) =>
     req.user?.charterPending
-      ? next(new HttpError(403, "Примите Хартию участника, чтобы продолжить.", { code: "CHARTER_REQUIRED" }))
+      ? next(new HttpError(403, uiMessages["ui.charterRequired"], { code: "CHARTER_REQUIRED" }))
       : requireSession(req, res, next);
   const role =
     (required: string) =>
     (req: AuthRequest, _res: Response, next: NextFunction) =>
       req.user?.role === required
         ? next()
-        : next(new HttpError(403, "Недостаточно прав для этого действия."));
+        : next(new HttpError(403, uiMessages["ui.youDonTHaveAccessToThis"]));
   const requireMarketplaceUser = (
     req: AuthRequest,
     _res: Response,
@@ -295,18 +296,18 @@ export function createApp(options: AppOptions = {}) {
   ) =>
     isMarketplaceUser(req.user?.role)
       ? next()
-      : next(new HttpError(403, "Недостаточно прав для этого действия."));
+      : next(new HttpError(403, uiMessages["ui.youDonTHaveAccessToThis"]));
   const authLimiter = rateLimit({
     windowMs: 15 * 60_000,
     limit: 30,
-    message: { error: "Слишком много попыток. Попробуйте через 15 минут." },
+    message: { error: uiMessages["ui.tooManySignInAttempts"] },
   });
   function startSession(res: Response, userId: string) {
     if (isBlocked(store, userId)) {
       if (membership) recordSignInDenial(store, res, production, userId);
       throw new HttpError(
         403,
-        "Аккаунт заблокирован. Обратитесь в поддержку сервиса.",
+        uiMessages["ui.blockedAccountSupport"],
         membership ? { code: "ACCOUNT_BLOCKED", reason: accountBlockReason(store, userId) } : undefined,
       );
     }
@@ -336,18 +337,18 @@ export function createApp(options: AppOptions = {}) {
   }
   function accessibleOrder(id: string, user: User): Order {
     const order = store.get<Order>(`${ordersSelect} WHERE o.id=?`, id);
-    if (!order) throw new HttpError(404, "Заказ не найден.");
+    if (!order) throw new HttpError(404, uiMessages["ui.orderNotFound"]);
     if (
       user.role !== "arbiter" &&
       order.customerId !== user.id &&
       order.providerId !== user.id
     )
-      throw new HttpError(403, "У вас нет доступа к этому заказу.");
+      throw new HttpError(403, uiMessages["ui.orderAccessDenied"]);
     return order;
   }
   function openIncident(order: Order, description: string, evidence = "", initiatorId: string | null = null) {
     if (store.get("SELECT id FROM incidents WHERE orderId=?", order.id))
-      throw new HttpError(409, "Инцидент по этому заказу уже существует.");
+      throw new HttpError(409, uiMessages["ui.orderIncidentExists"]);
     const id = randomUUID();
     store.run(
       "INSERT INTO incidents (id,orderId,description,evidence,previousStatus,createdAt,initiatorId,photoUrls) VALUES (?,?,?,?,?,?,?,?)",
@@ -393,7 +394,7 @@ export function createApp(options: AppOptions = {}) {
       store.transaction(() =>
         openIncident(
           order,
-          "Статус доставки долго не обновлялся. Создан автоматический инцидент для проверки арбитром.",
+          uiMessages["ui.staleDeliveryIncident"],
         ),
       );
     return stale.length;
@@ -507,7 +508,7 @@ export function createApp(options: AppOptions = {}) {
     });
   });
   app.post("/api/auth/register", authLimiter, async (req, res) => {
-    if (membership) throw new HttpError(403, "Для регистрации выберите Telegram или Google.");
+    if (membership) throw new HttpError(403, uiMessages["ui.useProviderToRegister"]);
     const input = z
       .object({
         name: text(2, 80),
@@ -522,7 +523,7 @@ export function createApp(options: AppOptions = {}) {
       })
       .parse(req.body);
     if (store.get("SELECT id FROM users WHERE email=?", input.email))
-      throw new HttpError(409, "Этот email уже зарегистрирован.");
+      throw new HttpError(409, uiMessages["ui.thatEmailIsAlreadyRegistered"]);
     const id = randomUUID();
     const password = await passwordHash(input.password);
     store.run(
@@ -554,7 +555,7 @@ export function createApp(options: AppOptions = {}) {
       input.password,
       user?.password.includes(":") ? user.password : `${"0".repeat(32)}:${"0".repeat(128)}`,
     );
-    if (!user || !valid) throw new HttpError(401, "Неверный email или пароль.");
+    if (!user || !valid) throw new HttpError(401, uiMessages["ui.incorrectEmailOrPassword"]);
     res.json({ user: startSession(res, user.id), membership });
   });
   if (demo)
@@ -607,7 +608,7 @@ export function createApp(options: AppOptions = {}) {
           value.minPrice === undefined ||
           value.maxPrice === undefined ||
           value.minPrice <= value.maxPrice,
-        { message: "Минимальная цена не должна быть выше максимальной" },
+        { message: uiMessages["ui.minimumPriceExceedsMaximum"] },
       )
       .parse(query);
     const where = [publicListings];
@@ -711,7 +712,7 @@ export function createApp(options: AppOptions = {}) {
       `${listingsSelect} WHERE l.id=?`,
       String(req.params.id),
     );
-    if (!item) throw new HttpError(404, "Предложение не найдено.");
+    if (!item) throw new HttpError(404, uiMessages["ui.listingNotFound"]);
     const hidden = store.get<{ reason: string }>(
       "SELECT reason FROM listing_moderation WHERE listingId=?",
       String(item.id),
@@ -723,7 +724,7 @@ export function createApp(options: AppOptions = {}) {
       viewer?.id !== item.providerId &&
       !viewer?.isOperator
     )
-      throw new HttpError(404, "Предложение не найдено.");
+      throw new HttpError(404, uiMessages["ui.listingNotFound"]);
     const listingContact =
       !unavailable
         ? store.get<{ telegram: string; viber: string }>(
@@ -775,7 +776,7 @@ export function createApp(options: AppOptions = {}) {
     (req: AuthRequest, _res, next) => {
       listingEditor.read(String(req.params.id), req.user!.id);
       if (Number(req.get("content-length")) > maxListingPhotoBytes + 128 * 1024)
-        throw new HttpError(413, "Общий размер новых фотографий превышает 5 МБ.");
+        throw new HttpError(413, uiMessages["ui.newPhotosExceedTheMbUploadLimit"]);
       next();
     },
     receiveListingPhotos,
@@ -785,7 +786,7 @@ export function createApp(options: AppOptions = {}) {
         try {
           body = JSON.parse(req.body.data);
         } catch {
-          throw new HttpError(400, "Некорректные данные объявления.");
+          throw new HttpError(400, uiMessages["ui.invalidListingData"]);
         }
       }
       const id = String(req.params.id);
@@ -810,7 +811,7 @@ export function createApp(options: AppOptions = {}) {
        AND NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.userId=u.id)`,
       id,
     );
-    if (!provider) throw new HttpError(404, "Профиль не найден.");
+    if (!provider) throw new HttpError(404, uiMessages["ui.profileNotFound"]);
     const items = store
       .all<
         Record<string, unknown>
@@ -830,7 +831,7 @@ export function createApp(options: AppOptions = {}) {
     const id = String(req.params.id),
       file = String(req.params.file);
     if (!isListingImageFile(file))
-      throw new HttpError(404, "Фото не найдено.");
+      throw new HttpError(404, uiMessages["ui.photoNotFound"]);
     const item = store.get<{
       providerId: string;
       photos: string;
@@ -851,7 +852,7 @@ export function createApp(options: AppOptions = {}) {
         `/api/listing-images/${id}/${file}`,
       )
     )
-      throw new HttpError(404, "Фото не найдено.");
+      throw new HttpError(404, uiMessages["ui.photoNotFound"]);
     const preview =
       req.query.variant === "card"
         ? await listingPreview(file).catch(() => null)
@@ -934,7 +935,7 @@ export function createApp(options: AppOptions = {}) {
   app.put("/api/favorites/:id", requireUser, (req: AuthRequest, res) => {
     const { saved } = z.object({ saved: z.boolean() }).parse(req.body);
     if (!store.get("SELECT id FROM listings WHERE id=?", String(req.params.id)))
-      throw new HttpError(404, "Предложение не найдено.");
+      throw new HttpError(404, uiMessages["ui.listingNotFound"]);
     if (
       saved &&
       !store.get(
@@ -942,7 +943,7 @@ export function createApp(options: AppOptions = {}) {
         String(req.params.id),
       )
     )
-      throw new HttpError(404, "Предложение недоступно.");
+      throw new HttpError(404, uiMessages["ui.listingUnavailable"]);
     if (saved)
       store.run(
         "INSERT OR IGNORE INTO favorites VALUES (?,?)",
@@ -1016,14 +1017,14 @@ export function createApp(options: AppOptions = {}) {
         (v) =>
           v.kind !== "delivery" || (v.productUrl !== "" && v.origin.length > 0),
         {
-          message: "Для доставки укажите ссылку на товар и страну отправления.",
+          message: uiMessages["ui.deliveryDetailsRequired"],
         },
       )
       .parse(req.body);
     if (!deliveryEnabled && input.kind === "delivery") {
       throw new HttpError(
         403,
-        "В каталоге доступна помощь с заказами. Заявки на международную доставку отключены.",
+        uiMessages["ui.internationalDeliveryDisabled"],
       );
     }
     const id = randomUUID();
@@ -1064,13 +1065,13 @@ export function createApp(options: AppOptions = {}) {
       `${requestsSelect} WHERE r.id=?`,
       String(req.params.id),
     );
-    if (!item) throw new HttpError(404, "Заявка не найдена.");
+    if (!item) throw new HttpError(404, uiMessages["ui.requestNotFound"]);
     if (
       isBlocked(store, item.customerId) &&
       viewer?.role !== "arbiter" &&
       !viewer?.isOperator
     )
-      throw new HttpError(404, "Заявка недоступна.");
+      throw new HttpError(404, uiMessages["ui.requestUnavailable"]);
     const canSeeAll =
       viewer?.id === item.customerId || viewer?.role === "arbiter";
     const offers = viewer
@@ -1093,16 +1094,16 @@ export function createApp(options: AppOptions = {}) {
         "SELECT * FROM requests WHERE id=?",
         String(req.params.id),
       );
-      if (!item) throw new HttpError(404, "Заявка не найдена.");
+      if (!item) throw new HttpError(404, uiMessages["ui.requestNotFound"]);
       if (isBlocked(store, item.customerId))
         throw new HttpError(
           409,
-          "Автор заявки недоступен. Отклик отправить нельзя.",
+          uiMessages["ui.requestAuthorUnavailable"],
         );
       if (item.status !== "open")
-        throw new HttpError(409, "По этой заявке уже выбрали исполнителя.");
+        throw new HttpError(409, uiMessages["ui.providerAlreadyChosen"]);
       if (item.customerId === req.user!.id)
-        throw new HttpError(400, "Нельзя откликнуться на собственную заявку.");
+        throw new HttpError(400, uiMessages["ui.ownRequestOffer"]);
       if (
         store.get(
           "SELECT id FROM offers WHERE requestId=? AND providerId=?",
@@ -1110,7 +1111,7 @@ export function createApp(options: AppOptions = {}) {
           req.user!.id,
         )
       )
-        throw new HttpError(409, "Вы уже откликнулись на эту заявку.");
+        throw new HttpError(409, uiMessages["ui.offerAlreadySent"]);
       const id = randomUUID();
       store.transaction(() => {
         store.run(
@@ -1137,7 +1138,7 @@ export function createApp(options: AppOptions = {}) {
       "SELECT * FROM offers WHERE id=?",
       String(req.params.id),
     );
-    if (!offer) throw new HttpError(404, "Отклик не найден.");
+    if (!offer) throw new HttpError(404, uiMessages["ui.offerNotFound"]);
     const item = store.get<ServiceRequest>(
       "SELECT * FROM requests WHERE id=?",
       offer.requestId,
@@ -1145,20 +1146,20 @@ export function createApp(options: AppOptions = {}) {
     if (item.customerId !== req.user!.id)
       throw new HttpError(
         403,
-        "Выбрать исполнителя может только автор заявки.",
+        uiMessages["ui.onlyAuthorChooses"],
       );
     const id = randomUUID();
     store.transaction(() => {
       if (isBlocked(store, offer.providerId))
         throw new HttpError(
           409,
-          "Исполнитель недоступен. Выберите другой отклик.",
+          uiMessages["ui.providerUnavailable"],
         );
       const changed = store.run(
         "UPDATE requests SET status='assigned' WHERE id=? AND status='open'",
         item.id,
       );
-      if (!changed.changes) throw new HttpError(409, "Исполнитель уже выбран.");
+      if (!changed.changes) throw new HttpError(409, uiMessages["ui.providerChosen"]);
       store.run(
         "INSERT INTO orders (id,customerId,providerId,requestId,title,kind,city,price,status,createdAt,updatedAt,logisticianId,logisticsStatus) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
         id,
@@ -1260,14 +1261,14 @@ export function createApp(options: AppOptions = {}) {
     if (!allowed[order.status]?.includes(input.status))
       throw new HttpError(
         409,
-        "Такой переход статуса недоступен. Обновите страницу.",
+        uiMessages["ui.statusTransitionUnavailable"],
       );
     if (input.status === "completed" ? !customer : !provider)
       throw new HttpError(
         403,
         input.status === "completed"
-          ? "Получение подтверждает заказчик."
-          : "Этот статус обновляет исполнитель.",
+          ? uiMessages["ui.customerConfirmsReceipt"]
+          : uiMessages["ui.providerUpdatesStatus"],
       );
     store.transaction(() => {
       const updatedAt = now();
@@ -1331,7 +1332,7 @@ export function createApp(options: AppOptions = {}) {
         .parse(req.body);
       const order = accessibleOrder(String(req.params.id), req.user!);
       if (order.customerId !== req.user!.id)
-        throw new HttpError(403, "Претензию открывает заказчик.");
+        throw new HttpError(403, uiMessages["ui.customerOpensClaim"]);
       if (
         ![
           "confirmed",
@@ -1341,7 +1342,7 @@ export function createApp(options: AppOptions = {}) {
           "completed",
         ].includes(order.status)
       )
-        throw new HttpError(409, "По этому заказу нельзя открыть новый спор.");
+        throw new HttpError(409, uiMessages["ui.orderDisputeUnavailable"]);
       let evidence = "";
       if (req.file) {
         const b = req.file.buffer;
@@ -1358,12 +1359,12 @@ export function createApp(options: AppOptions = {}) {
         if (!extension)
           throw new HttpError(
             400,
-            "Прикрепите изображение JPG, PNG или WebP до 5 МБ.",
+            uiMessages["ui.attachSupportedImage"],
           );
         evidence = `${randomUUID()}.${extension}`;
         // A unique orderId prevents concurrent duplicate incident submissions.
         if (store.get("SELECT id FROM incidents WHERE orderId=?", order.id))
-          throw new HttpError(409, "Инцидент уже существует.");
+          throw new HttpError(409, uiMessages["ui.incidentExists"]);
         writeFileSync(resolve(uploadDir, evidence), b);
       }
       const id = store.transaction(() =>
@@ -1381,7 +1382,7 @@ export function createApp(options: AppOptions = {}) {
         String(req.params.id),
       );
       if (!incident || !incident.evidence)
-        throw new HttpError(404, "Фото не найдено.");
+        throw new HttpError(404, uiMessages["ui.photoNotFound"]);
       accessibleOrder(incident.orderId, req.user!);
       res.set("Cache-Control", "private, no-store");
       res.sendFile(resolve(uploadDir, incident.evidence));
@@ -1404,10 +1405,10 @@ export function createApp(options: AppOptions = {}) {
         "SELECT * FROM incidents WHERE id=?",
         String(req.params.id),
       );
-      if (!incident) throw new HttpError(404, "Инцидент не найден.");
+      if (!incident) throw new HttpError(404, uiMessages["ui.incidentNotFound"]);
       const order = accessibleOrder(incident.orderId, req.user!);
       if (incident.status !== "open")
-        throw new HttpError(409, "По этому спору уже принято решение.");
+        throw new HttpError(409, uiMessages["ui.disputeResolved"]);
       if (
         input.refundAmount > order.price ||
         (input.decision === "refund" && input.refundAmount !== order.price) ||
@@ -1417,7 +1418,7 @@ export function createApp(options: AppOptions = {}) {
       )
         throw new HttpError(
           400,
-          "Сумма должна соответствовать решению и стоимости заказа.",
+          uiMessages["ui.resolutionAmountInvalid"],
         );
       store.transaction(() => {
         const closedAt = now();
@@ -1477,7 +1478,7 @@ export function createApp(options: AppOptions = {}) {
   });
   registerOperatorRoutes(app, store, requireUser);
   app.use("/api", (_req, _res, next) =>
-    next(new HttpError(404, "Маршрут не найден.")),
+    next(new HttpError(404, uiMessages["ui.routeNotFound"])),
   );
   app.use(
     (error: unknown, _req: Request, res: Response, _next: NextFunction) => {
@@ -1491,7 +1492,7 @@ export function createApp(options: AppOptions = {}) {
       }
       if (error instanceof multer.MulterError) {
         res.status(400).json({
-          error: "Не удалось загрузить фото. Максимальный размер — 5 МБ.",
+          error: uiMessages["ui.photoUploadFailed"],
         });
         return;
       }
@@ -1500,7 +1501,7 @@ export function createApp(options: AppOptions = {}) {
         return;
       }
       if (error instanceof SyntaxError && "body" in error) {
-        res.status(400).json({ error: "Некорректный JSON." });
+        res.status(400).json({ error: uiMessages["ui.invalidJson"] });
         return;
       }
       console.error(
@@ -1509,7 +1510,7 @@ export function createApp(options: AppOptions = {}) {
       );
       res
         .status(500)
-        .json({ error: "Не удалось выполнить запрос. Попробуйте ещё раз." });
+        .json({ error: uiMessages["ui.requestFailedRetry"] });
     },
   );
   return { app, store, checkStaleOrders };
