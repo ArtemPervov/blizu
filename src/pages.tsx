@@ -1123,6 +1123,12 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
       refresh();
     },
   });
+  const lastMessageId=data?.messages.at(-1)?.id;
+  useEffect(()=>{
+    if(!user || !lastMessageId || document.visibilityState==='hidden')return;
+    void api(`/orders/${id}/messages/read`,{method:'POST',body:json({lastMessageId})})
+      .then(()=>qc.invalidateQueries({queryKey:['conversations']})).catch(()=>{});
+  },[id,user?.id,lastMessageId,qc]);
   if (loading)
     return (
       <div className="page-shell">

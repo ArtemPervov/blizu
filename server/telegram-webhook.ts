@@ -16,5 +16,10 @@ const existing=await call<{url:string}>('getWebhookInfo');
 const url=`${config.origin}/api/telegram/webhook`;
 if(existing.url && existing.url!==url && !process.argv.includes('--replace-webhook'))
   throw new Error('This bot already has a different webhook. Review it before using --replace-webhook.');
-await call('setWebhook',{url,secret_token:config.secret,allowed_updates:['message','my_chat_member'],drop_pending_updates:false});
-console.log(JSON.stringify({configured:true,bot:bot.username,webhook:url}));
+if(config.updatesMode==='polling'){
+  await call('deleteWebhook',{drop_pending_updates:false});
+  console.log(JSON.stringify({configured:true,bot:bot.username,mode:'polling'}));
+}else{
+  await call('setWebhook',{url,secret_token:config.secret,allowed_updates:['message','my_chat_member'],drop_pending_updates:false});
+  console.log(JSON.stringify({configured:true,bot:bot.username,webhook:url}));
+}

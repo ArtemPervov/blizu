@@ -1,4 +1,5 @@
 import { AdminPage } from "./AdminPage";
+import { useLiveUpdates } from "./useLiveUpdates";
 import { hasSystemRole } from "../shared/types";
 import { marketValues } from "../shared/market-values";
 import { useUiText } from "./lib";
@@ -79,6 +80,7 @@ export type CreateAction = (kind: CreateKind, preset?: CreatePreset) => void;
 export default function App() {
   const tr = useUiText();
   const { user, pendingUser, membership, logout } = useAuth();
+  useLiveUpdates(user?.id);
   const { t } = useI18n();
   const toast = useToast();
   const qc = useQueryClient();

@@ -157,14 +157,38 @@ export class Store {
   }
   transaction<T>(fn: () => T): T {
     this.db.exec("BEGIN IMMEDIATE");
+    this.inTransaction = true;
     try {
       const result = fn();
       this.db.exec("COMMIT");
+      this.inTransaction = false;
+      this.flushChanges();
       return result;
     } catch (error) {
       this.db.exec("ROLLBACK");
+      this.inTransaction = false;
+      this.pendingChanges.clear();
       throw error;
     }
+  }
+  private inTransaction = false;
+  private pendingChanges = new Set<string>();
+  private changeListeners = new Set<(userId: string) => void>();
+  subscribeChanges(listener: (userId: string) => void) {
+    this.changeListeners.add(listener);
+    return () => { this.changeListeners.delete(listener); };
+  }
+  changed(userId: string) {
+    this.pendingChanges.add(userId);
+    if (!this.inTransaction) this.flushChanges();
+  }
+  private flushChanges() {
+    const users = [...this.pendingChanges];
+    this.pendingChanges.clear();
+    for (const id of users) for (const listener of this.changeListeners) {
+      try { listener(id); } catch { /* A disconnected client must not fail the write. */ }
+    }
+    if (users.length) { try { this.onNotification?.(); } catch { /* The durable queue retries. */ } }
   }
   onNotification?: () => void;
   notify(userId: string, text: string, href: string, topic: "request" | "update" = "update") {
@@ -177,7 +201,7 @@ export class Store {
       now(),
       topic,
     );
-    this.onNotification?.();
+    this.changed(userId);
   }
   event(orderId: string, status: string, note: string) {
     this.run(

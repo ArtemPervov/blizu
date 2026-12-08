@@ -1154,7 +1154,9 @@
     "ui.telegramOpenBot": "Открыть бота уведомлений",
     "ui.telegramEnableNotifications": "Получать уведомления в Telegram",
     "ui.telegramRequestNotifications": "Новые заявки по моим категориям и городу",
-    "ui.telegramDealNotifications": "Отклики, статусы моих заказов и споры",
+    "ui.telegramDealNotifications": "Сообщения, отклики, статусы моих заказов и споры",
+    "ui.newMessageNotification": "Новое сообщение от {0}: {1}",
+    "ui.unreadMessageCount": "Непрочитанных сообщений: {0}",
     "ui.adminTechnicalAccount": "Техническим источникам объявлений нельзя назначать системные роли.",
     "ui.disputePhotoNumber": "Фото доказательства {0}"
   },

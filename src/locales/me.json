@@ -1145,7 +1145,9 @@
     "ui.telegramOpenBot": "Otvori bota za obavještenja",
     "ui.telegramEnableNotifications": "Primaj Telegram obavještenja",
     "ui.telegramRequestNotifications": "Novi zahtjevi za moje kategorije i grad",
-    "ui.telegramDealNotifications": "Ponude, status mojih narudžbi i sporovi",
+    "ui.telegramDealNotifications": "Poruke, ponude, status mojih narudžbi i sporovi",
+    "ui.newMessageNotification": "Nova poruka od {0}: {1}",
+    "ui.unreadMessageCount": "Nepročitane poruke: {0}",
     "ui.adminTechnicalAccount": "Tehničkim izvorima oglasa nije moguće dodijeliti sistemske uloge.",
     "ui.disputePhotoNumber": "Fotografija dokaza {0}"
   },

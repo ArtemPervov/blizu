@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import type { Express, RequestHandler } from "express";
 import { z } from "zod";
 import type { AuthRequest } from "./app.js";
@@ -6,7 +6,7 @@ import { Store, now } from "./db.js";
 import { uiMessages } from "../shared/ui-messages.js";
 import { HttpError } from "./errors.js";
 
-export type TelegramNotificationConfig={token:string;username:string;secret:string;origin:string};
+export type TelegramNotificationConfig={token:string;username:string;secret:string;origin:string;updatesMode?:'webhook'|'polling'};
 export function telegramNotificationConfig(env:NodeJS.ProcessEnv):TelegramNotificationConfig|undefined {
   if(env.TELEGRAM_NOTIFICATIONS_ENABLED!=='true')return;
   const token=z.string().regex(/^\d{6,16}:[A-Za-z0-9_-]{20,}$/,'Set TELEGRAM_BOT_TOKEN.').parse(env.TELEGRAM_BOT_TOKEN);
@@ -16,9 +16,37 @@ export function telegramNotificationConfig(env:NodeJS.ProcessEnv):TelegramNotifi
     throw new Error('Telegram notification bot must match the Telegram sign-in bot.');
   const origin=new URL(env.APP_ORIGIN!).origin;
   if(!origin.startsWith('https://'))throw new Error('Telegram notifications require an HTTPS APP_ORIGIN.');
-  return {token,secret,username,origin};
+  const updatesMode=z.enum(['webhook','polling']).default('webhook').parse(env.TELEGRAM_UPDATES_MODE);
+  return {token,secret,username,origin,updatesMode};
 }
 const digest=(value:string)=>createHash('sha256').update(value).digest();
+const telegramUpdate=z.looseObject({update_id:z.number().int().nonnegative(),message:z.looseObject({text:z.string().optional(),
+  from:z.looseObject({id:z.number().int().positive()}).optional(),chat:z.looseObject({id:z.number().int(),type:z.string()})}).optional(),
+  my_chat_member:z.looseObject({chat:z.looseObject({id:z.number().int(),type:z.string()}),new_chat_member:z.looseObject({status:z.string()})}).optional()});
+
+export function processTelegramUpdate(store:Store,config:TelegramNotificationConfig,value:unknown,inTransaction=false) {
+  const input=telegramUpdate.parse(value);
+  const apply=()=>{
+    if(!store.run('INSERT OR IGNORE INTO telegram_updates VALUES (?,?)',input.update_id,now()).changes)return false;
+    const message=input.message;
+    if(message?.chat.type==='private' && message.chat.id===message.from?.id && /^\/(?:start|stop)(?:@\w+)?(?:\s|$)/.test(message.text??'')){
+      const enabled=/^\/start/.test(message.text!)?1:0;
+      store.run('INSERT INTO telegram_chats VALUES (?,?,?) ON CONFLICT(telegramId) DO UPDATE SET enabled=excluded.enabled,updatedAt=excluded.updatedAt',String(message.from!.id),enabled,now());
+    }
+    const change=input.my_chat_member;
+    if(change?.chat.type==='private'){
+      // Only /start opts in. A Telegram membership change must not undo /stop.
+      if(['kicked','left'].includes(change.new_chat_member.status))
+        store.run('UPDATE telegram_chats SET enabled=0,updatedAt=? WHERE telegramId=?',now(),String(change.chat.id));
+    }
+    return true;
+  };
+  const fresh=inTransaction?apply():store.transaction(apply);
+  if(fresh && input.message?.chat.type==='private' && input.message.from?.id===input.message.chat.id && /^\/start(?:@\w+)?(?:\s|$)/.test(input.message.text??''))
+    return {method:'sendMessage',chat_id:input.message.chat.id,text:uiMessages['ui.telegramBotWelcome'],
+      reply_markup:{inline_keyboard:[[{text:uiMessages['ui.telegramOpenBlizu'],url:`${config.origin}/dashboard/profile`}]]}};
+  return {ok:true};
+}
 export function registerTelegramNotificationRoutes(app:Express,store:Store,requireUser:RequestHandler,config?:TelegramNotificationConfig) {
   app.get('/api/profile/telegram-notifications',requireUser,(req:AuthRequest,res)=>{
     const prefs=store.get<{enabled:number;requestsEnabled:number;updatesEnabled:number}>('SELECT * FROM telegram_notification_prefs WHERE userId=?',req.user!.id);
@@ -37,29 +65,59 @@ export function registerTelegramNotificationRoutes(app:Express,store:Store,requi
   app.post('/api/telegram/webhook',(req,res)=>{
     if(!config || !timingSafeEqual(digest(req.get('X-Telegram-Bot-Api-Secret-Token')??''),digest(config.secret)))
       throw new HttpError(403,uiMessages['ui.telegramWebhookDenied']);
-    const input=z.looseObject({update_id:z.number().int().nonnegative(),message:z.looseObject({text:z.string().optional(),
-      from:z.looseObject({id:z.number().int().positive()}),chat:z.looseObject({id:z.number().int(),type:z.string()})}).optional(),
-      my_chat_member:z.looseObject({chat:z.looseObject({id:z.number().int(),type:z.string()}),new_chat_member:z.looseObject({status:z.string()})}).optional()}).parse(req.body);
-    const fresh=store.transaction(()=>{
-      const changed=store.run('INSERT OR IGNORE INTO telegram_updates VALUES (?,?)',input.update_id,now()).changes;
-      if(!changed)return false;
-      const message=input.message;
-      if(message?.chat.type==='private' && message.chat.id===message.from.id && /^\/(?:start|stop)(?:@\w+)?(?:\s|$)/.test(message.text??'')){
-        const enabled=/^\/start/.test(message.text!)?1:0;
-        store.run('INSERT INTO telegram_chats VALUES (?,?,?) ON CONFLICT(telegramId) DO UPDATE SET enabled=excluded.enabled,updatedAt=excluded.updatedAt',String(message.from.id),enabled,now());
-      }
-      const change=input.my_chat_member;
-      if(change?.chat.type==='private'){
-        const enabled=['member','administrator'].includes(change.new_chat_member.status)?1:0;
-        store.run('INSERT INTO telegram_chats VALUES (?,?,?) ON CONFLICT(telegramId) DO UPDATE SET enabled=excluded.enabled,updatedAt=excluded.updatedAt',String(change.chat.id),enabled,now());
-      }
-      return true;
-    });
-    if(fresh && input.message?.chat.type==='private' && /^\/start(?:@\w+)?(?:\s|$)/.test(input.message.text??''))
-      return res.json({method:'sendMessage',chat_id:input.message.chat.id,text:uiMessages['ui.telegramBotWelcome'],
-        reply_markup:{inline_keyboard:[[{text:uiMessages['ui.telegramOpenBlizu'],url:`${config.origin}/dashboard/profile`}]]}});
-    res.json({ok:true});
+    res.json(processTelegramUpdate(store,config,req.body));
   });
+}
+
+export async function pollTelegramOnce(store:Store,config:TelegramNotificationConfig,owner:string,fetcher:typeof fetch=fetch,signal?:AbortSignal) {
+  const lease=store.transaction(()=>{
+    if(!store.run(`UPDATE telegram_poll_state SET leaseOwner=?,leasedUntil=? WHERE id=1
+      AND (leasedUntil IS NULL OR leasedUntil<=? OR leaseOwner=?)`,owner,new Date(Date.now()+60000).toISOString(),now(),owner).changes)return;
+    return store.get<{nextOffset:number}>('SELECT nextOffset FROM telegram_poll_state WHERE id=1')!;
+  });
+  if(!lease)return false;
+  const response=await fetcher(`https://api.telegram.org/bot${config.token}/getUpdates`,{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({offset:lease.nextOffset,limit:100,timeout:20,allowed_updates:['message','my_chat_member']}),
+    signal:signal?AbortSignal.any([signal,AbortSignal.timeout(30000)]):AbortSignal.timeout(30000),
+  });
+  const result=await response.json() as {ok?:boolean;result?:unknown[]};
+  if(!response.ok || !result.ok || !Array.isArray(result.result))throw new Error('Telegram polling failed.');
+  const replies:ReturnType<typeof processTelegramUpdate>[]=[];
+  for(const raw of result.result){
+    const update=telegramUpdate.parse(raw);
+    const reply=store.transaction(()=>{
+      const current=store.get<{leaseOwner:string}>('SELECT leaseOwner FROM telegram_poll_state WHERE id=1');
+      if(current?.leaseOwner!==owner)throw new Error('Telegram polling lease lost.');
+      const reply=processTelegramUpdate(store,config,update,true);
+      store.run('UPDATE telegram_poll_state SET nextOffset=? WHERE id=1 AND leaseOwner=?',update.update_id+1,owner);
+      return reply;
+    });
+    replies.push(reply);
+  }
+  for(const reply of replies){
+    if(!('method' in reply))continue;
+    try { await fetcher(`https://api.telegram.org/bot${config.token}/sendMessage`,{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(reply),
+      signal:signal?AbortSignal.any([signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000),
+    }); } catch { /* /start is saved; ordinary notifications use the durable outbox. */ }
+  }
+  return true;
+}
+
+export function startTelegramPolling(store:Store,config?:TelegramNotificationConfig) {
+  if(config?.updatesMode!=='polling')return ()=>{};
+  const owner=randomUUID(),abort=new AbortController();
+  let stopped=false,timer:ReturnType<typeof setTimeout>|undefined,failures=0;
+  const tick=async()=>{
+    let delay=1000;
+    try { const acquired=await pollTelegramOnce(store,config,owner,fetch,abort.signal);failures=0;delay=acquired?100:5000; }
+    catch { if(!stopped) {failures++;delay=Math.min(60000,1000*2**Math.min(failures,6));console.warn('Telegram polling unavailable; retrying.');} }
+    if(!stopped){timer=setTimeout(()=>void tick(),delay);timer.unref();}
+  };
+  void tick();
+  return ()=>{stopped=true;abort.abort();if(timer)clearTimeout(timer);
+    store.run('UPDATE telegram_poll_state SET leaseOwner=NULL,leasedUntil=NULL WHERE leaseOwner=?',owner);};
 }
 type DeliveryRow={notificationId:string;attempts:number;userId:string;text:string;href:string;topic:string;telegramId:string;
   chatEnabled:number;enabled:number;requestsEnabled:number;updatesEnabled:number;userStatus:string};

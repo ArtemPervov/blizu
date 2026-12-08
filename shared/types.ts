@@ -267,6 +267,9 @@ export type ListingConversation = {
   listingTitle: string;
   participantName: string;
   updatedAt: string;
+  lastMessage?: string;
+  unreadCount?: number;
+  href?: string;
 };
 export type ListingMessage = {
   id: string;

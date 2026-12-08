@@ -1,5 +1,5 @@
 import { useUiText } from "./lib";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowUpRight, MessageCircle, Send } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
@@ -66,15 +66,19 @@ function ConversationList({ userId }: { userId: string }) {
           {query.data.items.map((item) => (
             <li key={item.id}>
               <Link
-                to={`/dashboard/messages/${item.id}`}
+                to={item.href ?? `/dashboard/messages/${item.id}`}
                 className="glass-panel"
               >
                 <MessageCircle size={20} aria-hidden="true" />
                 <span>
                   <strong>{item.participantName}</strong>
                   <small>{item.listingTitle}</small>
+                  {item.lastMessage && <small className="conversation-preview">{item.lastMessage}</small>}
                 </span>
-                <ArrowUpRight size={16} aria-hidden="true" />
+                <span className="conversation-meta">
+                  {!!item.unreadCount && <span className="conversation-unread" aria-label={tr('ui.unreadMessageCount',String(item.unreadCount))}>{item.unreadCount}</span>}
+                  <ArrowUpRight size={16} aria-hidden="true" />
+                </span>
               </Link>
             </li>
           ))}
@@ -93,6 +97,7 @@ function ConversationList({ userId }: { userId: string }) {
 function ThreadView({ id, user }: { id: string; user: User }) {
   const tr = useUiText();
   const [message, setMessage] = useState("");
+  const end = useRef<HTMLDivElement>(null);
   const client = useQueryClient();
   const queryKey = ["conversation", id, user.id];
   const query = useQuery({
@@ -116,6 +121,13 @@ function ThreadView({ id, user }: { id: string; user: User }) {
       void client.invalidateQueries({ queryKey: ["conversations"] });
     },
   });
+  const lastId=query.data?.messages.at(-1)?.id;
+  useEffect(()=>{
+    if(!lastId || document.visibilityState==='hidden')return;
+    void api(`/conversations/${id}/read`,{method:'POST',body:json({lastMessageId:lastId})})
+      .then(()=>client.invalidateQueries({queryKey:['conversations']})).catch(()=>{});
+    end.current?.scrollIntoView?.({block:'nearest'});
+  },[id,lastId,client]);
   return (
     <>
       <Link to="/dashboard/messages" className="back-link">
@@ -153,6 +165,7 @@ function ThreadView({ id, user }: { id: string; user: User }) {
               </li>
             ))}
           </ol>
+          <div ref={end}/>
           <form
             onSubmit={(event) => {
               event.preventDefault();

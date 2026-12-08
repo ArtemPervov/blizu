@@ -1736,3 +1736,37 @@ test("a catalogue booking opens the new deal and contacts appear only after sell
   fireEvent.click(await screen.findByRole('button',{name:'Подтвердить бронь'}));
   await screen.findByText('@sergey_demo');
 });
+
+test('incoming order messages appear in the inbox and open order without a page reload',async()=>{
+  const original=Object.getOwnPropertyDescriptor(globalThis,'EventSource');
+  const streams:MockEvents[]=[];
+  class MockEvents {
+    listeners=new Map<string,(()=>void)[]>();closed=false;
+    constructor(public url:string){streams.push(this);}
+    addEventListener(name:string,listener:()=>void){this.listeners.set(name,[...(this.listeners.get(name)??[]),listener]);}
+    emit(){for(const callback of this.listeners.get('change')??[])callback();}
+    close(){this.closed=true;}
+  }
+  Object.defineProperty(globalThis,'EventSource',{configurable:true,value:MockEvents});
+  Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});
+  try{
+    await agent.post('/api/auth/demo').send({role:'customer'}).expect(200);
+    mount('/dashboard/messages');
+    await header().findByRole('button',{name:'Меню аккаунта'});
+    const carrier=request.agent(fixture.app);
+    await carrier.post('/api/auth/login').send({email:'logistic@demo.blizu.local',password:'demo-blizu-2026'}).expect(200);
+    await carrier.post('/api/orders/order-demo/messages').send({text:'Your parcel arrives tomorrow.'}).expect(201);
+    streams.at(-1)!.emit();
+    await screen.findByText('Your parcel arrives tomorrow.');
+    await screen.findByLabelText('Непрочитанных сообщений: 1');
+    fireEvent.click(screen.getByText('Your parcel arrives tomorrow.'));
+    await screen.findByRole('textbox',{name:'Сообщение'});
+    await carrier.post('/api/orders/order-demo/messages').send({text:'The pickup point is now confirmed.'}).expect(201);
+    streams.at(-1)!.emit();
+    await screen.findByText('The pickup point is now confirmed.');
+    await waitFor(()=>assert.ok(fixture.store.get("SELECT 1 FROM order_reads WHERE userId='demo-customer' AND orderId='order-demo'")));
+    cleanup();assert.ok(streams.every(s=>s.closed));
+  }finally{
+    if(original)Object.defineProperty(globalThis,'EventSource',original);else Reflect.deleteProperty(globalThis,'EventSource');
+  }
+});

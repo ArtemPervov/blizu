@@ -1145,7 +1145,9 @@
     "ui.telegramOpenBot": "Open notification bot",
     "ui.telegramEnableNotifications": "Receive Telegram notifications",
     "ui.telegramRequestNotifications": "New requests matching my categories and city",
-    "ui.telegramDealNotifications": "Replies, order status and disputes",
+    "ui.telegramDealNotifications": "Messages, replies, order status and disputes",
+    "ui.newMessageNotification": "New message from {0}: {1}",
+    "ui.unreadMessageCount": "Unread messages: {0}",
     "ui.adminTechnicalAccount": "Imported listing sources cannot be assigned system roles.",
     "ui.disputePhotoNumber": "Evidence photo {0}"
   },

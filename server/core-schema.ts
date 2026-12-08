@@ -1,8 +1,9 @@
 import { migrateCommerceSchema } from "./commerce-schema.js";
+import { migrateMessagingSchema } from "./messaging-schema.js";
 import type { DatabaseSync } from "node:sqlite";
 import { charterVersion } from "../shared/membership.js";
 
-export const coreSchemaVersion = 11;
+export const coreSchemaVersion = 12;
 
 // Store runs this migration under BEGIN IMMEDIATE so the backfill and schema commit together.
 export function migrateCoreSchema(db: DatabaseSync) {
@@ -166,4 +167,5 @@ export function migrateCoreSchema(db: DatabaseSync) {
     PRAGMA user_version=10;
   `);
   migrateCommerceSchema(db);
+  migrateMessagingSchema(db);
 }

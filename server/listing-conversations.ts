@@ -54,9 +54,10 @@ export function registerConversationRoutes(
     );
     store.notify(
       recipient,
-      `Новое сообщение: ${thread.listingTitle}`,
+      uiMessages['ui.newMessageNotification'].replace('{0}',store.get<{name:string}>('SELECT name FROM users WHERE id=?',userId)!.name).replace('{1}',thread.listingTitle),
       `/dashboard/messages/${thread.id}`,
     );
+    store.changed(userId);
   };
   app.post(
     "/api/listings/:id/conversations",
@@ -96,14 +97,29 @@ export function registerConversationRoutes(
   );
   app.get("/api/conversations", requireUser, (req: AuthRequest, res) => {
     const id = req.user!.id;
-    res.json({
-      items: store.all<ListingConversation>(
-        `${threads} WHERE ${participant} ORDER BY c.updatedAt DESC,c.id DESC LIMIT 100`,
+    const listingThreads = store.all<ListingConversation>(
+        `SELECT t.*,
+          (SELECT text FROM listing_messages m WHERE m.conversationId=t.id ORDER BY m.rowid DESC LIMIT 1) lastMessage,
+          (SELECT COUNT(*) FROM listing_messages m WHERE m.conversationId=t.id AND m.authorId<>?
+            AND m.rowid>COALESCE((SELECT lastMessageRowid FROM conversation_reads r WHERE r.userId=? AND r.conversationId=t.id),0)) unreadCount
+         FROM (${threads} WHERE ${participant}) t ORDER BY t.updatedAt DESC,t.id DESC LIMIT 100`,
         id,
         id,
         id,
-      ),
-    });
+        id,
+        id,
+      );
+    const orderThreads=store.all<ListingConversation>(`SELECT 'order-' || o.id id,'' listingId,o.title listingTitle,
+      CASE WHEN o.customerId=? THEN p.name ELSE b.name END participantName,
+      (SELECT createdAt FROM messages m WHERE m.orderId=o.id ORDER BY m.rowid DESC LIMIT 1) updatedAt,
+      (SELECT text FROM messages m WHERE m.orderId=o.id ORDER BY m.rowid DESC LIMIT 1) lastMessage,
+      (SELECT COUNT(*) FROM messages m WHERE m.orderId=o.id AND m.authorId<>? AND m.rowid>COALESCE(
+        (SELECT lastMessageRowid FROM order_reads r WHERE r.orderId=o.id AND r.userId=?),0)) unreadCount,
+      '/orders/' || o.id href
+      FROM orders o JOIN users p ON p.id=o.providerId JOIN users b ON b.id=o.customerId
+      WHERE (o.customerId=? OR o.providerId=? OR o.logisticianId=?) AND EXISTS(SELECT 1 FROM messages m WHERE m.orderId=o.id)
+      ORDER BY updatedAt DESC,o.id DESC LIMIT 100`,id,id,id,id,id,id);
+    res.json({items:[...listingThreads,...orderThreads].sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)||b.id.localeCompare(a.id)).slice(0,100)});
   });
   app.get("/api/conversations/:id", requireUser, (req: AuthRequest, res) => {
     const thread = getThread(String(req.params.id), req.user!.id);
@@ -116,6 +132,16 @@ export function registerConversationRoutes(
       )
       .reverse();
     res.json({ thread, messages });
+  });
+  app.post('/api/conversations/:id/read',requireUser,(req:AuthRequest,res)=>{
+    const thread=getThread(String(req.params.id),req.user!.id);
+    const input=z.object({lastMessageId:z.string().min(1).max(100)}).parse(req.body);
+    const last=store.get<{rowid:number}>('SELECT rowid FROM listing_messages WHERE id=? AND conversationId=?',input.lastMessageId,thread.id);
+    if(!last)throw new HttpError(404,uiMessages['ui.conversationNotFound']);
+    const result=store.run(`INSERT INTO conversation_reads VALUES (?,?,?) ON CONFLICT(userId,conversationId) DO UPDATE
+      SET lastMessageRowid=excluded.lastMessageRowid WHERE excluded.lastMessageRowid>conversation_reads.lastMessageRowid`,req.user!.id,thread.id,last.rowid);
+    if(result.changes)store.changed(req.user!.id);
+    res.json({ok:true});
   });
   app.post(
     "/api/conversations/:id/messages",

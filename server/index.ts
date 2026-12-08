@@ -1,4 +1,4 @@
-import { telegramNotificationConfig, startTelegramDelivery } from "./telegram-notifications.js";
+import { telegramNotificationConfig, startTelegramDelivery, startTelegramPolling } from "./telegram-notifications.js";
 import { bootstrapAdministrator } from "./system-roles.js";
 import { createApp, passwordHash } from "./app.js";
 import { now } from "./db.js";
@@ -17,7 +17,7 @@ if (production && !process.env.APP_ORIGIN?.startsWith("https://"))
   throw new Error("APP_ORIGIN must use HTTPS in production.");
 const assistant = assistantConfig(process.env);
 const telegram = telegramNotificationConfig(process.env);
-const { app, store, checkStaleOrders } = createApp({
+const { app, store, checkStaleOrders, stopRealtime } = createApp({
   production,
   demo:
     process.env.ENABLE_DEMO === undefined
@@ -64,6 +64,7 @@ const server = app.listen(Number(process.env.PORT ?? 3001), "0.0.0.0", () => {
   }
 });
 const stopTelegram = startTelegramDelivery(store,telegram);
+const stopTelegramPolling = startTelegramPolling(store,telegram);
 checkStaleOrders();
 const timer = setInterval(() => {
   try {
@@ -76,6 +77,8 @@ timer.unref();
 const shutdown = () => {
   clearInterval(timer);
   stopTelegram();
+  stopTelegramPolling();
+  stopRealtime();
   server.close(() => {
     store.close();
     process.exit(0);

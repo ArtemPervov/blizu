@@ -56,6 +56,7 @@ import { createListingEditor, isListingImageFile } from "./listing-editor.js";
 import { maxListingPhotoBytes, maxListingPhotos } from "../shared/listing-edit.js";
 import { createListingPreviews } from "./listing-previews.js";
 import { registerConversationRoutes } from "./listing-conversations.js";
+import { registerRealtime } from "./realtime.js";
 import { registerAssistant, type AssistantConfig } from "./assistant.js";
 import {
   accountBlockReason,
@@ -618,6 +619,7 @@ export function createApp(options: AppOptions = {}) {
     res.json({ ok: true });
   });
   registerConversationRoutes(app, store, requireUser, publicListings);
+  const stopRealtime=registerRealtime(app, store, requireUser);
 
   function findListings(query: unknown) {
     const input = z
@@ -1371,18 +1373,28 @@ export function createApp(options: AppOptions = {}) {
     });
     res.json({ ok: true });
   });
+  app.post('/api/orders/:id/messages/read',requireUser,(req:AuthRequest,res)=>{
+    const order=accessibleOrder(String(req.params.id),req.user!);
+    const input=z.object({lastMessageId:z.string().min(1).max(100)}).parse(req.body);
+    const last=store.get<{rowid:number}>('SELECT rowid FROM messages WHERE id=? AND orderId=?',input.lastMessageId,order.id);
+    if(!last)throw new HttpError(404,uiMessages['ui.orderNotFound']);
+    const result=store.run(`INSERT INTO order_reads VALUES (?,?,?) ON CONFLICT(userId,orderId) DO UPDATE
+      SET lastMessageRowid=excluded.lastMessageRowid WHERE excluded.lastMessageRowid>order_reads.lastMessageRowid`,req.user!.id,order.id,last.rowid);
+    if(result.changes)store.changed(req.user!.id);
+    res.json({ok:true});
+  });
   app.post("/api/orders/:id/messages", requireUser, (req: AuthRequest, res) => {
     const { text: message } = z.object({ text: text(1, 2000) }).parse(req.body);
     const order = accessibleOrder(String(req.params.id), req.user!);
     const id = randomUUID();
-    store.run(
-      "INSERT INTO messages VALUES (?,?,?,?,?)",
-      id,
-      order.id,
-      req.user!.id,
-      message,
-      now(),
-    );
+    store.transaction(() => {
+      store.run("INSERT INTO messages VALUES (?,?,?,?,?)",id,order.id,req.user!.id,message,now());
+      for (const recipient of new Set([order.customerId,order.providerId,order.logisticianId])) {
+        if (recipient && recipient !== req.user!.id) store.notify(recipient,
+          uiMessages['ui.newMessageNotification'].replace('{0}',req.user!.name).replace('{1}',order.title),`/orders/${order.id}`);
+      }
+      store.changed(req.user!.id);
+    });
     res.status(201).json({ id });
   });
   const upload = multer({
@@ -1585,5 +1597,5 @@ export function createApp(options: AppOptions = {}) {
         .json({ error: uiMessages["ui.requestFailedRetry"] });
     },
   );
-  return { app, store, checkStaleOrders };
+  return { app, store, checkStaleOrders, stopRealtime };
 }
