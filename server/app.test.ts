@@ -1056,7 +1056,7 @@ test("photo evidence is private, invalid photos rejected, arbiter resolution is 
     assert.equal(detail.order.status, "resolved");
     assert.equal(detail.order.closedAt, detail.order.updatedAt);
     assert.equal(detail.incident.initiatorId, "demo-customer");
-    assert.deepEqual(JSON.parse(detail.incident.photoUrls), [`/api/incidents/${id}/evidence`]);
+    assert.deepEqual(detail.incident.photoUrls, [`/api/incidents/${id}/evidence`]);
     assert.equal(detail.incident.refundAmount, 48);
     assert.equal(detail.incident.status, "closed");
     assert.equal(
