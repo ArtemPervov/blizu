@@ -13,13 +13,21 @@ type TelegramWebApp = {
 
 export const telegramWebApp = () => (window as Window & { Telegram?: { WebApp?: TelegramWebApp } }).Telegram?.WebApp;
 
-export function isTelegramMiniApp() {
-  return !!telegramWebApp()?.initData || new URLSearchParams(window.location.hash.slice(1)).has("tgWebAppData");
+let sdk:Promise<ReturnType<typeof telegramWebApp>>|undefined;
+export function loadTelegramWebApp(){
+  if(telegramWebApp())return Promise.resolve(telegramWebApp());
+  sdk ??= new Promise(resolve=>{
+    const script=document.createElement('script');
+    let finished=false;
+    const finish=()=>{if(finished)return;finished=true;window.clearTimeout(timeout);
+      const telegram=telegramWebApp();if(!telegram)sdk=undefined;resolve(telegram);};
+    const timeout=window.setTimeout(finish,8000);
+    script.src='https://telegram.org/js/telegram-web-app.js';script.referrerPolicy='no-referrer';
+    script.onload=finish;script.onerror=finish;document.head.append(script);
+  });
+  return sdk;
 }
 
-export function openMiniAppSignIn() {
-  const url = new URL("/?auth=mini-app-link", window.location.origin).href;
-  const telegram = telegramWebApp();
-  if (telegram?.initData) telegram.openLink(url);
-  else window.open(url, "_blank", "noopener,noreferrer");
+export function isTelegramMiniApp() {
+  return !!telegramWebApp()?.initData || new URLSearchParams(window.location.hash.slice(1)).has("tgWebAppData");
 }

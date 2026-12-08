@@ -190,22 +190,60 @@ test("the Mini App entry opens the catalogue in a normal browser", async () => {
   await cards();
 });
 
-test("the Mini App sign-in button hands off to the browser through Telegram", async () => {
+for(const pending of [false,true])test(`the Mini App sign-in stays inside Telegram for a ${pending?'new':'returning'} member`, async () => {
   const opened: string[] = [];
+  const calls:string[]=[];
+  const baseFetch=globalThis.fetch;
+  const membership={providers:['telegram'],miniApp:true,charterVersion:'pilot-1'};
+  globalThis.fetch=async(input,init)=>{
+    calls.push(String(input));
+    if(input==='/api/auth/me')return Response.json({user:null,membership});
+    if(input==='/api/auth/telegram-mini-app'){
+      assert.deepEqual(JSON.parse(String(init?.body)),{initData:'fixture',intent:'sign-in'});
+      const signedIn=(await agent.post('/api/auth/demo').send({role:'customer'}).expect(200)).body.user;
+      return Response.json({user:{...signedIn,...(pending?{charterPending:true}:{} )},membership});
+    }
+    return baseFetch(input,init);
+  };
   Object.defineProperty(window, "Telegram", {
     configurable: true,
-    value: { WebApp: { initData: "fixture", openLink: (url: string) => opened.push(url) } },
+    value: { WebApp: { initData: "fixture",ready(){},expand(){}, openLink: (url: string) => opened.push(url) } },
   });
   try {
     mount();
     fireEvent.click(await header().findByRole("button", { name: "Войти", exact: true }));
     const dialog = within(screen.getByRole("dialog", { name: "Blizu в Telegram" }));
-    assert.equal(dialog.queryByRole("button", { name: "Войти через Telegram" }), null);
-    fireEvent.click(dialog.getByRole("button", { name: "Продолжить в браузере" }));
-    assert.deepEqual(opened, ["http://blizu.test/?auth=mini-app-link"]);
+    fireEvent.click(await dialog.findByRole("button", { name: "Продолжить с Telegram" }));
+    if(pending)await screen.findByRole('checkbox',{name:/Харти/});
+    else {await header().findByRole('button',{name:'Меню аккаунта'});if(screen.queryByRole('dialog'))throw new Error('Sign-in dialog stayed open');}
+    assert.deepEqual(opened, []);
+    assert.ok(calls.includes('/api/auth/telegram-mini-app'));
+    assert.ok(calls.every(path=>!path.includes('/auth/oauth/')));
   } finally {
     Reflect.deleteProperty(window, "Telegram");
   }
+});
+
+test('opening the Mini App registers a new member and opens the charter inside Telegram',async()=>{
+  const baseFetch=globalThis.fetch;
+  const membership={providers:['telegram'],miniApp:true,charterVersion:'pilot-1'};
+  let attempts=0;
+  globalThis.fetch=async(input,init)=>{
+    if(input==='/api/auth/me')return Response.json({user:null,membership});
+    if(input==='/api/auth/telegram-mini-app'){
+      attempts++;
+      const signedIn=(await agent.post('/api/auth/demo').send({role:'customer'}).expect(200)).body.user;
+      return Response.json({user:{...signedIn,charterPending:true},membership});
+    }
+    return baseFetch(input,init);
+  };
+  Object.defineProperty(window,'Telegram',{configurable:true,value:{WebApp:{initData:'fixture',ready(){},expand(){},openLink(){throw new Error('Mini App opened a browser');}}}});
+  try{
+    mount('/mini-app');
+    await screen.findByRole('checkbox',{name:/Харти/});
+    assert.equal(attempts,1);
+    assert.equal(screen.queryByRole('button',{name:'Продолжить в браузере'}),null);
+  }finally{Reflect.deleteProperty(window,'Telegram');}
 });
 
 for (const signedIn of [false, true]) {

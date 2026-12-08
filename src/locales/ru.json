@@ -146,6 +146,8 @@
   "ui": {
     "ui.miniAppDisabled": "Вход внутри Telegram пока выключен на этом стенде.",
     "ui.miniAppTitle": "Blizu в Telegram",
+    "ui.continueWithTelegram": "Продолжить с Telegram",
+    "ui.miniAppDirectSignIn": "Войдите под своим аккаунтом Telegram. Всё останется внутри приложения — переходить в браузер не нужно.",
     "ui.miniAppConnectAccount": "Открой Blizu в браузере и подтверди вход через Telegram. Затем закрой и снова открой Blizu в Telegram.",
     "ui.miniAppConfirmOnWebsite": "Используй тот же аккаунт Telegram. Когда браузер снова откроет сайт Blizu, вернись в Telegram и заново открой Mini App.",
     "ui.miniAppTryAgain": "Закрой приложение и снова открой Blizu из профиля бота.",

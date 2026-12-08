@@ -72,10 +72,10 @@ const callback = (provider: string, state: string, code: string) =>
   `/api/auth/oauth/${provider}/callback?${new URLSearchParams({ state, code })}`;
 
 function signedMiniAppLaunch(privateKey: KeyObject,
-  { secondsAgo = 0, queryId = "target" } = {},
+  { secondsAgo = 0, queryId = "target",user={id:123456789,first_name:'Test'} as Record<string,unknown> } = {},
 ) {
   const form = new URLSearchParams({ auth_date: String(Math.floor(Date.now() / 1000) - secondsAgo),
-    user: JSON.stringify({ id: 123456789, first_name: "Test" }), query_id: queryId });
+    user: JSON.stringify(user), query_id: queryId });
   form.sort();
   const body = [...form].map(([key, value]) => `${key}=${value}`).join("\n");
   form.set("signature", sign(null, Buffer.from(`12345:WebAppData\n${body}`), privateKey).toString("base64url"));
@@ -88,13 +88,10 @@ test("Telegram Mini App verifies launch data and resumes the same Blizu account"
   const { app } = fixture(t, { botId: "12345", verificationKey: publicKey });
   const endpoint = "/api/auth/telegram-mini-app";
   const initData = signedMiniAppLaunch(privateKey);
-  const unlinked = await request(app).post(endpoint).send({ initData }).expect(409);
-  assert.equal(unlinked.body.code, "MINI_APP_LINK_REQUIRED");
   const web = request.agent(app);
   const state = await begin(web);
   await web.get(callback("telegram", state, "mini-app-member-legacy")).expect(303).expect("Location", "/?auth=charter");
   const webUser = (await web.post("/api/auth/charter").send(charter).expect(200)).body.user;
-  await request(app).post(endpoint).send({ initData }).expect(409);
   const linkState = await begin(web, "telegram", "link");
   await web.get(callback("telegram", linkState, "mini-app-member"))
     .expect(303).expect("Location", "/dashboard/profile?auth=linked");
@@ -110,6 +107,54 @@ test("Telegram Mini App verifies launch data and resumes the same Blizu account"
   await request(app).post(endpoint).send({ initData }).expect(401);
   await request(app).post(endpoint).send({ initData: signedMiniAppLaunch(privateKey, { secondsAgo: 310 }) }).expect(401);
   await request(app).post(endpoint).send({ initData: initData.replace("Test", "Changed") }).expect(401);
+});
+
+test('a new Mini App member registers inside Telegram, accepts the charter and later uses the same account on the website',async(t)=>{
+  const {privateKey,publicKey}=generateKeyPairSync('ed25519');
+  const {app,store}=fixture(t,{botId:'12345',verificationKey:publicKey});
+  const member=request.agent(app),endpoint='/api/auth/telegram-mini-app';
+  const before=store.get<{n:number}>('SELECT COUNT(*) n FROM users')!.n;
+  const initData=signedMiniAppLaunch(privateKey,{user:{id:123456789,first_name:'Mini',last_name:'Member',username:'mini_member',photo_url:telegramPhoto}});
+  const first=(await member.post(endpoint).send({initData}).expect(200)).body.user;
+  assert.equal(first.name,'Mini Member');assert.equal(first.contact,'@mini_member');assert.equal(first.status,'pending_charter');assert.equal(first.charterPending,true);
+  assert.deepEqual(first.systemRoles,[]);assert.match(first.avatarUrl,/^\/api\/profile\/avatar/);
+  assert.equal(store.get<{n:number}>('SELECT COUNT(*) n FROM users')!.n,before+1);
+  await member.post('/api/requests').send({}).expect(403);
+  await member.post('/api/auth/charter').send({...charter,name:'My chosen name'}).expect(200);
+  await member.post('/api/auth/logout').expect(200);
+  const again=(await member.post(endpoint).send({initData}).expect(200)).body.user;
+  assert.equal(again.id,first.id);assert.equal(again.name,'My chosen name');assert.equal(again.charterPending,undefined);
+  await request(app).post(endpoint).send({initData}).expect(401);
+  const reopened=(await request(app).post(endpoint).send({initData:signedMiniAppLaunch(privateKey,{queryId:'reopened'})}).expect(200)).body.user;
+  assert.equal(reopened.id,first.id);
+  assert.deepEqual((await member.get('/api/auth/identities')).body.providers,['telegram']);
+  store.run("INSERT INTO user_system_roles (userId,role) VALUES (?,'admin')",first.id);
+  const web=request.agent(app),state=await begin(web);
+  await web.get(callback('telegram',state,'mini-app-member')).expect(303).expect('Location','/');
+  const webUser=(await web.get('/api/auth/me')).body.user;
+  assert.equal(webUser.id,first.id);assert.ok(webUser.systemRoles.includes('admin'));
+  assert.equal(store.get<{n:number}>('SELECT COUNT(*) n FROM users')!.n,before+1);
+});
+
+test('Mini App registration rejects invalid proofs, blocks account switching and requires an explicit link intent',async(t)=>{
+  const {privateKey,publicKey}=generateKeyPairSync('ed25519');
+  const {app,store}=fixture(t,{botId:'12345',verificationKey:publicKey});
+  const endpoint='/api/auth/telegram-mini-app',member=request.agent(app);
+  const initData=signedMiniAppLaunch(privateKey);
+  for(const payload of [initData.replace('Test','Changed'),signedMiniAppLaunch(privateKey,{secondsAgo:310}),signedMiniAppLaunch(privateKey,{secondsAgo:-60}),initData+'&auth_date=1'])
+    await request(app).post(endpoint).send({initData:payload}).expect(401);
+  const before=store.get<{n:number}>('SELECT COUNT(*) n FROM users')!.n;
+  assert.equal(store.get("SELECT 1 FROM telegram_accounts WHERE telegramId='123456789'"),undefined);
+  await member.post('/api/auth/demo').send({role:'customer'}).expect(200);
+  await member.post('/api/auth/charter').send(charter).expect(200);
+  await member.post(endpoint).send({initData}).expect(409);
+  const linked=(await member.post(endpoint).send({initData,intent:'link'}).expect(200)).body.user;
+  assert.equal(linked.id,'demo-customer');assert.equal(store.get<{n:number}>('SELECT COUNT(*) n FROM users')!.n,before);
+  const other=request.agent(app);await other.post('/api/auth/demo').send({role:'provider'}).expect(200);
+  await other.post(endpoint).send({initData:signedMiniAppLaunch(privateKey,{queryId:'different-session'})}).expect(409);
+  await other.post(endpoint).send({initData:signedMiniAppLaunch(privateKey,{queryId:'different-link'}),intent:'link'}).expect(409);
+  store.run("UPDATE users SET status='blocked' WHERE id='demo-customer'");
+  await request(app).post(endpoint).send({initData:signedMiniAppLaunch(privateKey,{queryId:'blocked'})}).expect(403);
 });
 
 test("the Telegram OIDC adapter sends the documented token request and verifies the returned identity", async () => {

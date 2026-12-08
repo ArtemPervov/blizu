@@ -2,48 +2,59 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowRight, LockKeyhole, Send, ShieldCheck } from "lucide-react";
 import { memberCities, type AuthResult, type SignInProvider } from "../../shared/membership";
-import { api, json, useAuth, useI18n, useUiText } from "../lib";
+import { api, ApiError, json, useAuth, useI18n, useUiText } from "../lib";
 import { cityName } from "../market-copy";
 import { Field, FormError, Modal } from "./ui";
 import { UserAvatar } from "./UserAvatar";
-import { isTelegramMiniApp, openMiniAppSignIn } from "../telegram-runtime";
+import type {User} from '../../shared/types';
+import { isTelegramMiniApp, loadTelegramWebApp } from "../telegram-runtime";
 
 const providerName: Record<SignInProvider, string> = { telegram: "Telegram", google: "Google" };
 
-function useProviderRedirect(intent: "sign-in" | "link") {
+function useProviderRedirect(intent: "sign-in" | "link",onSuccess?:(user:User)=>void) {
+  const {miniAppLogin,membership}=useAuth();
+  const tr=useUiText();
   const { mutate, isPending, error } = useMutation({
     mutationFn: async (provider: SignInProvider) => {
+      if(provider==='telegram' && isTelegramMiniApp()){
+        if(!membership?.miniApp)throw new Error(tr('ui.miniAppDisabled'));
+        const telegram=await loadTelegramWebApp();telegram?.ready();telegram?.expand();
+        if(!telegram?.initData)throw new ApiError(tr('ui.reopenTelegramApp'),'MINI_APP_REOPEN');
+        return miniAppLogin(telegram.initData,intent);
+      }
       const { url } = await api<{ url: string }>(`/auth/oauth/${provider}/start`, {
         method: "POST",
         body: json({ intent }),
       });
       window.location.assign(url);
+      return undefined;
     },
+    onSuccess:account=>{if(account)onSuccess?.(account);},
   });
   return {
     isPending,
     error,
     start(provider: SignInProvider) {
-      if (provider === "telegram" && isTelegramMiniApp()) openMiniAppSignIn();
-      else mutate(provider);
+      mutate(provider);
     },
   };
 }
 
-export function ProviderSignIn({ providers, disabled, intent = "sign-in" }: {
+export function ProviderSignIn({ providers, disabled, intent = "sign-in",onSuccess }: {
   providers: SignInProvider[];
   disabled: boolean;
   intent?: "sign-in" | "link";
+  onSuccess?:(user:User)=>void;
 }) {
   const tr = useUiText();
-  const redirect = useProviderRedirect(intent);
+  const redirect = useProviderRedirect(intent,onSuccess);
   return (
     <div className="membership-providers">
       {providers.map((provider, index) => (
         <button key={provider} type="button" className={`button ${index === 0 ? "primary" : "secondary"} full`} disabled={disabled || redirect.isPending}
           onClick={() => redirect.start(provider)}>
           {provider === "telegram" && <Send size={17} aria-hidden="true" />}
-          {tr(intent === "link" ? "ui.connectSignInProvider" : "ui.signInWithProvider", providerName[provider])}
+          {provider==='telegram' && isTelegramMiniApp() && intent==='sign-in' ? tr('ui.continueWithTelegram') : tr(intent === "link" ? "ui.connectSignInProvider" : "ui.signInWithProvider", providerName[provider])}
           <ArrowRight size={17} aria-hidden="true" />
         </button>
       ))}
@@ -52,7 +63,7 @@ export function ProviderSignIn({ providers, disabled, intent = "sign-in" }: {
   );
 }
 
-export function MiniAppSignInModal({ external, onClose }: { external: boolean; onClose: () => void }) {
+export function MiniAppSignInModal({ external, onClose,onSuccess }: { external: boolean; onClose: () => void;onSuccess:()=>void }) {
   const tr = useUiText();
   const { user, pendingUser, membership } = useAuth();
   const canLink = !!membership?.providers.includes("telegram");
@@ -61,10 +72,10 @@ export function MiniAppSignInModal({ external, onClose }: { external: boolean; o
     <Modal title={tr("ui.miniAppTitle")} className="membership-modal" onClose={onClose}>
       <p className="modal-description">{tr(external
         ? (canLink ? "ui.miniAppConfirmOnWebsite" : "ui.miniAppDisabled")
-        : "ui.miniAppConnectAccount")}</p>
+        : (membership?.miniApp ? "ui.miniAppDirectSignIn" : "ui.miniAppDisabled"))}</p>
       {external
         ? canLink && <ProviderSignIn providers={["telegram"]} disabled={false} intent={loggedIn ? "link" : "sign-in"} />
-        : <button type="button" className="button primary full" onClick={openMiniAppSignIn}>{tr("ui.miniAppOpenWebsite")}</button>}
+        : membership?.miniApp && <ProviderSignIn providers={["telegram"]} disabled={false} onSuccess={account=>{if(!account.charterPending)onSuccess();}}/>}
     </Modal>
   );
 }

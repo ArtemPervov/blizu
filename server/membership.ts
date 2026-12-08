@@ -17,6 +17,7 @@ import { HttpError } from "./errors.js";
 import { isBlocked } from "./moderation.js";
 import { oidcFailureReason, type MembershipConfig, type VerifiedIdentity } from "./oidc.js";
 import { verifyMiniApp } from "./telegram-mini-app.js";
+import { telegramAvatarUrl } from "./profile-avatar.js";
 
 const flowCookie = "blizu_oidc";
 const denialCookie = "blizu_sign_in_denial";
@@ -102,15 +103,19 @@ function resolveIdentity(
       "SELECT userId FROM auth_identities WHERE provider=? AND issuer=? AND subject=?",
       provider, identity.issuer, identity.subject,
     );
-    if (linkUserId && linked && linked.userId !== linkUserId) return { result: "already-linked" };
-    if (linkUserId && !linked && store.get(
-      "SELECT 1 FROM auth_identities WHERE userId=? AND provider=?", linkUserId, provider,
+    const telegramAccount=provider==='telegram' && identity.telegramId
+      ? store.get<{userId:string}>('SELECT userId FROM telegram_accounts WHERE telegramId=?',identity.telegramId):undefined;
+    if(linked && telegramAccount && linked.userId!==telegramAccount.userId)return {result:'already-linked'};
+    const existingId=linked?.userId ?? telegramAccount?.userId;
+    if (linkUserId && existingId && existingId !== linkUserId) return { result: "already-linked" };
+    if ((linkUserId || existingId) && !linked && store.get(
+      "SELECT 1 FROM auth_identities WHERE userId=? AND provider=?", linkUserId ?? existingId!, provider,
     )) return { result: "already-linked" };
-    const newAccount = !linked && !linkUserId;
+    const newAccount = !existingId && !linkUserId;
     if (newAccount && identity.email && store.get("SELECT 1 FROM users WHERE email=?", identity.email))
       return { result: "link-existing" };
 
-    const userId = linked?.userId ?? linkUserId ?? randomUUID();
+    const userId = existingId ?? linkUserId ?? randomUUID();
     const telegramId = provider === "telegram" ? identity.telegramId : undefined;
     if (telegramId && store.get(
       "SELECT 1 FROM telegram_accounts WHERE (telegramId=? AND userId<>?) OR (userId=? AND telegramId<>?)",
@@ -165,25 +170,44 @@ export function registerMembership(
 
   const miniApp = config.miniApp;
   if (miniApp) app.post("/api/auth/telegram-mini-app", options.limiter, (req: AuthRequest, res) => {
-    const { initData } = z.object({ initData: z.string().min(1).max(8192) }).parse(req.body);
+    const { initData,intent } = z.object({ initData: z.string().min(1).max(8192),intent:z.enum(['sign-in','link']).default('sign-in') }).parse(req.body);
     const verified = verifyMiniApp(initData, miniApp);
     if (!verified) throw new HttpError(401, uiMessages["ui.telegramVerificationFailed"], { code: "MINI_APP_INVALID" });
-    const account = store.get<{ userId: string }>("SELECT userId FROM telegram_accounts WHERE telegramId=?", verified.userId);
-    if (!account) throw new HttpError(409, uiMessages["ui.telegramWebsiteSignInRequired"], { code: "MINI_APP_LINK_REQUIRED" });
-    if (isBlocked(store, account.userId)) throw new HttpError(403, uiMessages["ui.accountBlockedShort"], {
-      code: "ACCOUNT_BLOCKED", reason: accountBlockReason(store, account.userId),
-    });
-    if (req.user && req.user.id !== account.userId)
-      throw new HttpError(409, uiMessages["ui.differentSessionAccount"], { code: "MINI_APP_SESSION_CONFLICT" });
+    if(intent==='link' && !req.user)throw new HttpError(401,uiMessages['ui.signInToContinue']);
+    const clientCookie='blizu_mini_app_client';
+    const previousClient=typeof req.cookies[clientCookie]==='string' && /^[A-Za-z0-9_-]{43}$/.test(req.cookies[clientCookie])?req.cookies[clientCookie]:undefined;
+    const client=previousClient ?? randomToken();
     const user = store.transaction(() => {
+      const account = store.get<{ userId: string }>("SELECT userId FROM telegram_accounts WHERE telegramId=?", verified.userId);
+      if(account && isBlocked(store,account.userId))throw new HttpError(403,uiMessages['ui.accountBlockedShort'],{
+        code:'ACCOUNT_BLOCKED',reason:accountBlockReason(store,account.userId)});
+      if(req.user && ((account && req.user.id!==account.userId) || (!account && intent!=='link')))
+        throw new HttpError(409,uiMessages['ui.differentSessionAccount'],{code:'MINI_APP_SESSION_CONFLICT'});
+      if(intent==='link' && !account && store.get('SELECT 1 FROM telegram_accounts WHERE userId=?',req.user!.id))
+        throw new HttpError(409,uiMessages['ui.signInMethodConflict'],{code:'MINI_APP_SESSION_CONFLICT'});
       store.run("DELETE FROM telegram_mini_app_receipts WHERE expiresAt<=?", now());
       const receipt = store.run(
-        "INSERT OR IGNORE INTO telegram_mini_app_receipts (digest,expiresAt) VALUES (?,?)",
-        tokenDigest(verified.signature), verified.expiresAt,
+        "INSERT OR IGNORE INTO telegram_mini_app_receipts (digest,expiresAt,clientDigest) VALUES (?,?,?)",
+        tokenDigest(verified.signature), verified.expiresAt,tokenDigest(client),
       );
-      if (!receipt.changes && !req.user) throw new HttpError(401, uiMessages["ui.reopenTelegramApp"], { code: "MINI_APP_REOPEN" });
-      return req.user ?? options.startSession(res, account.userId);
+      const owner=store.get<{clientDigest:string|null}>('SELECT clientDigest FROM telegram_mini_app_receipts WHERE digest=?',tokenDigest(verified.signature));
+      if (!receipt.changes && !req.user && (!previousClient || owner?.clientDigest!==tokenDigest(previousClient)))
+        throw new HttpError(401, uiMessages["ui.reopenTelegramApp"], { code: "MINI_APP_REOPEN" });
+      const userId=account?.userId ?? (intent==='link'?req.user!.id:randomUUID());
+      if(!account){
+        if(intent!=='link')store.run(`INSERT INTO users (id,name,email,password,city,role,contact,createdAt)
+          VALUES (?,?,?,?,?,'customer',?,?)`,userId,[verified.user.first_name,verified.user.last_name].filter(Boolean).join(' ').trim().slice(0,80),
+          `${userId}${loginEmailSuffix}`,oauthOnly,'',verified.user.username?`@${verified.user.username}`:'',now());
+        store.run('INSERT INTO telegram_accounts (telegramId,userId) VALUES (?,?)',verified.userId,userId);
+      }
+      const avatar=telegramAvatarUrl(verified.user.photo_url);
+      store.run(`INSERT INTO user_profiles (userId,telegram,avatarUrl) VALUES (?,?,?) ON CONFLICT(userId) DO UPDATE SET
+        telegram=CASE WHEN user_profiles.telegram='' THEN excluded.telegram ELSE user_profiles.telegram END,
+        avatarUrl=CASE WHEN excluded.avatarUrl<>'' THEN excluded.avatarUrl ELSE user_profiles.avatarUrl END`,
+        userId,verified.user.username?`@${verified.user.username}`:'',avatar??'');
+      return req.user ? options.account(userId) : options.startSession(res,userId);
     });
+    res.cookie(clientCookie,client,{httpOnly:true,secure:options.secure,sameSite:'lax',path:'/api/auth',maxAge:300000});
     res.set("Cache-Control", "no-store").json({ user, membership: membershipInfo(config) });
   });
 
@@ -263,8 +287,8 @@ export function registerMembership(
 
   app.get("/api/auth/identities", options.requireSession, (req: AuthRequest, res) => {
     const rows = store.all<{ provider: SignInProvider }>(
-      "SELECT provider FROM auth_identities WHERE userId=? ORDER BY provider",
-      req.user!.id,
+      "SELECT provider FROM auth_identities WHERE userId=? UNION SELECT 'telegram' provider FROM telegram_accounts WHERE userId=? ORDER BY provider",
+      req.user!.id,req.user!.id,
     );
     res.json({ providers: rows.map(({ provider }) => provider) });
   });

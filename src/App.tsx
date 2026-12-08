@@ -625,12 +625,12 @@ export default function App() {
       {authResult === "blocked" || authResult === "failed" || authResult === "linked" || authResult === "already-linked"
         ? <AuthOutcomeModal result={authResult} onClose={closeAuth} />
         : authResult === "mini-app-link"
-          ? <MiniAppSignInModal external={!isTelegramMiniApp()} onClose={closeAuth} />
+          ? <MiniAppSignInModal external={!isTelegramMiniApp()} onClose={closeAuth} onSuccess={finishAuth} />
           : (authOpen || authResult === "link-existing" || (authResult === "charter" && pendingUser)) && (
             pendingUser && membership
               ? <CharterModal onClose={closeAuth} onSuccess={finishAuth} />
               : isTelegramMiniApp()
-                ? <MiniAppSignInModal external={false} onClose={closeAuth} />
+                ? <MiniAppSignInModal external={false} onClose={closeAuth} onSuccess={finishAuth} />
                 : <AuthModal demo={!!meta?.demo} linkExisting={authResult === "link-existing"}
                     onClose={closeAuth} onSuccess={finishAuth} />
           )}

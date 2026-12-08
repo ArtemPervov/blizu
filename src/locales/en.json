@@ -137,6 +137,8 @@
   "ui": {
     "ui.miniAppDisabled": "Sign-in inside Telegram is disabled on this site.",
     "ui.miniAppTitle": "Blizu in Telegram",
+    "ui.continueWithTelegram": "Continue with Telegram",
+    "ui.miniAppDirectSignIn": "Sign in with your Telegram account. Everything stays inside the app, without opening a browser.",
     "ui.miniAppConnectAccount": "Open Blizu in your browser and confirm your Telegram sign-in. Then close and reopen Blizu in Telegram.",
     "ui.miniAppConfirmOnWebsite": "Use the same Telegram account. Once your browser returns to the Blizu website, go back to Telegram and reopen the Mini App.",
     "ui.miniAppTryAgain": "Close the app and reopen Blizu from the bot profile.",

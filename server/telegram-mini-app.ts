@@ -32,9 +32,12 @@ export function verifyMiniApp(initData: string, config: TelegramMiniAppConfig, t
   const signatureBytes = Buffer.from(signature, "base64url");
   if (!verify(null, Buffer.from(prefix + fields), config.verificationKey ?? productionKey, signatureBytes)) return;
   try {
-    const user = z.object({ id: z.number() }).parse(JSON.parse(entries.get("user") ?? "null"));
+    const user = z.object({ id: z.number(),first_name:z.string().max(256),last_name:z.string().max(256).optional(),
+      username:z.string().regex(/^[A-Za-z0-9_]{1,32}$/).optional(),photo_url:z.string().max(2048).optional(),
+      allows_write_to_pm:z.boolean().optional(),is_bot:z.boolean().optional() }).parse(JSON.parse(entries.get("user") ?? "null"));
+    if(user.is_bot)return;
     const userId = telegramUserId(user.id);
-    if (userId) return { userId, signature: signatureBytes.toString("base64url"), expiresAt: new Date(signedAt + 300_001).toISOString() };
+    if (userId) return { userId,user, signature: signatureBytes.toString("base64url"), expiresAt: new Date(signedAt + 300_001).toISOString() };
   } catch {
     return;
   }
