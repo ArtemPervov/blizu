@@ -59,6 +59,7 @@ import {
   tokenDigest,
 } from "./membership.js";
 import type { MembershipConfig } from "./oidc.js";
+import { createAvatarLoader, profileAvatarPath, telegramAvatarUrl } from "./profile-avatar.js";
 
 const scryptAsync = promisify(scrypt);
 const userSelect = `u.id,u.name,u.email,u.city,u.role,u.contact,u.rating,u.verified,
@@ -182,10 +183,11 @@ export function createApp(options: AppOptions = {}) {
   const production = options.production ?? false;
   const deliveryEnabled = options.deliveryEnabled ?? false;
   const membership = membershipInfo(options.membership);
+  const loadAvatar = createAvatarLoader();
   const shapeAccount = (user: User): User => ({
     ...user,
     email: publicAccountEmail(user.email),
-    avatarUrl: user.avatarUrl || undefined,
+    avatarUrl: profileAvatarPath(user.id, user.avatarUrl),
     verified: Boolean(user.verified),
     isOperator: Boolean(user.isOperator),
     ...(pendingCharter(store, user, !!membership) && { charterPending: true }),
@@ -441,6 +443,22 @@ export function createApp(options: AppOptions = {}) {
       "SELECT bio,telegram,viber,showListingContacts FROM user_profiles WHERE userId=?",
       userId,
     );
+  app.get("/api/profile/avatar", requireSession, async (req: AuthRequest, res) => {
+    const user = req.user!;
+    const source = telegramAvatarUrl(store.get<{ avatarUrl: string }>(
+      "SELECT avatarUrl FROM user_profiles WHERE userId=?", user.id,
+    )?.avatarUrl);
+    if (!source || typeof req.query.v !== "string" || user.avatarUrl !== `/api/profile/avatar?v=${req.query.v}`) {
+      res.sendStatus(404);
+      return;
+    }
+    const avatar = await loadAvatar(source);
+    if (!avatar) {
+      res.sendStatus(404);
+      return;
+    }
+    res.set("Cache-Control", "private, max-age=3600").type("webp").send(avatar);
+  });
   app.get("/api/profile", requireUser, (req: AuthRequest, res) => {
     const { id, name, city, contact } = req.user!;
     const details = profileDetails(id);

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import request from "supertest";
+import sharp from "sharp";
 import { charterVersion } from "../shared/membership.js";
 import { createApp } from "./app.js";
 import { now, Store } from "./db.js";
@@ -138,7 +139,17 @@ test("member authentication keeps guests read-only until consent, and denies blo
   const pending = (await visitor.get("/api/auth/me").expect(200)).body.user;
   assert.equal(pending.charterPending, true);
   assert.equal(pending.email, "");
-  assert.equal(pending.avatarUrl, telegramPhoto);
+  assert.match(pending.avatarUrl, /^\/api\/profile\/avatar\?v=[\w-]+$/);
+  const image = await sharp({ create: { width: 32, height: 32, channels: 3, background: "#427275" } }).png().toBuffer();
+  const download = t.mock.method(globalThis, "fetch", async (input: string) => {
+    assert.equal(input, telegramPhoto);
+    return new Response(image, { headers: { "content-type": "image/png" } });
+  });
+  await request(app).get(pending.avatarUrl).expect(401);
+  await visitor.get("/api/profile/avatar?v=other").expect(404);
+  await visitor.get(pending.avatarUrl).expect(200).expect("Content-Type", /image\/webp/);
+  await visitor.get(pending.avatarUrl).expect(200);
+  assert.equal(download.mock.calls.length, 1);
   const view = (await visitor.get(listingPath).expect(200)).body.item;
   assert.equal(view.publicContact, undefined);
   assert.equal(view.contactsRequireCharter, true);
@@ -148,7 +159,7 @@ test("member authentication keeps guests read-only until consent, and denies blo
   const registration = await visitor.post("/api/auth/charter").send(charter).expect(200);
   assert.equal(registration.body.user.id, pending.id);
   assert.equal(registration.body.user.charterPending, undefined);
-  assert.equal(registration.body.user.avatarUrl, telegramPhoto);
+  assert.equal(registration.body.user.avatarUrl, pending.avatarUrl);
   assert.equal((await visitor.get(listingPath).expect(200)).body.item.publicContact.telegram, "provider_sample");
   await visitor.post("/api/auth/charter").send({ ...charter, name: "Другой текст" }).expect(200);
   assert.equal(store.get<{ name: string }>("SELECT name FROM users WHERE id=?", pending.id)!.name, charter.name);
@@ -161,7 +172,15 @@ test("member authentication keeps guests read-only until consent, and denies blo
   await visitor.get(callback("telegram", repeat, "first-member")).expect(303).expect("Location", "/");
   const returning = (await visitor.get("/api/auth/me").expect(200)).body.user;
   assert.equal(returning.id, pending.id);
-  assert.equal(returning.avatarUrl, refreshedPhoto);
+  assert.match(returning.avatarUrl, /^\/api\/profile\/avatar\?v=[\w-]+$/);
+  assert.notEqual(returning.avatarUrl, pending.avatarUrl);
+  await visitor.get(pending.avatarUrl).expect(404);
+  download.mock.mockImplementation(async (input: string) => {
+    assert.equal(input, refreshedPhoto);
+    return new Response(null, { status: 302, headers: { location: "https://example.test/untrusted.jpg" } });
+  });
+  await visitor.get(returning.avatarUrl).expect(404);
+  assert.equal(download.mock.calls.length, 2);
   store.run("INSERT INTO account_restrictions VALUES (?,?,?,?)", pending.id, "demo-arbiter", "Причина блокировки", now());
   const blocked = await begin(visitor);
   await visitor.get(callback("telegram", blocked, "first-member")).expect(303).expect("Location", "/?auth=blocked");

@@ -1,6 +1,7 @@
 import * as oidc from "openid-client";
 import { z } from "zod";
 import { signInProviders, type SignInProvider } from "../shared/membership.js";
+import { telegramAvatarUrl } from "./profile-avatar.js";
 
 export type AuthorizationFlow = {
   state: string;
@@ -56,15 +57,6 @@ export function oidcFailureReason(error: unknown): string {
   return "provider_verification_failed";
 }
 
-function telegramAvatar(value: unknown) {
-  if (typeof value !== "string" || value.length > 2048 || !URL.canParse(value)) return;
-  const url = new URL(value);
-  if (url.protocol !== "https:" || url.port || url.username || url.password) return;
-  const cdn = /^cdn\d*\.telesco\.pe$/.test(url.hostname);
-  const userpic = url.hostname === "t.me" && url.pathname.startsWith("/i/userpic/");
-  if (cdn || userpic) return url.href;
-}
-
 export function createOidcProvider(
   provider: SignInProvider,
   id: string,
@@ -111,7 +103,7 @@ export function createOidcProvider(
         subject: claims.sub,
         name: typeof claims.name === "string" ? claims.name.trim().slice(0, 80) : "",
         email: claims.email_verified === true && email.success ? email.data.toLowerCase() : undefined,
-        avatarUrl: provider === "telegram" ? telegramAvatar(claims.picture) : undefined,
+        avatarUrl: provider === "telegram" ? telegramAvatarUrl(claims.picture) : undefined,
       };
     },
   };

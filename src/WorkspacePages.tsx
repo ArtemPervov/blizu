@@ -1,4 +1,5 @@
 import { useUiText } from "./lib";
+import { UserAvatar } from "./components/UserAvatar";
 import { useState, type ReactNode } from "react";
 import { Link, NavLink, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -102,11 +103,7 @@ export function WorkspaceFrame({
         <aside className="workspace-sidebar glass-panel">
           <div className="profile-summary">
             <span className="profile-monogram">
-              {user.name
-                .split(" ")
-                .slice(0, 2)
-                .map((n) => n[0])
-                .join("")}
+              <UserAvatar user={user} />
             </span>
             <strong>{user.name}</strong>
             <span className="profile-role">
