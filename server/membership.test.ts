@@ -10,6 +10,7 @@ import { charterVersion } from "../shared/membership.js";
 import { createApp } from "./app.js";
 import { now, Store } from "./db.js";
 import { createOidcProvider, oidcFailureReason, type OidcProvider } from "./oidc.js";
+import type { TelegramMiniAppConfig } from "./telegram-mini-app.js";
 
 const origin = "https://blizu.test";
 const telegramPhoto = "https://cdn4.telesco.pe/file/avatar.jpg";
@@ -21,7 +22,7 @@ const charter = {
   contact: "@member_test",
 };
 
-function fixture(t: { after: (callback: () => void) => void }) {
+function fixture(t: { after: (callback: () => void) => void }, miniApp?: TelegramMiniAppConfig) {
   const dir = mkdtempSync(join(tmpdir(), "blizu-membership-"));
   const store = new Store(":memory:");
   t.after(() => {
@@ -43,6 +44,7 @@ function fixture(t: { after: (callback: () => void) => void }) {
         issuer: "https://oidc.test",
         subject: code,
         name: "Тестовый участник",
+        telegramId: code === "mini-app-member" ? "123456789" : undefined,
         avatarUrl,
         email: code === "existing"
           ? store.get<{ email: string }>("SELECT email FROM users WHERE id='demo-customer'")!.email
@@ -52,7 +54,7 @@ function fixture(t: { after: (callback: () => void) => void }) {
   };
   const { app } = createApp({
     store, demo: true, dataDir: dir, origin,
-    membership: { origin, providers: { telegram: provider, google: provider } },
+    membership: { origin, miniApp, providers: { telegram: provider, google: provider } },
   });
   return { app, store, changeAvatar(url?: string) { avatarUrl = url; } };
 }
@@ -69,12 +71,44 @@ async function begin(
 const callback = (provider: string, state: string, code: string) =>
   `/api/auth/oauth/${provider}/callback?${new URLSearchParams({ state, code })}`;
 
+test("Telegram Mini App verifies launch data and resumes the same Blizu account", async (t) => {
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const { app } = fixture(t, { botId: "12345", verificationKey: publicKey });
+  const endpoint = "/api/auth/telegram-mini-app";
+  const payload = (secondsAgo: number) => {
+    const form = new URLSearchParams({ auth_date: String(Math.floor(Date.now() / 1000) - secondsAgo),
+      user: JSON.stringify({ id: 123456789, first_name: "Test" }), query_id: "target" });
+    form.sort();
+    const body = [...form].map(([key, value]) => `${key}=${value}`).join("\n");
+    form.set("signature", sign(null, Buffer.from(`12345:WebAppData\n${body}`), privateKey).toString("base64url"));
+    form.set("hash", "ignored-legacy-field");
+    return form.toString();
+  };
+  const initData = payload(0);
+  const unlinked = await request(app).post(endpoint).send({ initData }).expect(409);
+  assert.equal(unlinked.body.code, "MINI_APP_LINK_REQUIRED");
+  const web = request.agent(app);
+  const state = await begin(web);
+  await web.get(callback("telegram", state, "mini-app-member")).expect(303).expect("Location", "/?auth=charter");
+  const webUser = (await web.post("/api/auth/charter").send(charter).expect(200)).body.user;
+  const mini = request.agent(app);
+  const signedIn = await mini.post(endpoint).send({ initData }).expect(200);
+  assert.equal(signedIn.body.user.id, webUser.id);
+  assert.equal(signedIn.body.user.charterPending, undefined);
+  assert.equal((await mini.get("/api/auth/me").expect(200)).body.user.id, webUser.id);
+  await mini.post(endpoint).send({ initData }).expect(200);
+  await request(app).post(endpoint).send({ initData }).expect(401);
+  await request(app).post(endpoint).send({ initData: payload(310) }).expect(401);
+  await request(app).post(endpoint).send({ initData: initData.replace("Test", "Changed") }).expect(401);
+});
+
 test("the Telegram OIDC adapter sends the documented token request and verifies the returned identity", async () => {
   const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const otherSigner = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const claims = {
     iss: "https://oauth.telegram.org",
     sub: "member-telegram-sub",
+    id: 123456789,
     aud: "12345",
     iat: Math.floor(Date.now() / 1000),
     exp: Math.floor(Date.now() / 1000) + 60,
@@ -115,6 +149,7 @@ test("the Telegram OIDC adapter sends the documented token request and verifies 
   const identity = await adapter.verify(flow);
   assert.equal(identity.subject, claims.sub);
   assert.equal(identity.avatarUrl, telegramPhoto);
+  assert.equal(identity.telegramId, "123456789");
   claims.picture = "https://cdn4.telesco.pe.example.com/file/avatar.jpg";
   assert.equal((await adapter.verify(flow)).avatarUrl, undefined);
   await assert.rejects(() => adapter.verify({ ...flow, nonce: "different" }),

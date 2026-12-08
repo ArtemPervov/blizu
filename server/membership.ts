@@ -15,6 +15,7 @@ import { now, type Store } from "./db.js";
 import { HttpError } from "./errors.js";
 import { isBlocked } from "./moderation.js";
 import { oidcFailureReason, type MembershipConfig, type VerifiedIdentity } from "./oidc.js";
+import { verifyMiniApp } from "./telegram-mini-app.js";
 
 const flowCookie = "blizu_oidc";
 const denialCookie = "blizu_sign_in_denial";
@@ -83,6 +84,7 @@ export function membershipInfo(config?: MembershipConfig): MembershipInfo | unde
     charterVersion,
     providers: signInProviders.filter((name) => !!config.providers[name]),
     supportEmail: config.supportEmail,
+    ...(config.miniApp && { miniApp: true }),
   };
 }
 
@@ -108,6 +110,11 @@ function resolveIdentity(
       return { result: "link-existing" };
 
     const userId = linked?.userId ?? linkUserId ?? randomUUID();
+    const telegramId = provider === "telegram" ? identity.telegramId : undefined;
+    if (telegramId && store.get(
+      "SELECT 1 FROM telegram_accounts WHERE (telegramId=? AND userId<>?) OR (userId=? AND telegramId<>?)",
+      telegramId, userId, userId, telegramId,
+    )) return { result: "already-linked" };
     if (newAccount)
       store.run(
         `INSERT INTO users (id,name,email,password,city,role,contact,createdAt)
@@ -120,6 +127,7 @@ function resolveIdentity(
         provider, identity.issuer, identity.subject, userId, now(),
       );
     if (provider === "telegram") {
+      if (telegramId) store.run("INSERT OR IGNORE INTO telegram_accounts (telegramId,userId) VALUES (?,?)", telegramId, userId);
       if (identity.avatarUrl)
         store.run(
           `INSERT INTO user_profiles (userId,avatarUrl) VALUES (?,?)
@@ -153,6 +161,30 @@ export function registerMembership(
     flow.sessionToken === tokenDigest(req.cookies.blizu_session) &&
     !!store.get("SELECT 1 FROM sessions WHERE token=? AND userId=? AND expiresAt>?", flow.sessionToken, flow.userId, now()) &&
     !isBlocked(store, flow.userId);
+
+  const miniApp = config.miniApp;
+  if (miniApp) app.post("/api/auth/telegram-mini-app", options.limiter, (req: AuthRequest, res) => {
+    const { initData } = z.object({ initData: z.string().min(1).max(8192) }).parse(req.body);
+    const verified = verifyMiniApp(initData, miniApp);
+    if (!verified) throw new HttpError(401, "Проверка данных Telegram не прошла.", { code: "MINI_APP_INVALID" });
+    const account = store.get<{ userId: string }>("SELECT userId FROM telegram_accounts WHERE telegramId=?", verified.userId);
+    if (!account) throw new HttpError(409, "Сначала войдите через Telegram на сайте Blizu.", { code: "MINI_APP_LINK_REQUIRED" });
+    if (isBlocked(store, account.userId)) throw new HttpError(403, "Аккаунт заблокирован.", {
+      code: "ACCOUNT_BLOCKED", reason: accountBlockReason(store, account.userId),
+    });
+    if (req.user && req.user.id !== account.userId)
+      throw new HttpError(409, "В этом браузере уже открыт другой аккаунт.", { code: "MINI_APP_SESSION_CONFLICT" });
+    const user = store.transaction(() => {
+      store.run("DELETE FROM telegram_mini_app_receipts WHERE expiresAt<=?", now());
+      const receipt = store.run(
+        "INSERT OR IGNORE INTO telegram_mini_app_receipts (digest,expiresAt) VALUES (?,?)",
+        tokenDigest(verified.signature), verified.expiresAt,
+      );
+      if (!receipt.changes && !req.user) throw new HttpError(401, "Откройте Blizu в Telegram ещё раз.", { code: "MINI_APP_REOPEN" });
+      return req.user ?? options.startSession(res, account.userId);
+    });
+    res.json({ user, membership: membershipInfo(config) });
+  });
 
   app.post("/api/auth/oauth/:provider/start", options.limiter, async (req: AuthRequest, res) => {
     const name = z.enum(signInProviders).parse(req.params.provider);

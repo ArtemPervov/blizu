@@ -144,6 +144,12 @@
     "delivery": "Помощь с заказами"
   },
   "ui": {
+    "ui.miniAppDisabled": "Вход внутри Telegram пока выключен на этом стенде.",
+    "ui.miniAppTitle": "Blizu в Telegram",
+    "ui.miniAppConnectAccount": "Войди через Telegram на сайте Blizu. Затем закрой Mini App и открой его снова с того же Telegram-аккаунта.",
+    "ui.miniAppTryAgain": "Закрой приложение и снова открой Blizu из профиля бота.",
+    "ui.miniAppOpenWebsite": "Открыть сайт Blizu",
+    "ui.miniAppBrowse": "Смотреть каталог",
     "ui.productMetrics": "Метрики площадки",
     "ui.metricsPeriod": "Период отчёта",
     "ui.metricsPeriodDays": "{0} дней",

@@ -185,6 +185,11 @@ function header() {
   return within(screen.getByRole("banner"));
 }
 
+test("the Mini App entry opens the catalogue in a normal browser", async () => {
+  mount("/mini-app");
+  await cards();
+});
+
 test("the guest assistant streams a reply without leaving the current page", async () => {
   const baseFetch = globalThis.fetch;
   let chatStream!: ReadableStreamDefaultController<Uint8Array>;

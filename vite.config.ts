@@ -33,6 +33,7 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         navigateFallbackDenylist: [
           /^\/api(?:[/?]|$)/,
+          /^\/mini-app(?:[/?]|$)/,
           /^\/healthz(?:\?|$)/,
           /\/[^/?]+\.[^/]+(?:\?.*)?$/,
         ],

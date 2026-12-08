@@ -2,6 +2,7 @@ import * as oidc from "openid-client";
 import { z } from "zod";
 import { signInProviders, type SignInProvider } from "../shared/membership.js";
 import { telegramAvatarUrl } from "./profile-avatar.js";
+import { telegramUserId, type TelegramMiniAppConfig } from "./telegram-mini-app.js";
 
 export type AuthorizationFlow = {
   state: string;
@@ -15,6 +16,7 @@ export type VerifiedIdentity = {
   name: string;
   email?: string;
   avatarUrl?: string;
+  telegramId?: string;
 };
 export interface OidcProvider {
   authorize(flow: AuthorizationFlow): Promise<URL>;
@@ -24,6 +26,7 @@ export type MembershipConfig = {
   origin: string;
   providers: Partial<Record<SignInProvider, OidcProvider>>;
   supportEmail?: string;
+  miniApp?: TelegramMiniAppConfig;
 };
 
 const authorities = {
@@ -104,6 +107,7 @@ export function createOidcProvider(
         name: typeof claims.name === "string" ? claims.name.trim().slice(0, 80) : "",
         email: claims.email_verified === true && email.success ? email.data.toLowerCase() : undefined,
         avatarUrl: provider === "telegram" ? telegramAvatarUrl(claims.picture) : undefined,
+        telegramId: provider === "telegram" ? telegramUserId(claims.id) : undefined,
       };
     },
   };
@@ -123,5 +127,9 @@ export function membershipConfig(env: NodeJS.ProcessEnv): MembershipConfig | und
     providers[name] = createOidcProvider(name, id, secret);
   }
   const supportEmail = env.AUTH_SUPPORT_EMAIL?.trim();
-  return { origin: origin.origin, providers, supportEmail: supportEmail ? z.email().parse(supportEmail) : undefined };
+  const botId = (env.TELEGRAM_MINI_APP_BOT_ID?.trim() || env.TELEGRAM_OAUTH_CLIENT_ID?.trim()) ?? "";
+  const miniApp = env.TELEGRAM_MINI_APP_ENABLED === "true"
+    ? { botId: z.string().regex(/^[1-9]\d{0,15}$/, "Set the numeric Telegram Mini App bot ID.").parse(botId) }
+    : undefined;
+  return { origin: origin.origin, providers, miniApp, supportEmail: supportEmail ? z.email().parse(supportEmail) : undefined };
 }

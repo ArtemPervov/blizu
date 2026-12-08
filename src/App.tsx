@@ -59,6 +59,7 @@ import { LanguagePicker, ThemeToggle } from "./components/AppearanceControls";
 import { AuthOutcomeModal, CharterModal } from "./components/Membership";
 import { UserAvatar } from "./components/UserAvatar";
 import { DiscoverPage } from "./DiscoverPage";
+import { TelegramMiniApp, TelegramNavigation } from "./TelegramMiniApp";
 import { CompareTray } from "./components/CompareTray";
 import { useMarket } from "./market-state";
 import { BrandSpark } from "./components/BrandIllustration";
@@ -409,7 +410,9 @@ export default function App() {
         )}
       </header>
       <main id="main-content" tabIndex={-1}>
+        <TelegramNavigation />
         <Routes>
+          <Route path="/mini-app" element={<TelegramMiniApp />} />
           <Route
             path="/"
             element={<DiscoverPage create={createAction} meta={meta} />}

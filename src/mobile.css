@@ -47,7 +47,8 @@
 @media (max-width: 760px) {
   :root {
     --mobile-gutter: clamp(14px, 4.1vw, 24px);
-    --mobile-bottom: calc(68px + env(safe-area-inset-bottom));
+    --mobile-safe-bottom: max(env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px));
+    --mobile-bottom: calc(68px + var(--mobile-safe-bottom));
     --mobile-muted: #4d5b55;
     --ink: #1f2937;
     scroll-padding-bottom: calc(var(--mobile-bottom) + 12px);
@@ -128,7 +129,7 @@
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 2px;
     padding: 6px max(5px, env(safe-area-inset-right))
-      calc(6px + env(safe-area-inset-bottom))
+      calc(6px + var(--mobile-safe-bottom))
       max(5px, env(safe-area-inset-left));
     background: #fafaf7f5;
     color: var(--mobile-muted);

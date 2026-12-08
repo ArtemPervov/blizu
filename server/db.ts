@@ -135,6 +135,13 @@ export class Store {
         expiresAt TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS auth_denials_expiry ON auth_denials(expiresAt);
+      CREATE TABLE IF NOT EXISTS telegram_accounts (
+        telegramId TEXT PRIMARY KEY, userId TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE
+      );
+      CREATE TABLE IF NOT EXISTS telegram_mini_app_receipts (
+        digest TEXT PRIMARY KEY, expiresAt TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS telegram_mini_app_receipts_expiry ON telegram_mini_app_receipts(expiresAt);
     `);
       migrateCoreSchema(this.db);
     });

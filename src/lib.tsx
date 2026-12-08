@@ -158,6 +158,7 @@ type AuthContextValue = {
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
   demoLogin: (role: string) => Promise<User>;
+  miniAppLogin: (initData: string) => Promise<User>;
   acceptCharter: (input: CharterInput) => Promise<User>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
@@ -193,6 +194,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         refresh,
         login: (email, password) => setAuth("/auth/login", { email, password }),
         demoLogin: (role) => setAuth("/auth/demo", { role }),
+        miniAppLogin: (initData) => setAuth("/auth/telegram-mini-app", { initData }),
         acceptCharter: (input) => setAuth("/auth/charter", input),
         logout: async () => {
           await api("/auth/logout", { method: "POST" });

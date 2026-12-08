@@ -135,6 +135,12 @@
   },
   "desktopCategories": null,
   "ui": {
+    "ui.miniAppDisabled": "Sign-in inside Telegram is disabled on this site.",
+    "ui.miniAppTitle": "Blizu in Telegram",
+    "ui.miniAppConnectAccount": "Sign in with Telegram on the Blizu website. Then close the Mini App and reopen it using the same Telegram account.",
+    "ui.miniAppTryAgain": "Close the app and reopen Blizu from the bot profile.",
+    "ui.miniAppOpenWebsite": "Open the Blizu website",
+    "ui.miniAppBrowse": "Browse the catalogue",
     "ui.productMetrics": "Marketplace metrics",
     "ui.metricsPeriod": "Reporting period",
     "ui.metricsPeriodDays": "{0} days",

@@ -8,6 +8,7 @@ export type MembershipInfo = {
   charterVersion: string;
   providers: SignInProvider[];
   supportEmail?: string;
+  miniApp?: boolean;
 };
 
 export type AuthResult =

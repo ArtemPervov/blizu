@@ -135,6 +135,12 @@
   },
   "desktopCategories": null,
   "ui": {
+    "ui.miniAppDisabled": "Prijava unutar Telegrama trenutno je isključena na ovom sajtu.",
+    "ui.miniAppTitle": "Blizu u Telegramu",
+    "ui.miniAppConnectAccount": "Prijavi se putem Telegrama na sajtu Blizu. Zatim zatvori Mini App i ponovo ga otvori sa istog Telegram naloga.",
+    "ui.miniAppTryAgain": "Zatvori aplikaciju i ponovo otvori Blizu iz profila bota.",
+    "ui.miniAppOpenWebsite": "Otvori sajt Blizu",
+    "ui.miniAppBrowse": "Pogledaj katalog",
     "ui.productMetrics": "Metrike platforme",
     "ui.metricsPeriod": "Period izvještaja",
     "ui.metricsPeriodDays": "{0} dana",
