@@ -13,6 +13,7 @@ export type VerifiedIdentity = {
   subject: string;
   name: string;
   email?: string;
+  avatarUrl?: string;
 };
 export interface OidcProvider {
   authorize(flow: AuthorizationFlow): Promise<URL>;
@@ -53,6 +54,15 @@ export function oidcFailureReason(error: unknown): string {
     if (error.code && /^OAUTH_[A-Z_]{1,60}$/.test(error.code)) return error.code;
   }
   return "provider_verification_failed";
+}
+
+function telegramAvatar(value: unknown) {
+  if (typeof value !== "string" || value.length > 2048 || !URL.canParse(value)) return;
+  const url = new URL(value);
+  if (url.protocol !== "https:" || url.port || url.username || url.password) return;
+  const cdn = /^cdn\d*\.telesco\.pe$/.test(url.hostname);
+  const userpic = url.hostname === "t.me" && url.pathname.startsWith("/i/userpic/");
+  if (cdn || userpic) return url.href;
 }
 
 export function createOidcProvider(
@@ -101,6 +111,7 @@ export function createOidcProvider(
         subject: claims.sub,
         name: typeof claims.name === "string" ? claims.name.trim().slice(0, 80) : "",
         email: claims.email_verified === true && email.success ? email.data.toLowerCase() : undefined,
+        avatarUrl: provider === "telegram" ? telegramAvatar(claims.picture) : undefined,
       };
     },
   };

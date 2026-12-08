@@ -11,6 +11,7 @@ import { now, Store } from "./db.js";
 import { createOidcProvider, oidcFailureReason, type OidcProvider } from "./oidc.js";
 
 const origin = "https://blizu.test";
+const telegramPhoto = "https://cdn4.telesco.pe/file/avatar.jpg";
 const charter = {
   version: charterVersion,
   accepted: true,
@@ -26,6 +27,7 @@ function fixture(t: { after: (callback: () => void) => void }) {
     store.close();
     rmSync(dir, { recursive: true, force: true });
   });
+  let avatarUrl: string | undefined = telegramPhoto;
   const provider: OidcProvider = {
     async authorize(flow) {
       const url = new URL("https://oidc.test/authorize");
@@ -40,6 +42,7 @@ function fixture(t: { after: (callback: () => void) => void }) {
         issuer: "https://oidc.test",
         subject: code,
         name: "Тестовый участник",
+        avatarUrl,
         email: code === "existing"
           ? store.get<{ email: string }>("SELECT email FROM users WHERE id='demo-customer'")!.email
           : undefined,
@@ -50,7 +53,7 @@ function fixture(t: { after: (callback: () => void) => void }) {
     store, demo: true, dataDir: dir, origin,
     membership: { origin, providers: { telegram: provider, google: provider } },
   });
-  return { app, store };
+  return { app, store, changeAvatar(url?: string) { avatarUrl = url; } };
 }
 
 async function begin(
@@ -75,6 +78,7 @@ test("the Telegram OIDC adapter sends the documented token request and verifies 
     iat: Math.floor(Date.now() / 1000),
     exp: Math.floor(Date.now() / 1000) + 60,
     nonce: "state-nonce",
+    picture: telegramPhoto,
   };
   const flow = {
     state: "browser-state",
@@ -107,7 +111,11 @@ test("the Telegram OIDC adapter sends the documented token request and verifies 
   assert.equal(url.searchParams.get("nonce"), flow.nonce);
   assert.equal(url.searchParams.get("code_challenge_method"), "S256");
   assert.notEqual(url.searchParams.get("code_challenge"), flow.verifier);
-  assert.equal((await adapter.verify(flow)).subject, claims.sub);
+  const identity = await adapter.verify(flow);
+  assert.equal(identity.subject, claims.sub);
+  assert.equal(identity.avatarUrl, telegramPhoto);
+  claims.picture = "https://cdn4.telesco.pe.example.com/file/avatar.jpg";
+  assert.equal((await adapter.verify(flow)).avatarUrl, undefined);
   await assert.rejects(() => adapter.verify({ ...flow, nonce: "different" }),
     (error) => oidcFailureReason(error) === "id_token_nonce_invalid");
   tokenRejected = true;
@@ -118,7 +126,7 @@ test("the Telegram OIDC adapter sends the documented token request and verifies 
 });
 
 test("member authentication keeps guests read-only until consent, and denies blocked accounts", async (t) => {
-  const { app, store } = fixture(t);
+  const { app, store, changeAvatar } = fixture(t);
   const visitor = request.agent(app);
   const listing = store.get<{ id: string }>("SELECT id FROM listings LIMIT 1")!;
   store.run("INSERT INTO listing_contacts(listingId,telegram) VALUES (?,?)", listing.id, "provider_sample");
@@ -130,6 +138,7 @@ test("member authentication keeps guests read-only until consent, and denies blo
   const pending = (await visitor.get("/api/auth/me").expect(200)).body.user;
   assert.equal(pending.charterPending, true);
   assert.equal(pending.email, "");
+  assert.equal(pending.avatarUrl, telegramPhoto);
   const view = (await visitor.get(listingPath).expect(200)).body.item;
   assert.equal(view.publicContact, undefined);
   assert.equal(view.contactsRequireCharter, true);
@@ -139,15 +148,20 @@ test("member authentication keeps guests read-only until consent, and denies blo
   const registration = await visitor.post("/api/auth/charter").send(charter).expect(200);
   assert.equal(registration.body.user.id, pending.id);
   assert.equal(registration.body.user.charterPending, undefined);
+  assert.equal(registration.body.user.avatarUrl, telegramPhoto);
   assert.equal((await visitor.get(listingPath).expect(200)).body.item.publicContact.telegram, "provider_sample");
   await visitor.post("/api/auth/charter").send({ ...charter, name: "Другой текст" }).expect(200);
   assert.equal(store.get<{ name: string }>("SELECT name FROM users WHERE id=?", pending.id)!.name, charter.name);
   assert.ok(store.get("SELECT acceptedAt FROM charter_acceptances WHERE userId=? AND version=?", pending.id, charterVersion));
   await visitor.post("/api/auth/logout").expect(200);
   await visitor.get(callback("telegram", state, "first-member")).expect(303).expect("Location", "/?auth=failed");
+  const refreshedPhoto = "https://cdn2.telesco.pe/file/updated.jpg";
+  changeAvatar(refreshedPhoto);
   const repeat = await begin(visitor);
   await visitor.get(callback("telegram", repeat, "first-member")).expect(303).expect("Location", "/");
-  assert.equal((await visitor.get("/api/auth/me").expect(200)).body.user.id, pending.id);
+  const returning = (await visitor.get("/api/auth/me").expect(200)).body.user;
+  assert.equal(returning.id, pending.id);
+  assert.equal(returning.avatarUrl, refreshedPhoto);
   store.run("INSERT INTO account_restrictions VALUES (?,?,?,?)", pending.id, "demo-arbiter", "Причина блокировки", now());
   const blocked = await begin(visitor);
   await visitor.get(callback("telegram", blocked, "first-member")).expect(303).expect("Location", "/?auth=blocked");

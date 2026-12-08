@@ -85,6 +85,7 @@ export type User = {
   verified: boolean;
   isOperator: boolean;
   charterPending?: boolean;
+  avatarUrl?: string;
 };
 export type AccountProfile = Pick<User, "name" | "city" | "contact"> & {
   bio: string;

@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowRight, LockKeyhole, ShieldCheck } from "lucide-react";
+import { ArrowRight, LockKeyhole, Send, ShieldCheck } from "lucide-react";
 import { memberCities, type AuthResult, type SignInProvider } from "../../shared/membership";
 import { api, json, useAuth, useI18n, useUiText } from "../lib";
 import { cityName } from "../market-copy";
 import { Field, FormError, Modal } from "./ui";
+import { UserAvatar } from "./UserAvatar";
 
 const providerName: Record<SignInProvider, string> = { telegram: "Telegram", google: "Google" };
 
@@ -25,9 +26,10 @@ export function ProviderSignIn({ providers, disabled }: { providers: SignInProvi
   const redirect = useProviderRedirect("sign-in");
   return (
     <div className="membership-providers">
-      {providers.map((provider) => (
-        <button key={provider} type="button" className="button secondary full" disabled={disabled || redirect.isPending}
+      {providers.map((provider, index) => (
+        <button key={provider} type="button" className={`button ${index === 0 ? "primary" : "secondary"} full`} disabled={disabled || redirect.isPending}
           onClick={() => redirect.mutate(provider)}>
+          {provider === "telegram" && <Send size={17} aria-hidden="true" />}
           {tr("ui.signInWithProvider", providerName[provider])} <ArrowRight size={17} aria-hidden="true" />
         </button>
       ))}
@@ -59,7 +61,13 @@ export function CharterModal({ onClose, onSuccess }: { onClose: () => void; onSu
     save.mutate(new FormData(event.currentTarget));
   }
   return (
-    <Modal title={tr("ui.memberCharter")} onClose={onClose}>
+    <Modal title={tr("ui.memberCharter")} className="membership-modal" onClose={onClose}>
+      {user.avatarUrl && (
+        <div className="membership-identity">
+          <UserAvatar user={user} />
+          {user.name && <strong>{user.name}</strong>}
+        </div>
+      )}
       <p className="modal-description">{tr("ui.charterBeforeParticipating")}</p>
       <ul className="membership-rules">
         <li>{tr("ui.charterDescribeHonestly")}</li>
@@ -120,7 +128,7 @@ export function AuthOutcomeModal({
   };
   const blockReason = reason ?? denial.data?.reason;
   return (
-    <Modal title={tr(result === "blocked" ? "ui.accessDenied" : "ui.signInStatus")} onClose={onClose}>
+    <Modal title={tr(result === "blocked" ? "ui.accessDenied" : "ui.signInStatus")} className="membership-modal" onClose={onClose}>
       <p className="modal-description">{tr(descriptions[result])}</p>
       {result === "blocked" && blockReason && <p className="membership-reason">{blockReason}</p>}
       {result === "blocked" && membership?.supportEmail && (

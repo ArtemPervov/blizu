@@ -8,6 +8,7 @@ import { cityName } from "../market-copy";
 import { availableLanguages, localeCatalogs } from "../locales";
 import { ConnectedSignIns } from "./Membership";
 import { ErrorState, Field, FormError, Loading } from "./ui";
+import { UserAvatar } from "./UserAvatar";
 
 export function ProfileEditor({ user }: { user: User }) {
   const tr = useUiText();
@@ -19,7 +20,8 @@ export function ProfileEditor({ user }: { user: User }) {
   });
   return (
     <div className="profile-settings">
-      <div className="workspace-heading">
+      <div className="workspace-heading profile-heading">
+        <UserAvatar user={user} />
         <div>
           <h1>{tr("ui.profileAndContacts")}</h1>
           <p>{tr("ui.tellPeopleHowToAddressYouAnd")}</p>
@@ -92,7 +94,7 @@ function ProfileForm({
         client.getQueryData<{ user: User | null }>(["me"])?.user?.id !== user.id
       )
         return;
-      client.setQueryData(["me"], { user: result.user });
+      client.setQueryData<{ user: User | null }>(["me"], (session) => ({ ...session, user: result.user }));
       client.setQueryData(["account-profile", user.id], {
         profile: result.profile,
       });

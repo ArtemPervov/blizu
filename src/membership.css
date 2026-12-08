@@ -1,3 +1,134 @@
+.modal.membership-modal {
+  width: min(94vw, 570px);
+  max-width: none;
+  max-height: 92vh;
+  max-height: min(92dvh, calc(100dvh - 24px));
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: clamp(20px, 4vw, 28px);
+  box-shadow: 0 24px 84px rgb(3 14 16 / 35%);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.membership-modal::backdrop {
+  background: rgb(9 20 24 / 68%);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.membership-modal .modal-inner {
+  padding: clamp(20px, 5vw, 34px);
+}
+
+.membership-modal .modal-head {
+  align-items: flex-start;
+  margin-bottom: 10px;
+}
+
+.membership-modal .modal-head h2 {
+  font-size: clamp(27px, 4vw, 36px);
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+
+.membership-modal .modal-head .icon-button {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  margin: -5px -5px 0 0;
+  border-radius: 50%;
+}
+
+.membership-modal .modal-description {
+  font-size: 16px;
+  line-height: 1.5;
+  margin: 0 0 16px;
+}
+
+.membership-modal .button,
+.membership-modal .segmented > button {
+  min-height: 46px;
+  font-size: 15px;
+}
+
+.membership-modal .form-stack input:not([type="checkbox"]),
+.membership-modal .form-stack select {
+  min-height: 46px;
+  font-size: 16px;
+}
+
+.membership-modal .field > span {
+  font-size: 14px;
+}
+
+.membership-modal .field > small {
+  font-size: 13px;
+}
+
+.membership-modal .membership-rules {
+  margin-block: 0 18px;
+  padding: 14px 14px 14px 36px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-subtle);
+}
+
+.membership-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  overflow-wrap: anywhere;
+}
+
+.user-avatar {
+  width: var(--avatar-size, 44px);
+  height: var(--avatar-size, 44px);
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--surface-subtle);
+  color: var(--accent);
+  font-weight: 650;
+  line-height: 1;
+}
+
+.user-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.avatar-button {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  overflow: hidden;
+}
+
+.avatar-button .user-avatar {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  color: inherit;
+}
+
+.workspace-heading.profile-heading {
+  --avatar-size: clamp(52px, 8vw, 76px);
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: clamp(12px, 3vw, 24px);
+}
+
+.profile-heading .user-avatar {
+  box-shadow: 0 0 0 3px var(--surface), 0 0 0 4px var(--border);
+  font-size: 24px;
+}
+
 .membership-providers {
   display: grid;
   gap: 8px;

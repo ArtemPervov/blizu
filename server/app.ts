@@ -61,7 +61,8 @@ import {
 import type { MembershipConfig } from "./oidc.js";
 
 const scryptAsync = promisify(scrypt);
-const userSelect = "id,name,email,city,role,contact,rating,verified";
+const userSelect = `u.id,u.name,u.email,u.city,u.role,u.contact,u.rating,u.verified,
+  ${operatorAccessSql("u")} isOperator,COALESCE(p.avatarUrl,'') avatarUrl`;
 const listingsSelect = `SELECT l.*, u.name providerName,u.rating providerRating,u.verified providerVerified FROM listings l JOIN users u ON u.id=l.providerId`;
 const requestsSelect = `SELECT r.*,u.name customerName,(SELECT COUNT(*) FROM offers o WHERE o.requestId=r.id) offerCount FROM requests r JOIN users u ON u.id=r.customerId`;
 const offersSelect = `SELECT o.*,u.name providerName,u.rating providerRating FROM offers o JOIN users u ON u.id=o.providerId`;
@@ -184,6 +185,7 @@ export function createApp(options: AppOptions = {}) {
   const shapeAccount = (user: User): User => ({
     ...user,
     email: publicAccountEmail(user.email),
+    avatarUrl: user.avatarUrl || undefined,
     verified: Boolean(user.verified),
     isOperator: Boolean(user.isOperator),
     ...(pendingCharter(store, user, !!membership) && { charterPending: true }),
@@ -257,12 +259,9 @@ export function createApp(options: AppOptions = {}) {
     const token = req.cookies.blizu_session;
     if (typeof token === "string") {
       const user = store.get<User>(
-        `SELECT ${userSelect
-          .split(",")
-          .map((c) => `u.${c}`)
-          .join(
-            ",",
-          )},${operatorAccessSql("u")} isOperator FROM sessions s JOIN users u ON u.id=s.userId WHERE s.token=? AND s.expiresAt>? AND NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.userId=u.id)`,
+        `SELECT ${userSelect} FROM sessions s JOIN users u ON u.id=s.userId
+         LEFT JOIN user_profiles p ON p.userId=u.id
+         WHERE s.token=? AND s.expiresAt>? AND NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.userId=u.id)`,
         tokenDigest(token),
         now(),
       );
@@ -329,7 +328,7 @@ export function createApp(options: AppOptions = {}) {
   }
   function account(userId: string) {
     return shapeAccount(store.get<User>(
-      `SELECT ${userSelect},${operatorAccessSql("users")} isOperator FROM users WHERE id=?`,
+      `SELECT ${userSelect} FROM users u LEFT JOIN user_profiles p ON p.userId=u.id WHERE u.id=?`,
       userId,
     )!);
   }

@@ -90,6 +90,7 @@ export function AuthModal({
   return (
     <Modal
       title={mode === "login" ? tr("ui.welcomeBack") : tr("ui.joinBlizu")}
+      className="membership-modal"
       onClose={onClose}
     >
       <p className="modal-description">

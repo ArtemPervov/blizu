@@ -99,30 +99,37 @@ function resolveIdentity(
       "SELECT userId FROM auth_identities WHERE provider=? AND issuer=? AND subject=?",
       provider, identity.issuer, identity.subject,
     );
-    if (linkUserId) {
-      if (linked) return { result: linked.userId === linkUserId ? "linked" : "already-linked" };
-      if (store.get("SELECT 1 FROM auth_identities WHERE userId=? AND provider=?", linkUserId, provider))
-        return { result: "already-linked" };
+    if (linkUserId && linked && linked.userId !== linkUserId) return { result: "already-linked" };
+    if (linkUserId && !linked && store.get(
+      "SELECT 1 FROM auth_identities WHERE userId=? AND provider=?", linkUserId, provider,
+    )) return { result: "already-linked" };
+    const newAccount = !linked && !linkUserId;
+    if (newAccount && identity.email && store.get("SELECT 1 FROM users WHERE email=?", identity.email))
+      return { result: "link-existing" };
+
+    const userId = linked?.userId ?? linkUserId ?? randomUUID();
+    if (newAccount)
+      store.run(
+        `INSERT INTO users (id,name,email,password,city,role,contact,createdAt)
+         VALUES (?,?,?,?,?,'customer','',?)`,
+        userId, identity.name, identity.email ?? `${userId}${loginEmailSuffix}`, oauthOnly, "", now(),
+      );
+    if (!linked)
       store.run(
         "INSERT INTO auth_identities (provider,issuer,subject,userId,createdAt) VALUES (?,?,?,?,?)",
-        provider, identity.issuer, identity.subject, linkUserId, now(),
+        provider, identity.issuer, identity.subject, userId, now(),
       );
-      return { result: "linked" };
+    if (provider === "telegram") {
+      if (identity.avatarUrl)
+        store.run(
+          `INSERT INTO user_profiles (userId,avatarUrl) VALUES (?,?)
+           ON CONFLICT(userId) DO UPDATE SET avatarUrl=excluded.avatarUrl`,
+          userId, identity.avatarUrl,
+        );
+      else
+        store.run("UPDATE user_profiles SET avatarUrl='' WHERE userId=? AND avatarUrl<>''", userId);
     }
-    if (linked) return { result: "sign-in", userId: linked.userId };
-    if (identity.email && store.get("SELECT 1 FROM users WHERE email=?", identity.email))
-      return { result: "link-existing" };
-    const id = randomUUID();
-    store.run(
-      `INSERT INTO users (id,name,email,password,city,role,contact,createdAt)
-       VALUES (?,?,?,?,?,'customer','',?)`,
-      id, identity.name, identity.email ?? `${id}${loginEmailSuffix}`, oauthOnly, "", now(),
-    );
-    store.run(
-      "INSERT INTO auth_identities (provider,issuer,subject,userId,createdAt) VALUES (?,?,?,?,?)",
-      provider, identity.issuer, identity.subject, id, now(),
-    );
-    return { result: "sign-in", userId: id };
+    return linkUserId ? { result: "linked" } : { result: "sign-in", userId };
   });
 }
 

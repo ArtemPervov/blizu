@@ -57,6 +57,7 @@ import { OrderHelpPage, PublicProviderPage } from "./PublicPages";
 import { ConversationsPage } from "./ConversationPages";
 import { LanguagePicker, ThemeToggle } from "./components/AppearanceControls";
 import { AuthOutcomeModal, CharterModal } from "./components/Membership";
+import { UserAvatar } from "./components/UserAvatar";
 import { DiscoverPage } from "./DiscoverPage";
 import { CompareTray } from "./components/CompareTray";
 import { useMarket } from "./market-state";
@@ -262,7 +263,7 @@ export default function App() {
                       setNotificationsOpen(false);
                     }}
                   >
-                    {user.name[0]}
+                    <UserAvatar user={user} />
                   </button>
                   {userMenu && (
                     <div className="dropdown account-dropdown">
