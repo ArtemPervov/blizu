@@ -98,6 +98,36 @@ function fixture(demo = true, deliveryEnabled = true, assistant?: AppOptions["as
     },
   };
 }
+
+test("profile stores WhatsApp and independent capabilities while older clients preserve new fields", async () => {
+  const f = fixture();
+  try {
+    const agent = request.agent(f.app);
+    await agent.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+    const profile = (await agent.get("/api/profile").expect(200)).body.profile;
+    const updated = (await agent.patch("/api/profile").send({ ...profile,
+      whatsappPhone: "+382 (67) 123-456", canProvide: true, canDeliver: true,
+    }).expect(200)).body;
+    assert.equal(updated.profile.whatsappPhone, "+38267123456");
+    assert.equal(updated.user.canProvide, true);
+    assert.equal(updated.user.canDeliver, true);
+    await agent.patch("/api/profile").send({ ...profile, whatsappPhone: "invalid" }).expect(400);
+    delete profile.whatsappPhone;
+    delete profile.canProvide;
+    delete profile.canDeliver;
+    await agent.patch("/api/profile").send(profile).expect(200);
+    const again = (await agent.get("/api/profile")).body.profile;
+    assert.equal(again.whatsappPhone, "+38267123456");
+    assert.equal(again.canDeliver, true);
+    await agent.patch("/api/profile").send({ ...again, status: "active", noShowCount: 0 }).expect(400);
+    const listing = (await agent.post("/api/listings").send({ title:"Secondhand bicycle",description:"A city bicycle in good condition",category:"secondhand",city:"Будва",price:50,unit:"item" }).expect(201)).body;
+    const catalog = (await request(f.app).get("/api/listings?category=secondhand").expect(200)).body;
+    assert.ok(catalog.items.some((l:{id:string}) => l.id === listing.id));
+    assert.ok(catalog.items.every((l:{coreCategory:string}) => l.coreCategory === "secondhand"));
+    const legacy = (await request(f.app).get("/api/listings?category=repair").expect(200)).body;
+    assert.ok(legacy.items.every((l:{category:string}) => l.category === "repair"));
+  } finally { f.cleanup(); }
+});
 async function login(app: ReturnType<typeof createApp>["app"], role: string) {
   const agent = request.agent(app);
   await agent.post("/api/auth/demo").send({ role }).expect(200);

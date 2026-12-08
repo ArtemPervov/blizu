@@ -1,3 +1,4 @@
+import { listingCategories } from "../../shared/core-categories";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ImagePlus, Pencil, Star, Trash2 } from "lucide-react";
@@ -9,7 +10,7 @@ import {
   type ListingUpdate,
 } from "../../shared/listing-edit";
 import { listingPriceUnits } from "../../shared/assistant-stream";
-import { CATEGORIES, CITIES } from "../../shared/types";
+import { CITIES } from "../../shared/types";
 import { api, json, useI18n, useToast, useUiText } from "../lib";
 import { categoryName, cityName } from "../market-copy";
 import { ListingPhoto } from "./ListingPhoto";
@@ -195,7 +196,7 @@ function ListingEditorForm({
           <div className="listing-editor-columns">
             <Field label={tr("ui.category")}>
               <select name="category" defaultValue={data.category} required>
-                {CATEGORIES.filter(({ id }) => id !== "all").map(({ id }) => (
+                {listingCategories.map((id) => (
                   <option key={id} value={id}>{categoryName(id, language)}</option>
                 ))}
               </select>

@@ -1009,7 +1009,27 @@
     "ui.reportReasonMinimum": "Opišite razlog koristeći najmanje 10 znakova.",
     "ui.reportRateLimit": "Previše prijava. Pokušajte kasnije.",
     "ui.operatorNewReport": "Nova prijava u redu operatera",
-    "ui.rejectedReportAction": "Pri odbijanju prijave nije moguće djelovati na objekat."
+    "ui.rejectedReportAction": "Pri odbijanju prijave nije moguće djelovati na objekat.",
+    "ui.accountSuspended": "Novi oglasi i dogovori su privremeno zaustavljeni zbog ponovljenih nedolazaka. Obratite se podršci. Postojeće narudžbe su dostupne.",
+    "ui.noShowParticipantRequired": "Izaberite učesnika ovog dogovora.",
+    "ui.noShowIndependentReview": "Nedolazak mora potvrditi operater koji nije učesnik dogovora.",
+    "ui.noShowClosedDeal": "Nije moguće prijaviti nedolazak za završen dogovor.",
+    "ui.noShowRecorded": "Operater je potvrdio nedolazak. Dva nedolaska privremeno zaustavljaju nove dogovore.",
+    "ui.resumeMember": "Nastavi učešće",
+    "ui.resumeMemberDetails": "Ponovo omogućava nove dogovore. Istorija nedolazaka se čuva; novi nedolazak ponovo zaustavlja učešće.",
+    "ui.memberSuspended": "Učešće zaustavljeno",
+    "ui.memberPendingCharter": "Čeka prihvatanje Povelje",
+    "ui.noShowCount": "Nedolasci — {0}",
+    "ui.providerCapabilities": "Kako učestvujete",
+    "ui.canProvide": "Mogu nuditi robu i usluge",
+    "ui.canDeliver": "Mogu pomoći sa dostavom",
+    "ui.deliveryTerms": "Uslovi dostave",
+    "ui.metricsListingDeals": "Dogovori iz kataloga",
+    "ui.metricsLocalDeals": "Lokalni zahtjevi",
+    "ui.metricsForeignDeals": "Narudžbe preko spoljnih linkova",
+    "ui.metricsLegacyDeals": "Dogovori bez sačuvanog izvora",
+    "ui.metricsScenarios": "Novi dogovori po scenariju",
+    "ui.enterPhoneWithCountryCode": "Unesite broj telefona sa pozivnim brojem države, na primjer +38267123456."
   },
   "delivery": {
     "title": "Ono što vam treba",
@@ -1055,7 +1075,11 @@
     "beauty": "Ljepota i zdravlje",
     "business": "Posao i dokumenta",
     "goods": "Roba i prodavnice",
-    "delivery": "Pomoć pri naručivanju"
+    "delivery": "Pomoć pri naručivanju",
+    "service": "Usluge",
+    "secondhand": "Polovne stvari",
+    "carpool": "Zajedničke vožnje",
+    "group_buy": "Zajedničke kupovine"
   },
   "metadata": {
     "title": "blizu — sve što vam treba, blizu",

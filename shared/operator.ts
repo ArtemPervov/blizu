@@ -66,6 +66,7 @@ export type ProductMetrics = {
   offers: number;
   deals: number;
   closedDeals: number;
+  scenarios: { listing: number; localRequest: number; foreignOrder: number; legacy: number };
   response: {
     answered: number;
     averageMinutes: number | null;
@@ -81,6 +82,8 @@ export type OperatorPageResult<T> = {
   pageSize: number;
 };
 export const AUDIT_ACTIONS: Record<string, string> = {
+  "user.resume": "Возобновление участия",
+  "deal.no_show": "Подтверждена неявка",
   "user.block": "Аккаунт заблокирован",
   "user.unblock": "Аккаунт разблокирован",
   "user.verify": "Отметка профиля добавлена",

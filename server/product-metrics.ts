@@ -9,7 +9,7 @@ export function readProductMetrics(store: Store, days: MetricPeriod, asOf = new 
   const to = asOf.toISOString();
   const from = new Date(asOf.getTime() - Number(days) * 24 * hour).toISOString();
   const range = "BETWEEN (SELECT start FROM bounds) AND (SELECT finish FROM bounds)";
-  type MetricsRow = Omit<ProductMetrics, "from" | "to" | "response"> & ProductMetrics["response"];
+  type MetricsRow = Omit<ProductMetrics, "from" | "to" | "response" | "scenarios"> & ProductMetrics["response"];
   const { answered, averageMinutes, measured, withinFourHours, overdueWithoutReply, ...activity } = store.get<MetricsRow>(`
     WITH bounds AS (SELECT ? AS start, ? AS finish),
     cohort AS (
@@ -37,10 +37,19 @@ export function readProductMetrics(store: Store, days: MetricPeriod, asOf = new 
         AND ${realMember("o.customerId")} AND ${realMember("o.providerId")}) AS closedDeals
     FROM cohort
   `, from, to)!;
+  const scenarios = store.get<ProductMetrics["scenarios"]>(`
+    SELECT COUNT(*) FILTER (WHERE o.listingId IS NOT NULL) AS listing,
+      COUNT(*) FILTER (WHERE r.requestType='local_request') AS localRequest,
+      COUNT(*) FILTER (WHERE r.requestType='foreign_order') AS foreignOrder,
+      COUNT(*) FILTER (WHERE o.requestId IS NULL AND o.listingId IS NULL) AS legacy
+    FROM orders o LEFT JOIN requests r ON r.id=o.requestId
+    WHERE o.createdAt BETWEEN ? AND ? AND ${realMember("o.customerId")} AND ${realMember("o.providerId")}
+  `, from, to)!;
   return {
     from,
     to,
     ...activity,
+    scenarios,
     response: { answered, averageMinutes, measured, withinFourHours, overdueWithoutReply },
   };
 }

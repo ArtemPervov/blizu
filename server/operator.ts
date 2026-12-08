@@ -29,7 +29,7 @@ const pageQuery = z.object({
   page: z.coerce.number().int().min(1).max(100000).default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(20),
 });
-const usersSql = `SELECT u.id,u.name,u.email,u.city,u.role,u.contact,u.rating,u.verified,u.createdAt,${operatorAccessSql("u")} isOperator,
+const usersSql = `SELECT u.id,u.name,u.email,u.city,u.role,u.contact,u.rating,u.verified,u.createdAt,u.status,u.noShowCount,u.charterAcceptedAt,u.canProvide,u.canDeliver,${operatorAccessSql("u")} isOperator,
   EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.userId=u.id) blocked,
   COALESCE((SELECT reason FROM account_restrictions ar WHERE ar.userId=u.id),'') blockReason,
   (SELECT COUNT(*) FROM listings l WHERE l.providerId=u.id) listingCount,
@@ -162,7 +162,7 @@ export function registerOperatorRoutes(
   router.get("/users", (req, res) => {
     const input = pageQuery
       .extend({
-        state: z.enum(["all", "active", "blocked", "verified"]).default("all"),
+        state: z.enum(["all", "active", "blocked", "suspended", "pending_charter", "verified"]).default("all"),
       })
       .parse(req.query);
     const clauses = ["1=1"];
@@ -173,10 +173,10 @@ export function registerOperatorRoutes(
       );
       params.push(input.q.toLocaleLowerCase("ru"));
     }
-    if (input.state === "blocked" || input.state === "active")
-      clauses.push(
-        `${input.state === "active" ? "NOT " : ""}EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.userId=u.id)`,
-      );
+    if (["active", "blocked", "suspended", "pending_charter"].includes(input.state)) {
+      clauses.push("u.status=?");
+      params.push(input.state);
+    }
     if (input.state === "verified") clauses.push("u.verified=1");
     const where = ` WHERE ${clauses.join(" AND ")}`;
     const total = count(`SELECT COUNT(*) total FROM users u${where}`, params);
@@ -188,6 +188,8 @@ export function registerOperatorRoutes(
         ...u,
         blocked: !!u.blocked,
         verified: !!u.verified,
+        canProvide: !!u.canProvide,
+        canDeliver: !!u.canDeliver,
         isOperator: !!u.isOperator,
       }));
     res.json({ items, total, page: input.page, pageSize: input.pageSize });
@@ -195,7 +197,7 @@ export function registerOperatorRoutes(
   router.patch("/users/:id", (req: AuthRequest, res) => {
     const input = z
       .object({
-        action: z.enum(["block", "unblock", "verify", "unverify"]),
+        action: z.enum(["block", "unblock", "verify", "unverify", "resume"]),
         reason,
       })
       .strict()
@@ -210,6 +212,32 @@ export function registerOperatorRoutes(
       ),
     );
     res.json({ ok: true });
+  });
+  router.post("/deals/:id/no-shows", (req: AuthRequest, res) => {
+    const input = z.strictObject({ userId: z.string().min(1).max(100), reason }).parse(req.body);
+    const dealId = String(req.params.id);
+    const result = store.transaction(() => {
+      const deal = store.get<{customerId: string; providerId: string; logisticianId: string | null; status: string; title: string}>(
+        "SELECT customerId,providerId,logisticianId,status,title FROM orders WHERE id=?", dealId);
+      if (!deal) throw new HttpError(404, uiMessages["ui.orderNotFound"]);
+      if (![deal.customerId, deal.providerId, deal.logisticianId].includes(input.userId))
+        throw new HttpError(400, uiMessages["ui.noShowParticipantRequired"]);
+      if (req.user!.id === input.userId || [deal.customerId, deal.providerId, deal.logisticianId].includes(req.user!.id))
+        throw new HttpError(403, uiMessages["ui.noShowIndependentReview"]);
+      const existing = store.get<{id:string}>("SELECT id FROM no_show_events WHERE dealId=? AND userId=?", dealId, input.userId);
+      if (existing) return { id: existing.id, recorded: false };
+      if (!["confirmed", "in_progress", "in_transit", "arrived"].includes(deal.status))
+        throw new HttpError(409, uiMessages["ui.noShowClosedDeal"]);
+      const id = randomUUID();
+      store.run("INSERT INTO no_show_events (id,dealId,userId,recordedBy,reason,createdAt) VALUES (?,?,?,?,?,?)",
+        id, dealId, input.userId, req.user!.id, input.reason, now());
+      const user = store.get<{status:string; noShowCount:number}>("SELECT status,noShowCount FROM users WHERE id=?", input.userId)!;
+      audit(store, req.user!.id, "deal.no_show", "order", dealId, deal.title, input.reason,
+        { noShowCount: user.noShowCount - 1 }, { userId: input.userId, ...user });
+      store.notify(input.userId, uiMessages["ui.noShowRecorded"], "/dashboard");
+      return { id, recorded: true };
+    });
+    res.status(result.recorded ? 201 : 200).json(result);
   });
   router.get("/listings", (req, res) => {
     const input = pageQuery

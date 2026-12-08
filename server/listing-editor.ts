@@ -53,8 +53,8 @@ export function createListingEditor(store: Store, uploadDir: string) {
     if (
       isBlocked(store, actorId) ||
       (row.providerId !== actorId && !store.get(
-        "SELECT userId FROM operator_access WHERE userId=?",
-        actorId,
+        "SELECT userId FROM operator_access WHERE userId=? UNION SELECT userId FROM user_system_roles WHERE userId=? AND role='admin'",
+        actorId, actorId,
       ))
     )
       throw new HttpError(403, uiMessages["ui.theListingAuthorOrAnAdministratorCan"]);

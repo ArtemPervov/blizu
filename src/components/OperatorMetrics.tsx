@@ -50,6 +50,17 @@ export function OperatorMetrics({ userId }: { userId: string }) {
               </div>
             ))}
           </dl>
+          <h3>{tr("ui.metricsScenarios")}</h3>
+          <dl className="operator-analytics-grid">
+            {([
+              ["ui.metricsListingDeals", data.scenarios.listing],
+              ["ui.metricsLocalDeals", data.scenarios.localRequest],
+              ["ui.metricsForeignDeals", data.scenarios.foreignOrder],
+              ["ui.metricsLegacyDeals", data.scenarios.legacy],
+            ] as const).map(([label, value]) => (
+              <div key={label}><dt>{tr(label)}</dt><dd>{number.format(value)}</dd></div>
+            ))}
+          </dl>
           <p className="operator-analytics-note">
             {tr("ui.metricsFourHourDetails", number.format(response.withinFourHours), number.format(response.measured), number.format(response.overdueWithoutReply))}
           </p>

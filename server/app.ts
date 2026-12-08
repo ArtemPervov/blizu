@@ -1,3 +1,5 @@
+import { listingCategories, coreCategories, coreCategory } from "../shared/core-categories.js";
+import { charterVersion } from "../shared/membership.js";
 import { uiMessages } from "../shared/ui-messages.js";
 import express, {
   type Request,
@@ -23,6 +25,7 @@ import {
   CITIES,
   STATUS_LABELS,
   isMarketplaceUser,
+  hasSystemRole,
   type AccountProfile,
   type User,
   type Listing,
@@ -63,16 +66,15 @@ import type { MembershipConfig } from "./oidc.js";
 import { createAvatarLoader, profileAvatarPath, telegramAvatarUrl } from "./profile-avatar.js";
 
 const scryptAsync = promisify(scrypt);
-const userSelect = `u.id,u.name,u.email,u.city,u.role,u.contact,u.rating,u.verified,
+const userSelect = `u.id,u.name,u.email,u.city,u.role,u.contact,u.rating,u.verified,u.status,u.charterAcceptedAt,u.noShowCount,u.blockReason,u.canProvide,u.canDeliver,
+  (SELECT json_group_array(role) FROM user_system_roles sr WHERE sr.userId=u.id) systemRoles,
   ${operatorAccessSql("u")} isOperator,COALESCE(p.avatarUrl,'') avatarUrl`;
 const listingsSelect = `SELECT l.*, u.name providerName,u.rating providerRating,u.verified providerVerified FROM listings l JOIN users u ON u.id=l.providerId`;
 const requestsSelect = `SELECT r.*,u.name customerName,(SELECT COUNT(*) FROM offers o WHERE o.requestId=r.id) offerCount FROM requests r JOIN users u ON u.id=r.customerId`;
 const offersSelect = `SELECT o.*,u.name providerName,u.rating providerRating FROM offers o JOIN users u ON u.id=o.providerId`;
 const ordersSelect = `SELECT o.*,c.name customerName,p.name providerName,c.contact customerContact,p.contact providerContact FROM orders o JOIN users c ON c.id=o.customerId JOIN users p ON p.id=o.providerId`;
 const incidentsSelect = `SELECT i.*,o.title,c.name customerName,p.name providerName FROM incidents i JOIN orders o ON o.id=i.orderId JOIN users c ON c.id=o.customerId JOIN users p ON p.id=o.providerId`;
-const category = z.enum(
-  CATEGORIES.filter((c) => c.id !== "all").map((c) => c.id),
-);
+const category = z.enum(listingCategories);
 const city = z.enum(CITIES);
 const cityList = z
   .string()
@@ -108,7 +110,7 @@ const viberNumber = z
       .string()
       .regex(
         /^(?:\+[1-9]\d{7,14})?$/,
-        uiMessages["ui.enterAViberNumberWithItsCountry"],
+        uiMessages["ui.enterPhoneWithCountryCode"],
       ),
   );
 const listingFields = z.object({
@@ -138,8 +140,11 @@ const accountProfile = z.strictObject({
   telegram: telegramUsername,
   viber: viberNumber,
   showListingContacts: z.boolean(),
+  whatsappPhone: viberNumber.optional(),
+  canProvide: z.boolean().optional(),
+  canDeliver: z.boolean().optional(),
 });
-type ProfileDetails = Pick<AccountProfile, "bio" | "telegram" | "viber"> & {
+type ProfileDetails = Pick<AccountProfile, "bio" | "telegram" | "viber" | "whatsappPhone"> & {
   showListingContacts: number;
 };
 const link = z
@@ -185,14 +190,26 @@ export function createApp(options: AppOptions = {}) {
   const deliveryEnabled = options.deliveryEnabled ?? false;
   const membership = membershipInfo(options.membership);
   const loadAvatar = createAvatarLoader();
-  const shapeAccount = (user: User): User => ({
-    ...user,
-    email: publicAccountEmail(user.email),
-    avatarUrl: profileAvatarPath(user.id, user.avatarUrl),
-    verified: Boolean(user.verified),
-    isOperator: Boolean(user.isOperator),
-    ...(pendingCharter(store, user, !!membership) && { charterPending: true }),
-  });
+  if (membership) store.run(`UPDATE users SET status='pending_charter' WHERE status='active'
+    AND NOT EXISTS(SELECT 1 FROM charter_acceptances c WHERE c.userId=users.id AND c.version=?)`, charterVersion);
+  const shapeAccount = (user: User): User => {
+    const charterPending = pendingCharter(store, user, !!membership);
+    if (charterPending && user.status === "active") {
+      store.run("UPDATE users SET status='pending_charter' WHERE id=? AND status='active'", user.id);
+      user.status = "pending_charter";
+    }
+    return {
+      ...user,
+      email: publicAccountEmail(user.email),
+      avatarUrl: profileAvatarPath(user.id, user.avatarUrl),
+      verified: Boolean(user.verified),
+      isOperator: Boolean(user.isOperator),
+      canProvide: Boolean(user.canProvide),
+      canDeliver: Boolean(user.canDeliver),
+      systemRoles: JSON.parse(String(user.systemRoles ?? "[]")),
+      ...(charterPending && { charterPending: true }),
+    };
+  };
   const marketAccount = (req: AuthRequest) => req.user?.charterPending ? undefined : req.user;
   const publicListings = deliveryEnabled
     ? VISIBLE_LISTING_SQL
@@ -264,7 +281,7 @@ export function createApp(options: AppOptions = {}) {
       const user = store.get<User>(
         `SELECT ${userSelect} FROM sessions s JOIN users u ON u.id=s.userId
          LEFT JOIN user_profiles p ON p.userId=u.id
-         WHERE s.token=? AND s.expiresAt>? AND NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.userId=u.id)`,
+         WHERE s.token=? AND s.expiresAt>? AND u.status<>'blocked' AND NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.userId=u.id)`,
         tokenDigest(token),
         now(),
       );
@@ -283,10 +300,14 @@ export function createApp(options: AppOptions = {}) {
     req.user?.charterPending
       ? next(new HttpError(403, uiMessages["ui.charterRequired"], { code: "CHARTER_REQUIRED" }))
       : requireSession(req, res, next);
+  const requireActiveMember = (req: AuthRequest, _res: Response, next: NextFunction) =>
+    req.user?.status === "suspended"
+      ? next(new HttpError(403, uiMessages["ui.accountSuspended"], { code: "ACCOUNT_SUSPENDED" }))
+      : next();
   const role =
-    (required: string) =>
+    (required: "arbiter") =>
     (req: AuthRequest, _res: Response, next: NextFunction) =>
-      req.user?.role === required
+      hasSystemRole(req.user, required)
         ? next()
         : next(new HttpError(403, uiMessages["ui.youDonTHaveAccessToThis"]));
   const requireMarketplaceUser = (
@@ -339,7 +360,7 @@ export function createApp(options: AppOptions = {}) {
     const order = store.get<Order>(`${ordersSelect} WHERE o.id=?`, id);
     if (!order) throw new HttpError(404, uiMessages["ui.orderNotFound"]);
     if (
-      user.role !== "arbiter" &&
+      !hasSystemRole(user, "arbiter") &&
       order.customerId !== user.id &&
       order.providerId !== user.id
     )
@@ -372,7 +393,7 @@ export function createApp(options: AppOptions = {}) {
       order.customerId,
       order.providerId,
       ...store
-        .all<{ id: string }>("SELECT id FROM users WHERE role='arbiter'")
+        .all<{ id: string }>("SELECT id FROM users WHERE EXISTS(SELECT 1 FROM user_system_roles s WHERE s.userId=users.id AND s.role IN ('arbiter','admin'))")
         .map((u) => u.id),
     ]))
       store.notify(
@@ -441,7 +462,7 @@ export function createApp(options: AppOptions = {}) {
     });
   const profileDetails = (userId: string) =>
     store.get<ProfileDetails>(
-      "SELECT bio,telegram,viber,showListingContacts FROM user_profiles WHERE userId=?",
+      "SELECT bio,telegram,viber,whatsappPhone,showListingContacts FROM user_profiles WHERE userId=?",
       userId,
     );
   app.get("/api/profile/avatar", requireSession, async (req: AuthRequest, res) => {
@@ -470,41 +491,47 @@ export function createApp(options: AppOptions = {}) {
       bio: details?.bio ?? "",
       telegram: details?.telegram ?? "",
       viber: details?.viber ?? "",
+      whatsappPhone: details?.whatsappPhone ?? "",
+      canProvide: req.user!.canProvide,
+      canDeliver: req.user!.canDeliver,
       showListingContacts: !!details?.showListingContacts,
     };
     res.json({ profile });
   });
   app.patch("/api/profile", requireUser, (req: AuthRequest, res) => {
-    const profile = accountProfile.parse(req.body);
+    const input = accountProfile.parse(req.body);
+    const profile = { ...input,
+      whatsappPhone: input.whatsappPhone ?? profileDetails(req.user!.id)?.whatsappPhone ?? "",
+      canProvide: input.canProvide ?? req.user!.canProvide ?? true,
+      canDeliver: input.canDeliver ?? req.user!.canDeliver ?? false,
+    };
     const user = req.user!;
     store.transaction(() => {
       store.run(
-        "UPDATE users SET name=?,city=?,contact=? WHERE id=?",
+        "UPDATE users SET name=?,city=?,contact=?,canProvide=?,canDeliver=? WHERE id=?",
         profile.name,
         profile.city,
         profile.contact,
+        Number(profile.canProvide),
+        Number(profile.canDeliver),
         user.id,
       );
       store.run(
-        `INSERT INTO user_profiles(userId,bio,telegram,viber,showListingContacts)
-        VALUES (?,?,?,?,?)
+        `INSERT INTO user_profiles(userId,bio,telegram,viber,showListingContacts,whatsappPhone)
+        VALUES (?,?,?,?,?,?)
         ON CONFLICT(userId) DO UPDATE SET bio=excluded.bio,telegram=excluded.telegram,
-          viber=excluded.viber,showListingContacts=excluded.showListingContacts`,
+          viber=excluded.viber,showListingContacts=excluded.showListingContacts,whatsappPhone=excluded.whatsappPhone`,
         user.id,
         profile.bio,
         profile.telegram,
         profile.viber,
         Number(profile.showListingContacts),
+        profile.whatsappPhone,
       );
     });
     res.json({
       profile,
-      user: {
-        ...user,
-        name: profile.name,
-        city: profile.city,
-        contact: profile.contact,
-      },
+      user: account(user.id),
     });
   });
   app.post("/api/auth/register", authLimiter, async (req, res) => {
@@ -629,7 +656,7 @@ export function createApp(options: AppOptions = {}) {
       params.push(...ids);
     }
     if (input.category && input.category !== "all") {
-      where.push("l.category=?");
+      where.push(coreCategories.includes(input.category as typeof coreCategories[number]) ? "l.coreCategory=?" : "l.category=?");
       params.push(input.category);
     }
     if (input.cities?.length) {
@@ -863,6 +890,7 @@ export function createApp(options: AppOptions = {}) {
   app.post(
     "/api/listings",
     requireUser,
+    requireActiveMember,
     (req: AuthRequest, res) => {
       const input = listingFields
         .extend({
@@ -971,6 +999,7 @@ export function createApp(options: AppOptions = {}) {
       .parse(req.query);
     const where = [
       "r.status='open'",
+      "u.status='active'",
       "NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.userId=r.customerId)",
     ];
     if (!deliveryEnabled) where.push("r.kind='service'");
@@ -983,7 +1012,7 @@ export function createApp(options: AppOptions = {}) {
       params.push(input.city);
     }
     if (input.category && input.category !== "all") {
-      where.push("r.category=?");
+      where.push(coreCategories.includes(input.category as typeof coreCategories[number]) ? "r.coreCategory=?" : "r.category=?");
       params.push(input.category);
     }
     if (input.kind) {
@@ -1001,7 +1030,7 @@ export function createApp(options: AppOptions = {}) {
       ),
     });
   });
-  app.post("/api/requests", requireUser, (req: AuthRequest, res) => {
+  app.post("/api/requests", requireUser, requireActiveMember, (req: AuthRequest, res) => {
     const input = z
       .object({
         title: text(5, 120),
@@ -1045,8 +1074,8 @@ export function createApp(options: AppOptions = {}) {
         now(),
       );
       const providers = store.all<{ id: string }>(
-        `SELECT DISTINCT u.id FROM users u JOIN listings l ON l.providerId=u.id WHERE u.role IN ('customer','provider') AND u.id NOT LIKE 'source-%' AND l.category=? AND (l.city=? OR ?=? OR ?=?) AND u.id<>? AND ${VISIBLE_LISTING_SQL}`,
-        input.kind === "delivery" ? "delivery" : input.category,
+        `SELECT DISTINCT u.id FROM users u JOIN listings l ON l.providerId=u.id WHERE u.role IN ('customer','provider') AND u.id NOT LIKE 'source-%' AND l.coreCategory=? AND u.status='active' AND ${input.kind === "delivery" ? "u.canDeliver=1" : "u.canProvide=1"} AND (l.city=? OR ?=? OR ?=?) AND u.id<>? AND ${VISIBLE_LISTING_SQL}`,
+        input.kind === "delivery" ? "delivery" : coreCategory(input.category),
         input.city,
         input.city,
         "Вся Черногория",
@@ -1068,15 +1097,15 @@ export function createApp(options: AppOptions = {}) {
     if (!item) throw new HttpError(404, uiMessages["ui.requestNotFound"]);
     if (
       isBlocked(store, item.customerId) &&
-      viewer?.role !== "arbiter" &&
+      !hasSystemRole(viewer, "arbiter") &&
       !viewer?.isOperator
     )
       throw new HttpError(404, uiMessages["ui.requestUnavailable"]);
     const canSeeAll =
-      viewer?.id === item.customerId || viewer?.role === "arbiter";
+      viewer?.id === item.customerId || hasSystemRole(viewer, "arbiter");
     const offers = viewer
       ? store.all<Offer>(
-          `${offersSelect} WHERE o.requestId=?${canSeeAll ? "" : " AND o.providerId=?"}${viewer.role === "arbiter" ? "" : " AND NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.userId=o.providerId)"} ORDER BY o.createdAt DESC`,
+          `${offersSelect} WHERE o.requestId=?${canSeeAll ? "" : " AND o.providerId=?"}${hasSystemRole(viewer, "arbiter") ? "" : " AND NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.userId=o.providerId)"} ORDER BY o.createdAt DESC`,
           ...(canSeeAll ? [item.id] : [item.id, viewer.id]),
         )
       : [];
@@ -1086,16 +1115,17 @@ export function createApp(options: AppOptions = {}) {
     "/api/requests/:id/offers",
     requireUser,
     requireMarketplaceUser,
+    requireActiveMember,
     (req: AuthRequest, res) => {
       const input = z
-        .object({ price: money, message: text(10, 2000), eta: text(3, 120) })
+        .object({ price: money, message: text(10, 2000), eta: text(3, 120), deliveryTerms: text(0, 1000).optional() })
         .parse(req.body);
       const item = store.get<ServiceRequest>(
         "SELECT * FROM requests WHERE id=?",
         String(req.params.id),
       );
       if (!item) throw new HttpError(404, uiMessages["ui.requestNotFound"]);
-      if (isBlocked(store, item.customerId))
+      if (isBlocked(store, item.customerId) || store.get<{status:string}>("SELECT status FROM users WHERE id=?", item.customerId)?.status !== "active")
         throw new HttpError(
           409,
           uiMessages["ui.requestAuthorUnavailable"],
@@ -1115,7 +1145,7 @@ export function createApp(options: AppOptions = {}) {
       const id = randomUUID();
       store.transaction(() => {
         store.run(
-          "INSERT INTO offers (id,requestId,providerId,price,message,eta,createdAt) VALUES (?,?,?,?,?,?,?)",
+          "INSERT INTO offers (id,requestId,providerId,price,message,eta,createdAt,deliveryTerms) VALUES (?,?,?,?,?,?,?,?)",
           id,
           item.id,
           req.user!.id,
@@ -1123,6 +1153,7 @@ export function createApp(options: AppOptions = {}) {
           input.message,
           input.eta,
           now(),
+          input.deliveryTerms ?? input.eta,
         );
         store.notify(
           item.customerId,
@@ -1133,7 +1164,7 @@ export function createApp(options: AppOptions = {}) {
       res.status(201).json({ id });
     },
   );
-  app.post("/api/offers/:id/accept", requireUser, (req: AuthRequest, res) => {
+  app.post("/api/offers/:id/accept", requireUser, requireActiveMember, (req: AuthRequest, res) => {
     const offer = store.get<Offer>(
       "SELECT * FROM offers WHERE id=?",
       String(req.params.id),
@@ -1150,10 +1181,10 @@ export function createApp(options: AppOptions = {}) {
       );
     const id = randomUUID();
     store.transaction(() => {
-      if (isBlocked(store, offer.providerId))
+      if (isBlocked(store, offer.providerId) || store.get<{status:string}>("SELECT status FROM users WHERE id=?", offer.providerId)?.status !== "active")
         throw new HttpError(
           409,
-          uiMessages["ui.providerUnavailable"],
+          uiMessages["ui.apiProviderUnavailable"],
         );
       const changed = store.run(
         "UPDATE requests SET status='assigned' WHERE id=? AND status='open'",
@@ -1216,7 +1247,7 @@ export function createApp(options: AppOptions = {}) {
           providerVerified: !!l.providerVerified,
         }))),
       incidents:
-        u.role === "arbiter"
+        hasSystemRole(u, "arbiter")
           ? store.all(
               `${incidentsSelect} ORDER BY i.status DESC,i.createdAt DESC`,
             )

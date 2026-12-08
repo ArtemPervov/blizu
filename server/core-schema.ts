@@ -1,13 +1,14 @@
 import type { DatabaseSync } from "node:sqlite";
+import { charterVersion } from "../shared/membership.js";
 
-export const coreSchemaVersion = 9;
+export const coreSchemaVersion = 10;
 
 // Store runs this migration under BEGIN IMMEDIATE so the backfill and schema commit together.
 export function migrateCoreSchema(db: DatabaseSync) {
   const { user_version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
   if (user_version >= coreSchemaVersion) return;
 
-  db.exec(`
+  if (user_version < 9) db.exec(`
     ALTER TABLE users ADD COLUMN noShowCount INTEGER NOT NULL DEFAULT 0
       CHECK(typeof(noShowCount)='integer' AND noShowCount>=0);
     ALTER TABLE users ADD COLUMN canProvide INTEGER NOT NULL DEFAULT 1 CHECK(canProvide IN (0,1));
@@ -87,6 +88,80 @@ export function migrateCoreSchema(db: DatabaseSync) {
     CREATE INDEX orders_closed ON orders(closedAt) WHERE closedAt IS NOT NULL;
     CREATE INDEX orders_listing ON orders(listingId) WHERE listingId IS NOT NULL;
     CREATE INDEX orders_logistician ON orders(logisticianId) WHERE logisticianId IS NOT NULL;
+    PRAGMA user_version=9;
+  `);
+  db.exec(`
+    ALTER TABLE users ADD COLUMN blockReason TEXT;
+    ALTER TABLE users ADD COLUMN suspendedAt TEXT;
+    ALTER TABLE users ADD COLUMN charterAcceptedAt TEXT;
+    ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active'
+      CHECK(status IN ('pending_charter','active','suspended','blocked'));
+    CREATE TABLE user_system_roles (
+      userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      role TEXT NOT NULL CHECK(role IN ('admin','arbiter')), PRIMARY KEY(userId,role)
+    );
+    INSERT INTO user_system_roles SELECT id,'arbiter' FROM users WHERE role='arbiter';
+    UPDATE users SET charterAcceptedAt=(SELECT MAX(acceptedAt) FROM charter_acceptances c WHERE c.userId=users.id),
+      blockReason=(SELECT reason FROM account_restrictions a WHERE a.userId=users.id),
+      status=CASE
+        WHEN EXISTS(SELECT 1 FROM account_restrictions a WHERE a.userId=users.id) THEN 'blocked'
+        WHEN noShowCount>=2 THEN 'suspended'
+        WHEN password='oidc-login-only' AND NOT EXISTS(
+          SELECT 1 FROM charter_acceptances c WHERE c.userId=users.id AND c.version='${charterVersion}'
+        ) THEN 'pending_charter'
+        ELSE 'active' END;
+    UPDATE users SET suspendedAt=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE noShowCount>=2;
+    CREATE TRIGGER users_initial_membership AFTER INSERT ON users BEGIN
+      INSERT INTO user_system_roles SELECT NEW.id,'arbiter' WHERE NEW.role='arbiter';
+      UPDATE users SET status='pending_charter' WHERE id=NEW.id AND NEW.password='oidc-login-only';
+    END;
+    CREATE TRIGGER users_accept_charter AFTER INSERT ON charter_acceptances BEGIN
+      UPDATE users SET charterAcceptedAt=NEW.acceptedAt,
+        status=CASE WHEN status='pending_charter' AND NEW.version='${charterVersion}' THEN 'active' ELSE status END
+      WHERE id=NEW.userId;
+    END;
+    CREATE TRIGGER users_block AFTER INSERT ON account_restrictions BEGIN
+      UPDATE users SET status='blocked',blockReason=NEW.reason WHERE id=NEW.userId;
+      DELETE FROM sessions WHERE userId=NEW.userId;
+    END;
+    CREATE TRIGGER users_unblock AFTER DELETE ON account_restrictions BEGIN
+      UPDATE users SET blockReason=NULL,status=CASE WHEN suspendedAt IS NOT NULL THEN 'suspended'
+        WHEN password='oidc-login-only' AND NOT EXISTS(
+          SELECT 1 FROM charter_acceptances c WHERE c.userId=users.id AND c.version='${charterVersion}'
+        ) THEN 'pending_charter' ELSE 'active' END WHERE id=OLD.userId;
+    END;
+    CREATE TABLE no_show_events (
+      id TEXT PRIMARY KEY, dealId TEXT NOT NULL REFERENCES orders(id),
+      userId TEXT NOT NULL REFERENCES users(id), recordedBy TEXT NOT NULL REFERENCES users(id),
+      reason TEXT NOT NULL CHECK(length(trim(reason))>=10), createdAt TEXT NOT NULL,
+      UNIQUE(dealId,userId)
+    );
+    CREATE TRIGGER no_show_valid_participant BEFORE INSERT ON no_show_events BEGIN
+      SELECT RAISE(ABORT,'no_show_invalid_deal') WHERE NOT EXISTS (
+        SELECT 1 FROM orders o WHERE o.id=NEW.dealId
+          AND (o.customerId=NEW.userId OR o.providerId=NEW.userId OR o.logisticianId=NEW.userId)
+          AND o.status IN ('confirmed','in_progress','in_transit','arrived')
+      );
+    END;
+    CREATE TRIGGER users_count_no_show AFTER INSERT ON no_show_events BEGIN
+      UPDATE users SET noShowCount=noShowCount+1 WHERE id=NEW.userId;
+    END;
+    CREATE TRIGGER users_suspend_no_shows AFTER UPDATE OF noShowCount ON users
+      WHEN NEW.noShowCount>=2 AND NEW.noShowCount>OLD.noShowCount BEGIN
+      UPDATE users SET status=CASE WHEN status='blocked' THEN 'blocked' ELSE 'suspended' END,suspendedAt=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=NEW.id;
+    END;
+    ALTER TABLE listings ADD COLUMN coreCategory TEXT GENERATED ALWAYS AS
+      (CASE category WHEN 'food' THEN 'food' WHEN 'delivery' THEN 'delivery'
+        WHEN 'goods' THEN 'secondhand' WHEN 'secondhand' THEN 'secondhand'
+        WHEN 'carpool' THEN 'carpool' WHEN 'group_buy' THEN 'group_buy' ELSE 'service' END) VIRTUAL;
+    ALTER TABLE requests ADD COLUMN coreCategory TEXT GENERATED ALWAYS AS
+      (CASE category WHEN 'food' THEN 'food' WHEN 'delivery' THEN 'delivery'
+        WHEN 'goods' THEN 'secondhand' WHEN 'secondhand' THEN 'secondhand'
+        WHEN 'carpool' THEN 'carpool' WHEN 'group_buy' THEN 'group_buy' ELSE 'service' END) VIRTUAL;
+    CREATE INDEX listings_core_category ON listings(coreCategory,city,status);
+    CREATE INDEX requests_core_category ON requests(coreCategory,city,status);
+    CREATE INDEX users_status ON users(status);
+    CREATE INDEX no_show_events_user ON no_show_events(userId,createdAt);
     PRAGMA user_version=${coreSchemaVersion};
   `);
 }

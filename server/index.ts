@@ -46,6 +46,10 @@ if (
     now(),
   );
 }
+if (process.env.ADMIN_EMAIL) {
+  const admin = store.get<{ id: string }>("SELECT id FROM users WHERE email=?", process.env.ADMIN_EMAIL.toLowerCase());
+  if (admin) store.run("INSERT OR IGNORE INTO user_system_roles (userId,role) VALUES (?,'admin')", admin.id);
+}
 await provisionOperator(store, process.env.OPERATOR_EMAIL, process.env.OPERATOR_PASSWORD);
 const server = app.listen(Number(process.env.PORT ?? 3001), "0.0.0.0", () => {
   console.log(`blizu API http://localhost:${process.env.PORT ?? 3001}`);

@@ -1,3 +1,4 @@
+import { listingCategories } from "../shared/core-categories";
 import { marketValues } from "../shared/market-values";
 import { useUiText } from "./lib";
 import { useState, type FormEvent } from "react";
@@ -15,7 +16,7 @@ import {
   UserRound,
   Wrench,
 } from "lucide-react";
-import { CATEGORIES, CITIES, type Listing } from "../shared/types";
+import { CITIES, type Listing } from "../shared/types";
 import { api, ApiError, json, useAuth, useI18n, useToast } from "./lib";
 import { Field, FormError, Modal } from "./components/ui";
 import { categoryName, cityName } from "./market-copy";
@@ -500,9 +501,9 @@ export function CreateModal({
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
               >
-                {CATEGORIES.filter((c) => c.id !== "all").map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {categoryName(c.id, language)}
+                {listingCategories.map((id) => (
+                  <option key={id} value={id}>
+                    {categoryName(id, language)}
                   </option>
                 ))}
               </select>

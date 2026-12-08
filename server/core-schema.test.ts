@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { coreSchemaVersion } from "./core-schema.js";
 import { Store } from "./db.js";
 import { readProductMetrics } from "./product-metrics.js";
+import { charterVersion } from "../shared/membership.js";
 
 const start = "2026-01-01T10:00:00.000Z";
 
@@ -143,4 +144,53 @@ test("SLA includes the exact four-hour boundary and counts overdue unanswered re
   } finally {
     store.close();
   }
+});
+
+test("membership facts synchronize account status without erasing bans or no-show history", () => {
+  const store = new Store(":memory:");
+  try {
+    addUser(store, "buyer");
+    addUser(store, "seller");
+    addUser(store, "operator");
+    store.run("UPDATE users SET password='oidc-login-only',status='pending_charter' WHERE id='buyer'");
+    store.run("INSERT INTO charter_acceptances VALUES (?,?,?)", "buyer", charterVersion, start);
+    assert.equal(store.get<{status:string}>("SELECT status FROM users WHERE id='buyer'")!.status, "active");
+    store.run("INSERT INTO account_restrictions VALUES ('seller','operator','Confirmed account restriction',?)", start);
+    for (const id of ["deal-a", "deal-b"]) {
+      store.run(`INSERT INTO orders (id,customerId,providerId,title,kind,city,price,createdAt,updatedAt)
+        VALUES (?,'buyer','seller','Deal','service','Bar',10,?,?)`, id, start, start);
+      store.run("INSERT INTO no_show_events VALUES (?,?,'seller','operator','Confirmed failure to arrive',?)", id, id, start);
+    }
+    const user = store.get<{status:string;noShowCount:number;blockReason:string}>("SELECT status,noShowCount,blockReason FROM users WHERE id='seller'")!;
+    assert.equal(user.status, "blocked");
+    assert.equal(user.noShowCount, 2);
+    assert.equal(user.blockReason, "Confirmed account restriction");
+    store.run("DELETE FROM account_restrictions WHERE userId='seller'");
+    assert.equal(store.get<{status:string}>("SELECT status FROM users WHERE id='seller'")!.status, "suspended");
+    assert.throws(() => store.run("INSERT INTO no_show_events VALUES ('bad','deal-a','operator','buyer','Invalid participant in deal',?)", start), /no_show_invalid_deal/);
+    assert.throws(() => store.run("UPDATE users SET noShowCount=-1 WHERE id='seller'"), /CHECK constraint/);
+  } finally { store.close(); }
+});
+
+test("canonical categories preserve legacy rubrics and metrics attribute each deal to exactly one scenario", () => {
+  const store = new Store(":memory:");
+  try {
+    addUser(store, "buyer");
+    addUser(store, "seller");
+    store.run(`INSERT INTO listings (id,providerId,title,description,category,city,price,unit,createdAt)
+      VALUES ('item','seller','Listing','Description','goods','Bar',20,'item',?)`, start);
+    const listing = store.get<{category:string;coreCategory:string}>("SELECT category,coreCategory FROM listings WHERE id='item'")!;
+    assert.deepEqual({ ...listing }, { category: "goods", coreCategory: "secondhand" });
+    addRequest(store, "local", start);
+    addRequest(store, "foreign", start);
+    store.run("UPDATE requests SET kind='delivery',category='delivery' WHERE id='foreign'");
+    for (const [id, request, listingId] of [["catalog", null, "item"], ["local", "local", null], ["foreign", "foreign", null], ["legacy", null, null]]) {
+      store.run(`INSERT INTO orders (id,customerId,providerId,requestId,listingId,title,kind,city,price,createdAt,updatedAt)
+        VALUES (?,'buyer','seller',?,?,'Deal','service','Bar',20,?,?)`, id, request, listingId, start, start);
+    }
+    const metrics = readProductMetrics(store, "7", new Date("2026-01-02T00:00:00.000Z"));
+    assert.equal(metrics.deals, 4);
+    assert.deepEqual({ ...metrics.scenarios }, { listing: 1, localRequest: 1, foreignOrder: 1, legacy: 1 });
+    assert.equal(Object.values(metrics.scenarios).reduce((a,b) => a+b, 0), metrics.deals);
+  } finally { store.close(); }
 });

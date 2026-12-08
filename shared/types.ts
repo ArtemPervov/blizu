@@ -1,3 +1,4 @@
+import type { CoreCategory, MemberStatus, SystemRole } from "./core-categories.js";
 export const CITIES = [
   "Бар",
   "Будва",
@@ -86,12 +87,24 @@ export type User = {
   isOperator: boolean;
   charterPending?: boolean;
   avatarUrl?: string;
+  status?: MemberStatus;
+  charterAcceptedAt?: string | null;
+  noShowCount?: number;
+  blockReason?: string | null;
+  canProvide?: boolean;
+  canDeliver?: boolean;
+  systemRoles?: SystemRole[];
 };
+export const hasSystemRole = (user: Pick<User, "role" | "systemRoles"> | undefined, role: SystemRole) =>
+  !!user && (user.systemRoles ? user.systemRoles.includes(role) || user.systemRoles.includes("admin") : user.role === role);
 export type AccountProfile = Pick<User, "name" | "city" | "contact"> & {
   bio: string;
   telegram: string;
   viber: string;
   showListingContacts: boolean;
+  whatsappPhone?: string;
+  canProvide?: boolean;
+  canDeliver?: boolean;
 };
 export type Listing = {
   id: string;
@@ -99,6 +112,7 @@ export type Listing = {
   title: string;
   description: string;
   category: string;
+  coreCategory?: CoreCategory;
   city: string;
   price: number;
   unit: string;
@@ -137,6 +151,7 @@ export type ServiceRequest = {
   title: string;
   description: string;
   category: string;
+  coreCategory?: CoreCategory;
   city: string;
   budget: number;
   kind: "service" | "delivery";
@@ -155,6 +170,7 @@ export type Offer = {
   price: number;
   message: string;
   eta: string;
+  deliveryTerms?: string;
   createdAt: string;
 };
 export type OrderStatus =

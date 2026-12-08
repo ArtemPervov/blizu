@@ -1,15 +1,15 @@
+import { listingCategories } from "../shared/core-categories.js";
 import { uiMessages } from "../shared/ui-messages.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { CATEGORIES, CITIES, type Listing } from "../shared/types.js";
+import { CITIES, type Listing } from "../shared/types.js";
 import {
   listingPriceUnits,
   type CatalogFilters,
   type ChatResult,
 } from "../shared/assistant-stream.js";
 
-const categories = CATEGORIES.filter((category) => category.id !== "all");
-const category = z.enum(categories.map(({ id }) => id));
+const category = z.enum(listingCategories);
 const city = z.enum(CITIES.filter((city) => city !== "Вся Черногория"));
 const keywords = z.string().trim().min(1).max(200).optional();
 const searchInput = z

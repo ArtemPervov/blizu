@@ -1,3 +1,4 @@
+import { listingCategories } from "../shared/core-categories";
 import { marketValues } from "../shared/market-values";
 import { useUiText } from "./lib";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -127,7 +128,7 @@ export function DiscoverPage({
   const filteredSource = telegramOnly ? "telegram" : demoOnly ? "demo" : "";
   const pageSize = demoOnly ? 20 : PAGE_SIZE;
   const deliveryEnabled = meta?.deliveryEnabled === true;
-  const category = CATEGORIES.some((item) => item.id === params.get("category"))
+  const category = listingCategories.some((id) => id === params.get("category"))
     ? params.get("category")!
     : "all";
   const sort = [

@@ -32,6 +32,68 @@ async function login(app: ReturnType<typeof createApp>["app"], role: string) {
   return agent;
 }
 
+test("no-shows are independently reviewed, idempotent and suspend new activity after two distinct deals", async () => {
+  const f = fixture();
+  try {
+    const op = await login(f.app, "operator");
+    const provider = await login(f.app, "provider");
+    const customer = await login(f.app, "customer");
+    const stamp = new Date().toISOString();
+    f.store.run(`INSERT INTO orders (id,customerId,providerId,title,kind,city,price,createdAt,updatedAt)
+      VALUES ('second-booking','demo-customer','demo-provider','Second booking','service','Будва',30,?,?)`, stamp, stamp);
+    f.store.run(`INSERT INTO orders (id,customerId,providerId,title,kind,city,price,createdAt,updatedAt)
+      VALUES ('first-booking','demo-customer','demo-provider','First booking','service','Будва',30,?,?)`, stamp, stamp);
+    const payload = { userId: "demo-provider", reason };
+    await request(f.app).post("/api/operator/deals/first-booking/no-shows").send(payload).expect(401);
+    await customer.post("/api/operator/deals/first-booking/no-shows").send(payload).expect(403);
+    await op.post("/api/operator/deals/first-booking/no-shows").send({ ...payload, userId: "demo-arbiter" }).expect(400);
+    await op.post("/api/operator/deals/first-booking/no-shows").send({ ...payload, reason: "short" }).expect(400);
+    const first = (await op.post("/api/operator/deals/first-booking/no-shows").send(payload).expect(201)).body;
+    const duplicate = (await op.post("/api/operator/deals/first-booking/no-shows").send(payload).expect(200)).body;
+    assert.equal(first.id, duplicate.id);
+    assert.equal(duplicate.recorded, false);
+    assert.equal((await provider.get("/api/auth/me")).body.user.noShowCount, 1);
+    await op.post("/api/operator/deals/second-booking/no-shows").send(payload).expect(201);
+    const me = (await provider.get("/api/auth/me").expect(200)).body.user;
+    assert.equal(me.status, "suspended");
+    assert.equal(me.noShowCount, 2);
+    assert.equal(f.store.get<{n:number}>("SELECT COUNT(*) n FROM no_show_events")!.n, 2);
+    await provider.get("/api/orders/first-booking").expect(200);
+    await provider.get("/api/profile").expect(200);
+    const rejected = await provider.post("/api/listings").send({}).expect(403);
+    assert.equal(rejected.body.code, "ACCOUNT_SUSPENDED");
+    await provider.post("/api/requests").send({}).expect(403);
+    await provider.post("/api/requests/r1/offers").send({}).expect(403);
+    await provider.post("/api/offers/not-real/accept").send({}).expect(403);
+    assert.ok((await op.get("/api/operator/users?state=suspended")).body.items.some((u: {id:string}) => u.id === me.id));
+    await op.patch(`/api/operator/users/${me.id}`).send({action:"block",reason}).expect(200);
+    assert.equal(f.store.get<{status:string}>("SELECT status FROM users WHERE id=?", me.id)!.status, "blocked");
+    await op.patch(`/api/operator/users/${me.id}`).send({action:"unblock",reason}).expect(200);
+    assert.equal(f.store.get<{status:string}>("SELECT status FROM users WHERE id=?", me.id)!.status, "suspended");
+    await op.patch(`/api/operator/users/${me.id}`).send({action:"resume",reason}).expect(200);
+    assert.equal(f.store.get<{status:string;noShowCount:number}>("SELECT status,noShowCount FROM users WHERE id=?", me.id)!.status, "active");
+    assert.equal(f.store.get<{noShowCount:number}>("SELECT noShowCount FROM users WHERE id=?", me.id)!.noShowCount, 2);
+    await op.patch(`/api/operator/users/${me.id}`).send({action:"resume",reason}).expect(409);
+    f.store.run("UPDATE orders SET status='completed' WHERE id='second-booking'");
+    await op.post("/api/operator/deals/second-booking/no-shows").send({userId:"demo-customer",reason}).expect(409);
+    assert.equal(f.store.get<{n:number}>("SELECT COUNT(*) n FROM operator_audit WHERE action='deal.no_show'")!.n, 2);
+  } finally { f.cleanup(); }
+});
+
+test("system admin access is stored separately and cannot be granted by editing a profile", async () => {
+  const f = fixture();
+  try {
+    const customer = await login(f.app, "customer");
+    await customer.get("/api/operator/metrics").expect(403);
+    f.store.run("INSERT INTO user_system_roles (userId,role) VALUES ('demo-customer','admin')");
+    const me = (await customer.get("/api/auth/me")).body.user;
+    assert.equal(me.role, "customer");
+    assert.deepEqual(me.systemRoles, ["admin"]);
+    await customer.get("/api/operator/metrics").expect(200);
+    await customer.patch("/api/profile").send({systemRoles:["admin"],status:"active"}).expect(400);
+  } finally { f.cleanup(); }
+});
+
 test("operator access is separate from public roles and enforced on every route", async () => {
   const f = fixture();
   try {

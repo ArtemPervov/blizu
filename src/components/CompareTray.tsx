@@ -3,13 +3,15 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, BadgeCheck, Columns3, Star, X } from "lucide-react";
 import { useMarket } from "../market-state";
-import { CATEGORIES } from "../../shared/types";
+import { categoryName } from "../market-copy";
+import { useI18n } from "../lib";
 import { Empty, ErrorState, Loading, Modal } from "./ui";
 import { useAvailableListings } from "../available-listings";
 import { listingPrice, listingAuthor, listingCity } from "../listing-format";
 
 export function CompareTray() {
   const tr = useUiText();
+  const { language } = useI18n();
   const { compared, toggleCompare, clearCompare } = useMarket();
   const [open, setOpen] = useState(false);
   const available = useAvailableListings(compared, open);
@@ -112,7 +114,7 @@ export function CompareTray() {
                     <th scope="row">{tr("ui.category")}</th>
                     {available.items.map((item) => (
                       <td key={item.id}>
-                        {CATEGORIES.find((c) => c.id === item.category)?.name}
+                        {categoryName(item.category, language)}
                       </td>
                     ))}
                   </tr>

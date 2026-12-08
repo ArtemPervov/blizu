@@ -1,15 +1,16 @@
+import { charterVersion } from "../shared/membership.js";
 import { uiMessages } from "../shared/ui-messages.js";
 import { randomUUID } from "node:crypto";
 import { Store, now } from "./db.js";
 import { HttpError } from "./errors.js";
 
 export const VISIBLE_LISTING_SQL =
-  "l.status='published' AND NOT EXISTS (SELECT 1 FROM listing_moderation lm WHERE lm.listingId=l.id) AND NOT EXISTS (SELECT 1 FROM account_restrictions ar WHERE ar.userId=u.id)";
+  "l.status='published' AND u.status='active' AND NOT EXISTS (SELECT 1 FROM listing_moderation lm WHERE lm.listingId=l.id) AND NOT EXISTS (SELECT 1 FROM account_restrictions ar WHERE ar.userId=u.id)";
 export const operatorAccessSql = (alias: string) =>
-  `EXISTS (SELECT 1 FROM operator_access oa WHERE oa.userId=${alias}.id)`;
+  `(EXISTS (SELECT 1 FROM operator_access oa WHERE oa.userId=${alias}.id) OR EXISTS(SELECT 1 FROM user_system_roles sr WHERE sr.userId=${alias}.id AND sr.role='admin'))`;
 export function isBlocked(store: Store, userId: string) {
   return !!store.get(
-    "SELECT userId FROM account_restrictions WHERE userId=?",
+    "SELECT id FROM users WHERE id=? AND (status='blocked' OR EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.userId=users.id))",
     userId,
   );
 }
@@ -42,7 +43,7 @@ export function moderateUser(
   store: Store,
   actorId: string,
   id: string,
-  action: "block" | "unblock" | "verify" | "unverify",
+  action: "block" | "unblock" | "verify" | "unverify" | "resume",
   reason: string,
 ) {
   const user = store.get<{
@@ -50,13 +51,25 @@ export function moderateUser(
     name: string;
     role: string;
     verified: number;
+    status: string;
     isOperator: number;
   }>(
-    `SELECT id,name,role,verified,${operatorAccessSql("users")} isOperator FROM users WHERE id=?`,
+    `SELECT id,name,role,verified,status,${operatorAccessSql("users")} isOperator FROM users WHERE id=?`,
     id,
   );
   if (!user) throw new HttpError(404, uiMessages["ui.userNotFound"]);
   const blocked = isBlocked(store, id);
+  if (action === "resume") {
+    if (user.status !== "suspended") throw new HttpError(409, uiMessages["ui.accountStateChanged"]);
+    if (actorId === id) throw new HttpError(403, uiMessages["ui.operatorBlockingForbidden"]);
+    store.run(`UPDATE users SET status=CASE WHEN NOT EXISTS(
+      SELECT 1 FROM charter_acceptances c WHERE c.userId=users.id AND c.version=?
+    ) AND (charterAcceptedAt IS NOT NULL OR password='oidc-login-only') THEN 'pending_charter' ELSE 'active' END,
+      suspendedAt=NULL WHERE id=?`, charterVersion, id);
+    audit(store, actorId, "user.resume", "user", id, user.name, reason,
+      { status: "suspended" }, { status: store.get<{status:string}>("SELECT status FROM users WHERE id=?", id)!.status });
+    return;
+  }
   if (action === "block" || action === "unblock") {
     if (user.isOperator || actorId === id)
       throw new HttpError(

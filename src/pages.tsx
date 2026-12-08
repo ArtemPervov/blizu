@@ -479,6 +479,7 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
                     <strong className="offer-price">{euro(o.price)}</strong>
                   </div>
                   <p>{o.message}</p>
+                  {o.deliveryTerms && <p className="muted small">{o.deliveryTerms}</p>}
                   <span className="offer-eta">
                     <Clock3 size={14} />
                     {o.eta}
@@ -553,6 +554,9 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
                     placeholder={tr("ui.forExampleTomorrowAfterPm")}
                   />
                 </Field>
+                {item.kind === "delivery" && <Field label={tr("ui.deliveryTerms")}>
+                  <textarea name="deliveryTerms" maxLength={1000} rows={2} />
+                </Field>}
                 <Field label={tr("ui.message")}>
                   <textarea
                     name="message"

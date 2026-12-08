@@ -47,7 +47,7 @@ type Change = {
   resource: "users" | "listings";
   id: string;
   title: string;
-  action: "block" | "unblock" | "verify" | "unverify" | "hide" | "restore";
+  action: "block" | "unblock" | "verify" | "unverify" | "hide" | "restore" | "resume";
 };
 const tabs: { id: Tab; label: string; icon: typeof Flag }[] = [
   { id: "reports", label: "ui.reports", icon: Flag },
@@ -60,6 +60,8 @@ const states: Record<Tab, [string, string][]> = {
     ["all", "ui.allUsers"],
     ["active", "ui.active"],
     ["blocked", "ui.blocked"],
+    ["suspended", "ui.memberSuspended"],
+    ["pending_charter", "ui.memberPendingCharter"],
     ["verified", "ui.verifiedProfiles"],
   ],
   listings: [
@@ -77,6 +79,7 @@ const states: Record<Tab, [string, string][]> = {
   audit: [["all", "ui.allActions"]],
 };
 const changeLabels = {
+  resume: "ui.resumeMember",
   block: "ui.block",
   unblock: "ui.unblock",
   verify: "ui.markAsVerified",
@@ -85,6 +88,7 @@ const changeLabels = {
   restore: "ui.restoreVisibility",
 };
 const changeDescriptions = {
+  resume: "ui.resumeMemberDetails",
   block:
     "ui.activeSessionsWillEndListingsAndOpen",
   unblock:
@@ -488,7 +492,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
                       <td data-label={tr("ui.status")}>
                         <div className="operator-badges">
                           <Badge tone={item.blocked ? "attention" : "good"}>
-                            {item.blocked ? tr("ui.blocked3") : tr("ui.active2")}
+                            {item.status === "suspended" ? tr("ui.memberSuspended") : item.status === "pending_charter" ? tr("ui.memberPendingCharter") : item.blocked ? tr("ui.blocked3") : tr("ui.active2")}
                           </Badge>
                           {item.verified && (
                             <Badge>
@@ -497,6 +501,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
                             </Badge>
                           )}
                         </div>
+                        {!!item.noShowCount && <small>{tr("ui.noShowCount", String(item.noShowCount))}</small>}
                         {item.blockReason && (
                           <p className="operator-reason">{item.blockReason}</p>
                         )}
@@ -514,6 +519,11 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
                         data-label={tr("ui.actions")}
                       >
                         <div>
+                          {item.status === "suspended" && (
+                            <button className="button secondary" onClick={() => setChange({
+                              resource: "users", id: item.id, title: item.name, action: "resume",
+                            })}>{tr("ui.resumeMember")}</button>
+                          )}
                           {!item.isOperator && (
                             <button
                               className={`button secondary ${item.blocked ? "" : "operator-danger"}`}

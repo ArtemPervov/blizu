@@ -1009,7 +1009,27 @@
     "ui.reportReasonMinimum": "Describe the reason using at least 10 characters.",
     "ui.reportRateLimit": "Too many reports. Try again later.",
     "ui.operatorNewReport": "New report in the operator queue",
-    "ui.rejectedReportAction": "You cannot act on the target when dismissing a report."
+    "ui.rejectedReportAction": "You cannot act on the target when dismissing a report.",
+    "ui.accountSuspended": "New listings and deals are paused after repeated no-shows. Contact support. Existing orders remain available.",
+    "ui.noShowParticipantRequired": "Select a participant in this deal.",
+    "ui.noShowIndependentReview": "An operator who is not involved in the deal must confirm the no-show.",
+    "ui.noShowClosedDeal": "A no-show cannot be recorded for a closed deal.",
+    "ui.noShowRecorded": "An operator confirmed a no-show. Two no-shows pause new deals.",
+    "ui.resumeMember": "Resume participation",
+    "ui.resumeMemberDetails": "Allows new deals again. The no-show history is retained; another no-show will pause participation again.",
+    "ui.memberSuspended": "Participation paused",
+    "ui.memberPendingCharter": "Charter acceptance pending",
+    "ui.noShowCount": "No-shows — {0}",
+    "ui.providerCapabilities": "How you participate",
+    "ui.canProvide": "Available to offer goods and services",
+    "ui.canDeliver": "Available to help with delivery",
+    "ui.deliveryTerms": "Delivery terms",
+    "ui.metricsListingDeals": "Catalog deals",
+    "ui.metricsLocalDeals": "Local request deals",
+    "ui.metricsForeignDeals": "External link orders",
+    "ui.metricsLegacyDeals": "Deals without a recorded source",
+    "ui.metricsScenarios": "New deals by scenario",
+    "ui.enterPhoneWithCountryCode": "Enter a phone number with its country code, for example +38267123456."
   },
   "delivery": {
     "title": "Your next purchase",
@@ -1055,7 +1075,11 @@
     "beauty": "Beauty & wellness",
     "business": "Business & documents",
     "goods": "Goods & shops",
-    "delivery": "Help with orders"
+    "delivery": "Help with orders",
+    "service": "Services",
+    "secondhand": "Secondhand",
+    "carpool": "Carpool",
+    "group_buy": "Group buys"
   },
   "metadata": {
     "title": "blizu — everything you need, nearby",

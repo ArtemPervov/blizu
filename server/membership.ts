@@ -36,7 +36,7 @@ type FlowRow = {
 };
 
 export function pendingCharter(store: Store, user: User, enabled: boolean) {
-  const needsCharter = enabled || (!user.contact && !!store.get(
+  const needsCharter = enabled || (!!store.get(
     "SELECT 1 FROM users WHERE id=? AND password=?",
     user.id,
     oauthOnly,

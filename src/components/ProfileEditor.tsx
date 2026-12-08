@@ -184,6 +184,11 @@ function ProfileForm({
             <MessageCircle size={19} /> {tr("ui.contacts")}
           </h2>
           <div className="profile-form-grid">
+            <Field label="WhatsApp">
+              <input name="whatsappPhone" type="tel" autoComplete="tel" maxLength={32}
+                placeholder="+382 67 123 456" value={draft.whatsappPhone ?? ""}
+                onChange={(event) => edit("whatsappPhone", event.target.value)} />
+            </Field>
             <Field label="Viber">
               <input
                 name="viber"
@@ -240,6 +245,16 @@ function ProfileForm({
           <small id="profile-order-contact-note" className="profile-field-note">
             {tr("ui.visibleToThePartiesAndArbitratorAfter")}
           </small>
+        </section>
+        <section className="profile-panel glass-panel" aria-labelledby="profile-capabilities-heading">
+          <h2 id="profile-capabilities-heading">{tr("ui.providerCapabilities")}</h2>
+          {(["canProvide", "canDeliver"] as const).map((field) => (
+            <label key={field} className="profile-publication">
+              <input type="checkbox" name={field} checked={draft[field] ?? field === "canProvide"}
+                onChange={(event) => edit(field, event.target.checked)} />
+              <span>{tr(field === "canProvide" ? "ui.canProvide" : "ui.canDeliver")}</span>
+            </label>
+          ))}
         </section>
       </fieldset>
       <FormError message={save.error?.message} />
