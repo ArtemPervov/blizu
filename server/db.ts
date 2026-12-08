@@ -142,6 +142,11 @@ export class Store {
         digest TEXT PRIMARY KEY, expiresAt TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS telegram_mini_app_receipts_expiry ON telegram_mini_app_receipts(expiresAt);
+      CREATE TABLE IF NOT EXISTS telegram_mini_app_codes (
+        digest TEXT PRIMARY KEY, sessionToken TEXT NOT NULL UNIQUE REFERENCES sessions(token) ON DELETE CASCADE,
+        expiresAt TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS telegram_mini_app_codes_expiry ON telegram_mini_app_codes(expiresAt);
     `);
       migrateCoreSchema(this.db);
     });

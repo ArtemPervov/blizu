@@ -153,6 +153,33 @@
   margin-block: 10px;
 }
 
+.mini-app-pairing {
+  width: min(100%, 22rem);
+  margin: 0 auto 1rem;
+  text-align: start;
+}
+
+.mini-app-code,
+.mini-app-pairing input {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.mini-app-code {
+  display: block;
+  padding: 1rem;
+  margin: 0 0 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  color: var(--ink);
+  background: var(--surface);
+  font-size: clamp(1.25rem, 5vw, 1.75rem);
+  font-weight: 650;
+  text-align: center;
+  user-select: all;
+}
+
 .membership-rules {
   padding-inline-start: 1.3rem;
   margin-block: 12px 20px;

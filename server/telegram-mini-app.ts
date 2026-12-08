@@ -11,7 +11,8 @@ const productionKey = createPublicKey({
 export type TelegramMiniAppConfig = { botId: string; verificationKey?: KeyObject };
 
 export function telegramUserId(value: unknown): string | undefined {
-  if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) return String(value);
+  const parsed = typeof value === "string" && /^[1-9]\d{0,15}$/.test(value) ? Number(value) : value;
+  if (typeof parsed === "number" && Number.isSafeInteger(parsed) && parsed > 0) return String(parsed);
 }
 
 export function verifyMiniApp(initData: string, config: TelegramMiniAppConfig, timestamp = Date.now()) {
