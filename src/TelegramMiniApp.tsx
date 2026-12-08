@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import type { User } from "../shared/types";
-import { Empty, Field, FormError, Loading } from "./components/ui";
+import { Empty, Loading } from "./components/ui";
 import { ApiError, useAuth, useUiText } from "./lib";
 import { isTelegramMiniApp, openMiniAppSignIn, telegramWebApp } from "./telegram-runtime";
 
@@ -48,10 +47,6 @@ export function TelegramMiniApp() {
   const flight = useRef<Promise<User | undefined> | undefined>(undefined);
   const [problem, setProblem] = useState<{ code?: string; reason?: string }>();
   const fromTelegram = isTelegramMiniApp();
-  const pairing = useMutation({
-    mutationFn: (code: string) => miniAppLogin(telegramWebApp()!.initData, code),
-    onSuccess: (user) => navigate(user.charterPending ? "/?auth=charter" : "/", { replace: true }),
-  });
 
   useEffect(() => {
     if (!fromTelegram || loading || !membership?.miniApp) return;
@@ -80,20 +75,7 @@ export function TelegramMiniApp() {
     <div className="page-shell">
       <Empty title={tr(blocked ? "ui.accessDenied" : "ui.miniAppTitle")}
         description={blocked ? (problem.reason || tr("ui.blockedMembership")) : tr(prompt)}>
-        {needsLink && (
-          <form className="form-stack mini-app-pairing" onSubmit={(event) => {
-            event.preventDefault();
-            pairing.mutate(String(new FormData(event.currentTarget).get("code")));
-          }}>
-            <button type="button" className="button primary full" onClick={openMiniAppSignIn}>{tr("ui.miniAppOpenWebsite")}</button>
-            <Field label={tr("ui.miniAppCodeLabel")}>
-              <input name="code" required pattern="[0-9A-Fa-f]{10}" maxLength={10} autoCapitalize="characters"
-                autoComplete="one-time-code" spellCheck={false} />
-            </Field>
-            <button type="submit" className="button secondary full" disabled={pairing.isPending}>{tr("ui.miniAppConfirmCode")}</button>
-            <FormError message={pairing.error?.message} />
-          </form>
-        )}
+        {needsLink && <button className="button primary" onClick={openMiniAppSignIn}>{tr("ui.miniAppOpenWebsite")}</button>}
         <Link className="button secondary" to="/" replace>{tr("ui.miniAppBrowse")}</Link>
       </Empty>
     </div>

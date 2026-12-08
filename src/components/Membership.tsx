@@ -30,16 +30,20 @@ function useProviderRedirect(intent: "sign-in" | "link") {
   };
 }
 
-export function ProviderSignIn({ providers, disabled }: { providers: SignInProvider[]; disabled: boolean }) {
+export function ProviderSignIn({ providers, disabled, intent = "sign-in" }: {
+  providers: SignInProvider[];
+  disabled: boolean;
+  intent?: "sign-in" | "link";
+}) {
   const tr = useUiText();
-  const redirect = useProviderRedirect("sign-in");
+  const redirect = useProviderRedirect(intent);
   return (
     <div className="membership-providers">
       {providers.map((provider, index) => (
         <button key={provider} type="button" className={`button ${index === 0 ? "primary" : "secondary"} full`} disabled={disabled || redirect.isPending}
           onClick={() => redirect.start(provider)}>
           {provider === "telegram" && <Send size={17} aria-hidden="true" />}
-          {tr("ui.signInWithProvider", providerName[provider])}
+          {tr(intent === "link" ? "ui.connectSignInProvider" : "ui.signInWithProvider", providerName[provider])}
           <ArrowRight size={17} aria-hidden="true" />
         </button>
       ))}
@@ -51,29 +55,15 @@ export function ProviderSignIn({ providers, disabled }: { providers: SignInProvi
 export function MiniAppSignInModal({ external, onClose }: { external: boolean; onClose: () => void }) {
   const tr = useUiText();
   const { user, pendingUser, membership } = useAuth();
-  const account = user ?? pendingUser;
-  const pairing = useMutation({
-    mutationFn: () => api<{ code: string }>("/auth/telegram-mini-app/code", { method: "POST" }),
-  });
-  if (external && membership?.miniApp && account) return (
-    <Modal title={tr("ui.miniAppTitle")} className="membership-modal" onClose={onClose}>
-      <p className="modal-description">{tr(pairing.data ? "ui.miniAppCodeInstructions" : "ui.miniAppCodeForAccount", account.name)}</p>
-      {pairing.data && <output className="mini-app-code">{pairing.data.code}</output>}
-      <button type="button" className={`button ${pairing.data ? "secondary" : "primary"} full`}
-        onClick={() => pairing.mutate()} disabled={pairing.isPending}>
-        {tr(pairing.data ? "ui.miniAppNewCode" : "ui.miniAppGetCode")}
-      </button>
-      <FormError message={pairing.error?.message} />
-    </Modal>
-  );
-  const canSignIn = membership?.miniApp && membership.providers.includes("telegram");
+  const canLink = !!membership?.providers.includes("telegram");
+  const loggedIn = !!(user || pendingUser);
   return (
     <Modal title={tr("ui.miniAppTitle")} className="membership-modal" onClose={onClose}>
       <p className="modal-description">{tr(external
-        ? (canSignIn ? "ui.miniAppConfirmOnWebsite" : "ui.miniAppDisabled")
+        ? (canLink ? "ui.miniAppConfirmOnWebsite" : "ui.miniAppDisabled")
         : "ui.miniAppConnectAccount")}</p>
       {external
-        ? canSignIn && <ProviderSignIn providers={["telegram"]} disabled={false} />
+        ? canLink && <ProviderSignIn providers={["telegram"]} disabled={false} intent={loggedIn ? "link" : "sign-in"} />
         : <button type="button" className="button primary full" onClick={openMiniAppSignIn}>{tr("ui.miniAppOpenWebsite")}</button>}
     </Modal>
   );

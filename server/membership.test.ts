@@ -72,10 +72,10 @@ const callback = (provider: string, state: string, code: string) =>
   `/api/auth/oauth/${provider}/callback?${new URLSearchParams({ state, code })}`;
 
 function signedMiniAppLaunch(privateKey: KeyObject,
-  { secondsAgo = 0, queryId = "target", userId = 123456789 } = {},
+  { secondsAgo = 0, queryId = "target" } = {},
 ) {
   const form = new URLSearchParams({ auth_date: String(Math.floor(Date.now() / 1000) - secondsAgo),
-    user: JSON.stringify({ id: userId, first_name: "Test" }), query_id: queryId });
+    user: JSON.stringify({ id: 123456789, first_name: "Test" }), query_id: queryId });
   form.sort();
   const body = [...form].map(([key, value]) => `${key}=${value}`).join("\n");
   form.set("signature", sign(null, Buffer.from(`12345:WebAppData\n${body}`), privateKey).toString("base64url"));
@@ -103,46 +103,13 @@ test("Telegram Mini App verifies launch data and resumes the same Blizu account"
   assert.equal(signedIn.body.user.id, webUser.id);
   assert.equal(signedIn.body.user.charterPending, undefined);
   assert.equal((await mini.get("/api/auth/me").expect(200)).body.user.id, webUser.id);
+  const nextLaunch = signedMiniAppLaunch(privateKey, { queryId: "reopened" });
+  const reopened = await request(app).post(endpoint).send({ initData: nextLaunch }).expect(200);
+  assert.equal(reopened.body.user.id, webUser.id);
   await mini.post(endpoint).send({ initData }).expect(200);
   await request(app).post(endpoint).send({ initData }).expect(401);
   await request(app).post(endpoint).send({ initData: signedMiniAppLaunch(privateKey, { secondsAgo: 310 }) }).expect(401);
   await request(app).post(endpoint).send({ initData: initData.replace("Test", "Changed") }).expect(401);
-});
-
-test("Telegram Mini App pairs a signed launch with a web session and signs in after reopening", async (t) => {
-  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
-  const { app, store } = fixture(t, { botId: "12345", verificationKey: publicKey });
-  const endpoint = "/api/auth/telegram-mini-app";
-  const issueCode = `${endpoint}/code`;
-  const initData = signedMiniAppLaunch(privateKey);
-  await request(app).post(issueCode).expect(401);
-  const web = request.agent(app);
-  const state = await begin(web);
-  await web.get(callback("telegram", state, "mini-app-member-legacy")).expect(303);
-  const webUser = (await web.post("/api/auth/charter").send(charter).expect(200)).body.user;
-  const staleCode = (await web.post(issueCode).expect(200)).body.code;
-  store.run("UPDATE telegram_mini_app_codes SET expiresAt=?", "2000-01-01T00:00:00.000Z");
-  await request(app).post(endpoint).send({ initData, code: staleCode }).expect(400);
-
-  const { body: { code } } = await web.post(issueCode).expect(200).expect("Cache-Control", "no-store");
-  assert.match(code, /^[0-9A-F]{10}$/);
-  await request(app).post(endpoint).send({ initData: initData.replace("Test", "Changed"), code }).expect(401);
-  const mini = request.agent(app);
-  const paired = await mini.post(endpoint).send({ initData, code: code.toLowerCase() }).expect(200);
-  assert.equal(paired.body.user.id, webUser.id);
-  await request(app).post(endpoint).send({ initData, code }).expect(400);
-  const nextLaunch = signedMiniAppLaunch(privateKey, { queryId: "reopened" });
-  const reopened = await request(app).post(endpoint).send({ initData: nextLaunch }).expect(200);
-  assert.equal(reopened.body.user.id, webUser.id);
-
-  const otherBrowser = request.agent(app);
-  await otherBrowser.post("/api/auth/demo").send({ role: "customer" }).expect(200);
-  const otherCode = (await otherBrowser.post(issueCode).expect(200)).body.code;
-  const conflict = await request(app).post(endpoint).send({ initData: nextLaunch, code: otherCode }).expect(409);
-  assert.equal(conflict.body.code, "MINI_APP_LINK_CONFLICT");
-  await otherBrowser.post("/api/auth/logout").expect(200);
-  const anotherUser = signedMiniAppLaunch(privateKey, { userId: 123456780 });
-  await request(app).post(endpoint).send({ initData: anotherUser, code: otherCode }).expect(400);
 });
 
 test("the Telegram OIDC adapter sends the documented token request and verifies the returned identity", async () => {

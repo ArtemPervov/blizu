@@ -209,7 +209,7 @@ test("the Mini App sign-in button hands off to the browser through Telegram", as
 });
 
 for (const signedIn of [false, true]) {
-  test(`the Mini App browser handoff offers ${signedIn ? "a code" : "sign-in"}`, async () => {
+  test(`the Mini App browser handoff requests ${signedIn ? "linking" : "sign-in"}`, async () => {
     if (signedIn) await agent.post("/api/auth/demo").set("Origin", "http://blizu.test").send({ role: "customer" }).expect(200);
     const baseFetch = globalThis.fetch;
     const intents: string[] = [];
@@ -222,51 +222,14 @@ for (const signedIn of [false, true]) {
         intents.push(JSON.parse(String(init?.body)).intent);
         return Response.json({ error: "Test response" }, { status: 400 });
       }
-      if (input === "/api/auth/telegram-mini-app/code") return Response.json({ code: "D34A41CB88" });
       return baseFetch(input, init);
     };
     mount("/?auth=mini-app-link");
     const dialog = within(await screen.findByRole("dialog", { name: "Blizu в Telegram" }));
-    if (signedIn) {
-      fireEvent.click(dialog.getByRole("button", { name: "Получить код" }));
-      assert.ok(await dialog.findByText("D34A41CB88"));
-      assert.deepEqual(intents, []);
-    } else {
-      fireEvent.click(dialog.getByRole("button", { name: "Войти через Telegram" }));
-      await waitFor(() => assert.deepEqual(intents, ["sign-in"]));
-    }
+    fireEvent.click(dialog.getByRole("button", { name: signedIn ? "Подключить Telegram" : "Войти через Telegram" }));
+    await waitFor(() => assert.deepEqual(intents, [signedIn ? "link" : "sign-in"]));
   });
 }
-
-test("the Mini App opens the catalogue immediately after code confirmation", async () => {
-  const membership = { providers: ["telegram"], miniApp: true, charterVersion: "pilot-1" };
-  const account = await request(fixture.app).post("/api/auth/demo").set("Origin", "http://blizu.test")
-    .send({ role: "customer" }).expect(200);
-  const baseFetch = globalThis.fetch;
-  globalThis.fetch = async (input, init) => {
-    if (input === "/api/auth/me") return Response.json({ user: null, membership });
-    if (input === "/api/auth/telegram-mini-app") {
-      const { initData, code } = JSON.parse(String(init?.body));
-      assert.equal(initData, "fixture");
-      if (!code) return Response.json({ code: "MINI_APP_LINK_REQUIRED", error: "Link required" }, { status: 409 });
-      assert.equal(code, "D34A41CB88");
-      return Response.json({ user: account.body.user, membership });
-    }
-    return baseFetch(input, init);
-  };
-  Object.defineProperty(window, "Telegram", {
-    configurable: true,
-    value: { WebApp: { initData: "fixture", ready() {}, expand() {} } },
-  });
-  try {
-    mount("/mini-app");
-    fireEvent.change(await screen.findByRole("textbox", { name: "Код из браузера" }), { target: { value: "D34A41CB88" } });
-    fireEvent.click(screen.getByRole("button", { name: "Войти по коду" }));
-    await cards();
-  } finally {
-    Reflect.deleteProperty(window, "Telegram");
-  }
-});
 
 test("the guest assistant streams a reply without leaving the current page", async () => {
   const baseFetch = globalThis.fetch;
