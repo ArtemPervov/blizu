@@ -58,7 +58,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/codex/mvp-foundation' && vars.BLIZU_STAGING_ENABLED == 'true'
     needs: verify
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 15
     environment:
       name: staging
       url: ${{ vars.BLIZU_STAGING_URL }}
@@ -79,5 +79,22 @@ jobs:
             echo "A newer commit is waiting for its own verification."
             exit 0
           fi
-          curl --proto '=https' --connect-timeout 10 --max-time 120 \
+          curl --proto '=https' --connect-timeout 10 --max-time 600 \
             --fail --silent --show-error --output /dev/null --request POST "$STAGING_WEBHOOK"
+      - name: Verify staging health
+        env:
+          STAGING_URL: ${{ vars.BLIZU_STAGING_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$STAGING_URL" != https://* ]]; then
+            echo "::error::Set BLIZU_STAGING_URL to the public HTTPS staging origin."
+            exit 1
+          fi
+          origin="${STAGING_URL%/}"
+          curl --proto '=https' --connect-timeout 10 --max-time 20 \
+            --retry 8 --retry-delay 5 --retry-all-errors \
+            --fail --silent --show-error --output /dev/null "$origin/healthz"
+          curl --proto '=https' --connect-timeout 10 --max-time 20 \
+            --retry 8 --retry-delay 5 --retry-all-errors \
+            --fail --silent --show-error "$origin/api/health" | jq --exit-status '.status == "ok"'

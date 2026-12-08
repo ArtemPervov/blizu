@@ -33,6 +33,10 @@ Workflow `MVP staging` запускает тесты и production-сборку.
 
 Встроенные webhooks стеков относятся к Business Edition. Portainer предлагает бесплатную BE-лицензию для трёх узлов. Условия лицензирования и доступность функций смотрите в [документации webhooks](https://docs.portainer.io/user/docker/stacks/webhooks) и [предложении 3 nodes free](https://www.portainer.io/take-3).
 
+Для текущего staging webhook включён у стека `blizu-staging` с ID `59`. Polling выключен. HTTPS-маршрут webhook настроен в NPMplus через `/data/custom_nginx/blizu-staging-webhook.conf`, подключённый из `server_proxy.conf`. Маршрут принимает POST на staging-домене. Полный адрес хранится в GitHub Environment `staging` как секрет `BLIZU_STAGING_WEBHOOK`. После вызова webhook workflow проверяет `/healthz` и `/api/health`.
+
+После восстановления управления Portainer использует именованный том `portainer_recovered_data`. При последующих обновлениях контейнера сохраняйте подключение этого тома к `/data`.
+
 ## Проверка на телефоне
 
 - Откройте staging по HTTPS. В Android Chrome выберите установку приложения. В iOS Safari используйте «Поделиться» и «На экран Домой».
