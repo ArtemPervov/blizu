@@ -10,6 +10,7 @@ import "./styles.css";
 import "./marketplace.css";
 import "./refined.css";
 import "./operator.css";
+import "./admin.css";
 import "./adriatic-light.css";
 import "./controls.css";
 import "./telegram.css";

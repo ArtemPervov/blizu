@@ -1,7 +1,8 @@
+import { migrateCommerceSchema } from "./commerce-schema.js";
 import type { DatabaseSync } from "node:sqlite";
 import { charterVersion } from "../shared/membership.js";
 
-export const coreSchemaVersion = 10;
+export const coreSchemaVersion = 11;
 
 // Store runs this migration under BEGIN IMMEDIATE so the backfill and schema commit together.
 export function migrateCoreSchema(db: DatabaseSync) {
@@ -90,7 +91,7 @@ export function migrateCoreSchema(db: DatabaseSync) {
     CREATE INDEX orders_logistician ON orders(logisticianId) WHERE logisticianId IS NOT NULL;
     PRAGMA user_version=9;
   `);
-  db.exec(`
+  if (user_version < 10) db.exec(`
     ALTER TABLE users ADD COLUMN blockReason TEXT;
     ALTER TABLE users ADD COLUMN suspendedAt TEXT;
     ALTER TABLE users ADD COLUMN charterAcceptedAt TEXT;
@@ -162,6 +163,7 @@ export function migrateCoreSchema(db: DatabaseSync) {
     CREATE INDEX requests_core_category ON requests(coreCategory,city,status);
     CREATE INDEX users_status ON users(status);
     CREATE INDEX no_show_events_user ON no_show_events(userId,createdAt);
-    PRAGMA user_version=${coreSchemaVersion};
+    PRAGMA user_version=10;
   `);
+  migrateCommerceSchema(db);
 }

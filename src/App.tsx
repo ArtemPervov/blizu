@@ -1,3 +1,5 @@
+import { AdminPage } from "./AdminPage";
+import { hasSystemRole } from "../shared/types";
 import { marketValues } from "../shared/market-values";
 import { useUiText } from "./lib";
 import { useEffect, useRef, useState } from "react";
@@ -272,9 +274,11 @@ export default function App() {
                     <div className="dropdown account-dropdown">
                       <strong>{user.name}</strong>
                       <small>
-                        {user.isOperator
+                        {hasSystemRole(user, "admin")
+                          ? tr("ui.adminRole")
+                          : user.isOperator
                           ? tr("ui.operator")
-                          : user.role === "arbiter"
+                          : hasSystemRole(user, "arbiter")
                             ? tr("ui.arbitrator")
                             : user.role === "provider"
                               ? tr("ui.provider")
@@ -291,6 +295,9 @@ export default function App() {
                         <ClipboardList size={16} />
                         {tr("ui.myListings")}
                       </Link>
+                      {hasSystemRole(user, "admin") && (
+                        <Link to="/admin"><ShieldCheck size={16}/>{tr("ui.adminPageTitle")}</Link>
+                      )}
                       {user.isOperator && (
                         <Link to="/operator">
                           <ShieldCheck size={16} />
@@ -402,6 +409,7 @@ export default function App() {
             )}
             <NavLink to="/dashboard">{t.orders}</NavLink>
             <NavLink to="/orders">{t.myOrders}</NavLink>
+            {hasSystemRole(user ?? undefined, "admin") && <NavLink to="/admin">{tr("ui.adminPageTitle")}</NavLink>}
             {user?.isOperator && (
               <NavLink to="/operator">{tr("ui.operatorDashboard")}</NavLink>
             )}
@@ -477,6 +485,7 @@ export default function App() {
               <ConversationsPage requireLogin={() => setAuthOpen(true)} />
             }
           />
+          <Route path="/admin" element={<AdminPage requireLogin={()=>setAuthOpen(true)}/>}/>
           <Route
             path="/operator"
             element={<OperatorPage requireLogin={() => setAuthOpen(true)} />}

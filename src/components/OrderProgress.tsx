@@ -1,3 +1,4 @@
+import { dealStateKeys } from "../../shared/deals";
 import { useUiText } from "../lib";
 import { Check, CircleAlert, ShieldCheck } from "lucide-react";
 import {
@@ -19,11 +20,12 @@ export function OrderProgress({
   order,
   compact = false,
 }: {
-  order: Pick<Order, "kind" | "status">;
+  order: Pick<Order, "kind" | "status" | "workflowVersion" | "dealStatus" | "logisticsStatus">;
   compact?: boolean;
 }) {
   const tr = useUiText();
   const { steps, index, exceptional, complete } = getOrderPosition(order);
+  if(order.workflowVersion===2 && order.dealStatus) return compact ? <span>{tr(dealStateKeys[order.dealStatus])}</span> : <div className="form-note"><ShieldCheck size={22}/><div><strong>{tr(dealStateKeys[order.dealStatus])}</strong>{order.logisticsStatus && <p>{tr(`ui.logistics${order.logisticsStatus.toUpperCase()}`)}</p>}</div></div>;
   if (exceptional) {
     if (compact) return null;
     return (

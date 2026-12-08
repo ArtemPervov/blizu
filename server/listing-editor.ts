@@ -115,6 +115,8 @@ export function createListingEditor(store: Store, uploadDir: string) {
   ) {
     const current = editable(id, actorId);
     enforceRevision(current, input.revision);
+    if(input.category!==current.category && store.get("SELECT 1 FROM orders WHERE listingId=? AND bookedQuota=1 AND quotaReleased=0 LIMIT 1",id))
+      throw new HttpError(409,uiMessages["ui.slotAlreadyBooked"]);
     if (input.price === null && !current.imported)
       throw new HttpError(400, uiMessages["ui.enterTheListingPrice"]);
     const original = JSON.parse(current.photos) as string[];

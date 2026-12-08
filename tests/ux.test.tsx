@@ -1670,3 +1670,69 @@ test("operator user controls block and unblock an account and the audit tab show
   assert.ok(audit.getAllByText("Блокировка: да").length > 0);
   assert.ok(audit.getAllByText("Блокировка: нет").length > 0);
 });
+
+
+test("an administrator assigns roles with a reason and sees the change in the audit history", async () => {
+  fixture.store.run("INSERT INTO user_system_roles (userId,role) VALUES ('demo-customer','admin')");
+  await agent.post("/api/auth/demo").send({role:"customer"}).expect(200);
+  mount("/admin?q=Сергей");
+  const table=within(await screen.findByRole("table",{name:"Пользователи и роли"}));
+  assert.ok(table.getByText("Сергей М."));
+  fireEvent.click(table.getByRole("button",{name:"Изменить роли"}));
+  const dialog=within(screen.getByRole("dialog",{name:"Изменить роли"}));
+  const save=dialog.getByRole("button",{name:"Сохранить роли"});
+  assert.equal((save as HTMLButtonElement).disabled,true);
+  fireEvent.click(dialog.getByRole("checkbox",{name:/^Арбитр/}));
+  fireEvent.change(dialog.getByLabelText("Причина решения"),{target:{value:"Сотрудник назначен для рассмотрения споров пользователей."}});
+  fireEvent.click(save);
+  await waitFor(()=>{if(screen.queryByRole("dialog"))throw new Error("Role update is pending");});
+  await waitFor(()=>assert.ok(within(screen.getByRole("table",{name:"Пользователи и роли"})).getByText("Арбитр")));
+  fireEvent.click(within(screen.getByRole("navigation",{name:"Разделы администрирования"})).getByRole("button",{name:"История изменений ролей"}));
+  const history=within(await screen.findByRole("list",{name:"История изменений ролей"}));
+  assert.ok(history.getByText("Сотрудник назначен для рассмотрения споров пользователей."));
+  assert.ok(history.getByText("Арбитр"));
+});
+
+test("the administrator editor protects the last administrator and preserves its form on rejection", async () => {
+  fixture.store.run("INSERT INTO user_system_roles (userId,role) VALUES ('demo-customer','admin')");
+  await agent.post("/api/auth/demo").send({role:"customer"}).expect(200);
+  mount("/admin?q=Анастасия");
+  const table=within(await screen.findByRole("table",{name:"Пользователи и роли"}));
+  fireEvent.click(table.getByRole("button",{name:"Изменить роли"}));
+  const dialog=within(screen.getByRole("dialog",{name:"Изменить роли"}));
+  fireEvent.click(dialog.getByRole("checkbox",{name:/^Администратор/}));
+  fireEvent.change(dialog.getByLabelText("Причина решения"),{target:{value:"Проверка защиты последнего администратора сервиса."}});
+  fireEvent.click(dialog.getByRole("button",{name:"Сохранить роли"}));
+  await dialog.findByText("Нельзя отозвать права последнего доступного администратора. Сначала назначьте другого администратора.");
+  assert.equal((dialog.getByLabelText("Причина решения") as HTMLTextAreaElement).value,"Проверка защиты последнего администратора сервиса.");
+  assert.ok(fixture.store.get("SELECT 1 FROM user_system_roles WHERE userId='demo-customer' AND role='admin'"));
+});
+
+test("assigned arbitrators see their workspace while operators cannot open administration", async () => {
+  fixture.store.run("INSERT INTO user_system_roles (userId,role) VALUES ('demo-provider','arbiter')");
+  await agent.post("/api/auth/demo").send({role:"provider"}).expect(200);
+  mount("/dashboard");
+  await screen.findByRole("button",{name:/^Споры/});
+  assert.equal(screen.queryByRole("link",{name:"Администрирование"}),null);
+  cleanup();
+  await agent.post("/api/auth/demo").send({role:"operator"}).expect(200);
+  await client.invalidateQueries({queryKey:["me"]});
+  mount("/admin");
+  await screen.findByText("Эта страница доступна только активным администраторам сервиса.");
+  assert.equal(screen.queryByRole("table",{name:"Пользователи и роли"}),null);
+});
+
+test("a catalogue booking opens the new deal and contacts appear only after seller acceptance",async()=>{
+  await agent.post('/api/auth/demo').send({role:'customer'}).expect(200);
+  mount('/listings/l-repair');
+  await header().findByRole('button',{name:'Меню аккаунта'});
+  fireEvent.click(await screen.findByRole('button',{name:'Заказать предложение'}));
+  await screen.findByRole('button',{name:'Отменить бронь'});
+  if(screen.queryByText('@sergey_demo'))throw new Error('Contacts were revealed before acceptance');
+  await React.act(async()=>{
+    await agent.post('/api/auth/demo').send({role:'provider'}).expect(200);
+    await client.invalidateQueries({queryKey:['me']});
+  });
+  fireEvent.click(await screen.findByRole('button',{name:'Подтвердить бронь'}));
+  await screen.findByText('@sergey_demo');
+});

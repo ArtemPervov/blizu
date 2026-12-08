@@ -1,3 +1,5 @@
+import { BookingPanel, DealActions } from "./components/CommerceControls";
+import { hasSystemRole } from "../shared/types";
 import { marketValues } from "../shared/market-values";
 import { useUiText } from "./lib";
 import {
@@ -368,7 +370,7 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
   });
   const accept = useMutation({
     mutationFn: (offerId: string) =>
-      api<{ id: string }>(`/offers/${offerId}/accept`, {
+      api<{ id: string }>(`/deals/from-offer/${offerId}`, {
         method: "POST",
         body: json({}),
       }),
@@ -456,7 +458,7 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
               <p className="muted">
                 {tr("ui.signInToReplyOrSeeYour")}
               </p>
-            ) : !owner && user.role !== "arbiter" ? (
+            ) : !owner && !hasSystemRole(user, "arbiter") ? (
               <p className="muted small">
                 {tr(
                   "ui.youCanSeeYourRepliesTheRequest",
@@ -861,6 +863,7 @@ function ListingDetail({
                 </button>
               ) : null}
             </div>
+            {!owner && !source && visible && <BookingPanel key={listing.id} listing={listing} authorize={authorize}/>}
             {contact && (
               <div
                 id="listing-contacts"
@@ -1203,7 +1206,8 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
                 </div>
               ))}
             </div>
-            {action && (
+            {order.workflowVersion===2 && <DealActions order={order} user={user} refresh={refresh}/>}
+            {action && order.workflowVersion!==2 && (
               <button
                 className="button primary"
                 disabled={status.isPending}
@@ -1239,6 +1243,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
                   <ExternalLink size={13} />
                 </a>
               )}
+              {(incident.photoUrls??[]).slice(1).map((url,index)=><a key={url} className="evidence-link" href={url} target="_blank" rel="noreferrer">{tr("ui.disputePhotoNumber",index+2)}</a>)}
               {incident.status === "closed" && (
                 <div className="resolution">
                   <strong>
@@ -1255,7 +1260,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
                   <small>{tr("ui.thePartiesArrangeTheRefundDirectly")}</small>
                 </div>
               )}
-              {user.role === "arbiter" && incident.status === "open" && (
+              {hasSystemRole(user, "arbiter") && ![order.customerId,order.providerId,order.logisticianId].includes(user.id) && incident.status === "open" && (
                 <ResolveForm
                   incident={incident}
                   price={order.price}
@@ -1335,6 +1340,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
             </div>
             <div className="price-divider" />
             <h3>{tr("ui.contactDetails2")}</h3>
+            {order.workflowVersion===2 && !order.acceptedAt && <p className="muted small">{tr("ui.contactsAfterAcceptance")}</p>}
             <div className="contact-block">
               <span className="mini-avatar">{order.providerName[0]}</span>
               <div>
@@ -1351,7 +1357,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
                 <p>{order.customerContact}</p>
               </div>
             </div>
-            {owner &&
+            {owner && order.workflowVersion!==2 &&
               !incident &&
               !["resolved", "disputed"].includes(order.status) && (
                 <button

@@ -656,7 +656,8 @@ test("authors and operators can edit listings with photos, while other accounts 
     assert.equal(item.description, change.description);
     assert.equal(item.price, 35.5);
     assert.equal(item.city, "Будва");
-    assert.equal(item.publicContact.viber, "+38267123456");
+    assert.equal(item.publicContact, undefined);
+    assert.equal((await author.get(path)).body.item.publicContact.viber, "+38267123456");
     assert.equal(item.photos.length, 2);
     const [first, second] = item.photos;
     assert.equal(item.image, first);
@@ -754,7 +755,7 @@ test("listing conversations notify the author and only participants can read or 
   }
 });
 
-test("listing details publish only contacts explicitly shared by the author", async () => {
+test("listing contacts are shared only after acceptance and retain the author publication preferences", async () => {
   const f = fixture();
   try {
     const guest = request(f.app);
@@ -809,10 +810,7 @@ test("listing details publish only contacts explicitly shared by the author", as
     const inherited = await guest
       .get(`/api/listings/${privateListing.body.id}`)
       .expect(200);
-    assert.deepEqual(inherited.body.item.publicContact, {
-      telegram: savedProfile.telegram,
-      viber: savedProfile.viber,
-    });
+    assert.equal(inherited.body.item.publicContact, undefined);
 
     await provider
       .post("/api/listings")
@@ -829,10 +827,11 @@ test("listing details publish only contacts explicitly shared by the author", as
     const detail = await guest
       .get(`/api/listings/${published.body.id}`)
       .expect(200);
-    assert.deepEqual(detail.body.item.publicContact, {
-      telegram: "blizu_example",
-      viber: "+38267555010",
-    });
+    assert.equal(detail.body.item.publicContact,undefined);
+    const buyer=await login(f.app,"customer");
+    const booking=(await buyer.post(`/api/listings/${published.body.id}/book`).send({key:"private-contact-test-booking"}).expect(201)).body.id;
+    await provider.patch(`/api/deals/${booking}/status`).send({status:"ACCEPTED"}).expect(200);
+    assert.deepEqual((await buyer.get(`/api/listings/${published.body.id}`)).body.item.publicContact,{telegram:"blizu_example",viber:"+38267555010"});
     await provider
       .patch("/api/profile")
       .send({ ...savedProfile, showListingContacts: false })

@@ -14,14 +14,15 @@
     "build": "npm run check:i18n && npm run typecheck && vite build && tsc -p tsconfig.server.json",
     "check:i18n": "node scripts/check-i18n.mjs",
     "start": "node --env-file-if-exists=.env dist-server/server/index.js",
-    "test": "tsx --test server/app.test.ts server/operator.test.ts server/telegram.test.ts server/membership.test.ts server/core-schema.test.ts tests/ux.test.tsx",
-    "test:api": "tsx --test server/app.test.ts server/operator.test.ts server/telegram.test.ts server/membership.test.ts server/core-schema.test.ts",
+    "test": "tsx --test server/app.test.ts server/operator.test.ts server/telegram.test.ts server/membership.test.ts server/core-schema.test.ts server/admin-routes.test.ts server/commerce.test.ts server/telegram-notifications.test.ts tests/ux.test.tsx",
+    "test:api": "tsx --test server/app.test.ts server/operator.test.ts server/telegram.test.ts server/membership.test.ts server/core-schema.test.ts server/admin-routes.test.ts server/commerce.test.ts server/telegram-notifications.test.ts",
     "test:ux": "tsx --test tests/ux.test.tsx",
     "admin:create": "tsx --env-file-if-exists=.env server/admin.ts",
     "operator:create": "tsx --env-file-if-exists=.env server/operator-account.ts create",
     "operator:grant": "tsx --env-file-if-exists=.env server/operator-account.ts grant",
     "operator:revoke": "tsx --env-file-if-exists=.env server/operator-account.ts revoke",
-    "import:telegram": "tsx server/import-telegram.ts"
+    "import:telegram": "tsx server/import-telegram.ts",
+    "telegram:configure": "tsx --env-file-if-exists=.env server/telegram-webhook.ts"
   },
   "dependencies": {
     "@capacitor/core": "^8.6.3",

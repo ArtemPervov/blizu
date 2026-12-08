@@ -282,6 +282,7 @@ export function CreateModal({
   const [selectedCategory, setSelectedCategory] = useState(
     drafts[initialKind]?.category ?? preset?.category ?? "repair",
   );
+  const [slotType,setSlotType]=useState("standard");
   const qc = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
@@ -299,6 +300,16 @@ export function CreateModal({
             ...body,
             price: Number(f.get("price")),
             image: categoryImage[selectedCategory] ?? "home",
+            listingType:slotType,
+            ...(slotType==='advance_slot'?{
+              totalQuota:Number(f.get('totalQuota')),quotaUnit:String(f.get('quotaUnit')),
+              routeOrigin:String(f.get('routeOrigin')??'')||null,routeDestination:String(f.get('routeDestination')??'')||null,
+              minThresholdEur:f.get('minThresholdEur')?Number(f.get('minThresholdEur')):null,
+              maxCapEur:f.get('maxCapEur')?Number(f.get('maxCapEur')):null,
+              slotDeadlineAt:f.get('slotDeadlineAt')?new Date(String(f.get('slotDeadlineAt'))).toISOString():null,
+              slotExecutionAt:f.get('slotExecutionAt')?new Date(String(f.get('slotExecutionAt'))).toISOString():null,
+              prepaymentRequired:f.get('prepaymentRequired')==='on',
+            }:{}),
           }),
         });
       return api<{ id: string }>("/requests", {
@@ -436,6 +447,7 @@ export function CreateModal({
             }
           />
         </Field>
+        {kind === "request" && <Field label={tr("ui.optionalProductLink")}><input type="url" name="productUrl" pattern="https?://.*" maxLength={2000} defaultValue={draft.productUrl??""}/></Field>}
         {kind === "delivery" && (
           <>
             <Field label={tr("ui.productLink")}>
@@ -563,6 +575,17 @@ export function CreateModal({
             </Field>
           )}
         </div>
+        {kind === "listing" && <div className="form-stack commerce-panel">
+          <Field label={tr("ui.listingFormat")}><select value={slotType} onChange={event=>setSlotType(event.target.value)}><option value="standard">{tr("ui.standardListing")}</option><option value="advance_slot">{tr("ui.quotaSlot")}</option></select></Field>
+          {slotType==='advance_slot' && <>
+            <div className="form-row"><Field label={tr("ui.slotTotalQuota")}><input name="totalQuota" type="number" min="0.01" max="1000000" step="0.01" required/></Field>
+              <Field label={tr("ui.slotQuotaUnit")}><select key={selectedCategory} name="quotaUnit" defaultValue={selectedCategory==='group_buy'?'eur_share':'seats'}>{['seats','eur_share','kg','portions'].map(value=><option key={value} value={value}>{tr(`ui.quota${value}`)}</option>)}</select></Field></div>
+            <div className="form-row"><Field label={tr("ui.routeOrigin")}><input name="routeOrigin" maxLength={120} required={selectedCategory==='carpool'}/></Field><Field label={tr("ui.routeDestination")}><input name="routeDestination" maxLength={120} required={selectedCategory==='carpool'}/></Field></div>
+            <div className="form-row"><Field label={tr("ui.slotDeadline")}><input name="slotDeadlineAt" type="datetime-local" required/></Field><Field label={tr("ui.slotExecution")}><input name="slotExecutionAt" type="datetime-local" required/></Field></div>
+            {selectedCategory==='group_buy' && <div className="form-row"><Field label={tr("ui.groupMin")}><input name="minThresholdEur" type="number" min={0} max={140} step="0.01" required/></Field><Field label={tr("ui.groupCap")}><input name="maxCapEur" type="number" min="0.01" max={140} step="0.01" required/></Field></div>}
+            <label className="profile-publication"><input type="checkbox" name="prepaymentRequired"/><span>{tr("ui.slotPrepayment")}</span></label>
+          </>}
+        </div>}
         {kind === "listing" && (
           <details
             className="listing-contact-fields"

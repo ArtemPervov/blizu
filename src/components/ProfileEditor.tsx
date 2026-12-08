@@ -1,3 +1,4 @@
+import { TelegramNotifications } from "./CommerceControls";
 import { useUiText } from "../lib";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -63,6 +64,7 @@ export function ProfileEditor({ user }: { user: User }) {
         </div>
       </section>}
       <ConnectedSignIns />
+      <TelegramNotifications />
     </div>
   );
 }

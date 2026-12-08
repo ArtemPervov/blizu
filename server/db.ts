@@ -166,15 +166,18 @@ export class Store {
       throw error;
     }
   }
-  notify(userId: string, text: string, href: string) {
+  onNotification?: () => void;
+  notify(userId: string, text: string, href: string, topic: "request" | "update" = "update") {
     this.run(
-      "INSERT INTO notifications VALUES (?,?,?,?,0,?)",
+      "INSERT INTO notifications (id,userId,text,href,read,createdAt,topic) VALUES (?,?,?,?,0,?,?)",
       randomUUID(),
       userId,
       text,
       href,
       now(),
+      topic,
     );
+    this.onNotification?.();
   }
   event(orderId: string, status: string, note: string) {
     this.run(

@@ -1,3 +1,9 @@
+import { notifyProvidersForRequest } from "./marketplace-events.js";
+import { registerDealRoutes } from "./deal-routes.js";
+import { slotFields, slotInput, writeSlot } from "./listing-slots.js";
+import { expireGroupBuys } from "./deals.js";
+import { registerTelegramNotificationRoutes, type TelegramNotificationConfig } from "./telegram-notifications.js";
+import { registerAdminRoutes } from "./admin-routes.js";
 import { listingCategories, coreCategories, coreCategory } from "../shared/core-categories.js";
 import { charterVersion } from "../shared/membership.js";
 import { uiMessages } from "../shared/ui-messages.js";
@@ -72,7 +78,7 @@ const userSelect = `u.id,u.name,u.email,u.city,u.role,u.contact,u.rating,u.verif
 const listingsSelect = `SELECT l.*, u.name providerName,u.rating providerRating,u.verified providerVerified FROM listings l JOIN users u ON u.id=l.providerId`;
 const requestsSelect = `SELECT r.*,u.name customerName,(SELECT COUNT(*) FROM offers o WHERE o.requestId=r.id) offerCount FROM requests r JOIN users u ON u.id=r.customerId`;
 const offersSelect = `SELECT o.*,u.name providerName,u.rating providerRating FROM offers o JOIN users u ON u.id=o.providerId`;
-const ordersSelect = `SELECT o.*,c.name customerName,p.name providerName,c.contact customerContact,p.contact providerContact FROM orders o JOIN users c ON c.id=o.customerId JOIN users p ON p.id=o.providerId`;
+const ordersSelect = `SELECT o.*,c.name customerName,p.name providerName,CASE WHEN o.acceptedAt IS NOT NULL THEN c.contact ELSE '' END customerContact,CASE WHEN o.acceptedAt IS NOT NULL THEN p.contact ELSE '' END providerContact FROM orders o JOIN users c ON c.id=o.customerId JOIN users p ON p.id=o.providerId`;
 const incidentsSelect = `SELECT i.*,o.title,c.name customerName,p.name providerName FROM incidents i JOIN orders o ON o.id=i.orderId JOIN users c ON c.id=o.customerId JOIN users p ON p.id=o.providerId`;
 const category = z.enum(listingCategories);
 const city = z.enum(CITIES);
@@ -88,7 +94,7 @@ const cityList = z
   )
   .optional();
 const text = (min = 1, max = 3000) => z.string().trim().min(min).max(max);
-const money = z.number().finite().positive().max(1000000);
+const money = z.number().finite().positive().max(1000000).multipleOf(0.01);
 const telegramUsername = z
   .string()
   .trim()
@@ -166,6 +172,7 @@ export type AppOptions = {
   deliveryEnabled?: boolean;
   assistant?: AssistantConfig;
   membership?: MembershipConfig;
+  telegram?: TelegramNotificationConfig;
 };
 
 export async function passwordHash(password: string) {
@@ -383,7 +390,7 @@ export function createApp(options: AppOptions = {}) {
       JSON.stringify(evidence ? [`/api/incidents/${id}/evidence`] : []),
     );
     store.run(
-      "UPDATE orders SET status=?,updatedAt=?,closedAt=NULL WHERE id=?",
+      "UPDATE orders SET status=?,dealStatus='DISPUTED',updatedAt=?,closedAt=NULL WHERE id=?",
       "disputed",
       now(),
       order.id,
@@ -404,6 +411,7 @@ export function createApp(options: AppOptions = {}) {
     return id;
   }
   function checkStaleOrders() {
+    expireGroupBuys(store);
     const threshold = new Date(
       Date.now() - (options.staleHours ?? 72) * 3600000,
     ).toISOString();
@@ -769,12 +777,14 @@ export function createApp(options: AppOptions = {}) {
       (providerProfile.telegram || providerProfile.viber)
         ? { telegram: providerProfile.telegram, viber: providerProfile.viber }
         : undefined);
-    const showContacts = !membership || !!viewer;
+    const showContacts = !!viewer && (viewer.id===item.providerId || !!store.get(
+      "SELECT 1 FROM orders WHERE customerId=? AND providerId=? AND acceptedAt IS NOT NULL LIMIT 1",viewer.id,String(item.providerId)));
+
     res.json({
       item: attachListingSources(store, [
         {
           ...item,
-          ...(publicContact && (showContacts ? { publicContact } : { contactsRequireCharter: true })),
+          ...(publicContact && (showContacts ? { publicContact } : membership && !viewer ? { contactsRequireCharter: true } : { contactsRequireBooking: true })),
           ...(providerProfile?.bio && { providerBio: providerProfile.bio }),
           tags: JSON.parse(String(item.tags)),
           providerVerified: Boolean(item.providerVerified),
@@ -895,6 +905,7 @@ export function createApp(options: AppOptions = {}) {
       const input = listingFields
         .extend({
           price: money,
+          ...slotFields,
           image: z
             .enum([
               "repair",
@@ -924,6 +935,7 @@ export function createApp(options: AppOptions = {}) {
           `/images/${input.image}.jpg`,
           now(),
         );
+        writeSlot(store,id,slotInput.parse(input),input.category);
         if (input.telegram || input.viber) {
           store.run(
             "INSERT INTO listing_contacts (listingId,telegram,viber) VALUES (?,?,?)",
@@ -936,6 +948,22 @@ export function createApp(options: AppOptions = {}) {
       res.status(201).json({ id });
     },
   );
+  app.delete("/api/listings/:id",requireUser,(req:AuthRequest,res)=>{
+    const item=store.get<{providerId:string}>("SELECT providerId FROM listings WHERE id=?",String(req.params.id));
+    if(!item)throw new HttpError(404,uiMessages["ui.listingNotFound"]);
+    if(item.providerId!==req.user!.id && !hasSystemRole(req.user,"admin"))throw new HttpError(403,uiMessages["ui.youDonTHaveAccessToThis"]);
+    store.run("UPDATE listings SET status='archived' WHERE id=?",String(req.params.id));res.json({ok:true});
+  });
+  app.put("/api/listings/:id/slot",requireUser,requireActiveMember,(req:AuthRequest,res)=>{
+    const id=String(req.params.id);const input=slotInput.parse(req.body);
+    store.transaction(()=>{
+      const item=store.get<{providerId:string;category:string}>("SELECT providerId,category FROM listings WHERE id=?",id);
+      if(!item)throw new HttpError(404,uiMessages["ui.listingNotFound"]);
+      if(item.providerId!==req.user!.id && !hasSystemRole(req.user,"admin"))throw new HttpError(403,uiMessages["ui.youDonTHaveAccessToThis"]);
+      if(store.get("SELECT 1 FROM orders WHERE listingId=? AND bookedQuota=1 AND quotaReleased=0 LIMIT 1",id))throw new HttpError(409,uiMessages["ui.slotAlreadyBooked"]);
+      writeSlot(store,id,input,item.category);
+    });res.json({ok:true});
+  });
   app.get("/api/favorites", requireUser, (req: AuthRequest, res) =>
     res.json({
       ids: store
@@ -1073,20 +1101,26 @@ export function createApp(options: AppOptions = {}) {
         "open",
         now(),
       );
-      const providers = store.all<{ id: string }>(
-        `SELECT DISTINCT u.id FROM users u JOIN listings l ON l.providerId=u.id WHERE u.role IN ('customer','provider') AND u.id NOT LIKE 'source-%' AND l.coreCategory=? AND u.status='active' AND ${input.kind === "delivery" ? "u.canDeliver=1" : "u.canProvide=1"} AND (l.city=? OR ?=? OR ?=?) AND u.id<>? AND ${VISIBLE_LISTING_SQL}`,
-        input.kind === "delivery" ? "delivery" : coreCategory(input.category),
-        input.city,
-        input.city,
-        "Вся Черногория",
-        input.kind,
-        "delivery",
-        req.user!.id,
-      );
-      for (const p of providers)
-        store.notify(p.id, `Новая заявка: ${input.title}`, `/requests/${id}`);
+      notifyProvidersForRequest(store,id);
     });
     res.status(201).json({ id });
+  });
+  app.patch("/api/requests/:id",requireUser,requireActiveMember,(req:AuthRequest,res)=>{
+    const input=z.strictObject({title:text(5,120),description:text(15,5000),category,city,budget:z.number().min(0).max(1000000),productUrl:z.union([link,z.literal('')]).default('')}).parse(req.body);
+    store.transaction(()=>{
+      const item=store.get<{customerId:string;status:string}>("SELECT customerId,status FROM requests WHERE id=?",String(req.params.id));
+      if(!item)throw new HttpError(404,uiMessages["ui.requestNotFound"]);
+      if(item.customerId!==req.user!.id && !hasSystemRole(req.user,"admin"))throw new HttpError(403,uiMessages["ui.youDonTHaveAccessToThis"]);
+      if(item.status!=='open' || store.get("SELECT 1 FROM offers WHERE requestId=? LIMIT 1",String(req.params.id)))throw new HttpError(409,uiMessages["ui.requestHasOffers"]);
+      store.run("UPDATE requests SET title=?,description=?,category=?,city=?,budget=?,productUrl=? WHERE id=?",input.title,input.description,input.category,input.city,input.budget,input.productUrl,String(req.params.id));
+    });res.json({ok:true});
+  });
+  app.delete("/api/requests/:id",requireUser,(req:AuthRequest,res)=>{
+    const item=store.get<{customerId:string;status:string}>("SELECT customerId,status FROM requests WHERE id=?",String(req.params.id));
+    if(!item)throw new HttpError(404,uiMessages["ui.requestNotFound"]);
+    if(item.customerId!==req.user!.id && !hasSystemRole(req.user,"admin"))throw new HttpError(403,uiMessages["ui.youDonTHaveAccessToThis"]);
+    if(item.status==='assigned')throw new HttpError(409,uiMessages["ui.requestHasOffers"]);
+    store.run("UPDATE requests SET status='closed' WHERE id=?",String(req.params.id));res.json({ok:true});
   });
   app.get("/api/requests/:id", (req: AuthRequest, res) => {
     const viewer = marketAccount(req);
@@ -1256,6 +1290,7 @@ export function createApp(options: AppOptions = {}) {
   });
   app.get("/api/orders/:id", requireUser, (req: AuthRequest, res) => {
     const order = accessibleOrder(String(req.params.id), req.user!);
+    const incidentRow=store.get<Record<string,unknown>>(`${incidentsSelect} WHERE i.orderId=?`,order.id);
     res.json({
       order,
       events: store.all(
@@ -1267,7 +1302,7 @@ export function createApp(options: AppOptions = {}) {
         order.id,
       ),
       incident:
-        store.get(`${incidentsSelect} WHERE i.orderId=?`, order.id) ?? null,
+        incidentRow ? {...incidentRow,photoUrls:JSON.parse(String(incidentRow.photoUrls??"[]"))} : null,
     });
   });
   app.patch("/api/orders/:id/status", requireUser, (req: AuthRequest, res) => {
@@ -1278,6 +1313,7 @@ export function createApp(options: AppOptions = {}) {
       })
       .parse(req.body);
     const order = accessibleOrder(String(req.params.id), req.user!);
+    if (order.workflowVersion === 2) throw new HttpError(409,uiMessages["ui.useDealStateMachine"]);
     const provider = order.providerId === req.user!.id;
     const customer = order.customerId === req.user!.id;
     const allowed: Partial<Record<OrderStatus, OrderStatus[]>> =
@@ -1438,6 +1474,8 @@ export function createApp(options: AppOptions = {}) {
       );
       if (!incident) throw new HttpError(404, uiMessages["ui.incidentNotFound"]);
       const order = accessibleOrder(incident.orderId, req.user!);
+      if ([order.customerId, order.providerId, order.logisticianId].includes(req.user!.id))
+        throw new HttpError(403, uiMessages["ui.adminIndependentArbitration"]);
       if (incident.status !== "open")
         throw new HttpError(409, uiMessages["ui.disputeResolved"]);
       if (
@@ -1461,7 +1499,7 @@ export function createApp(options: AppOptions = {}) {
           incident.id,
         );
         store.run(
-          "UPDATE orders SET status='resolved',updatedAt=?,closedAt=? WHERE id=?",
+          "UPDATE orders SET status='resolved',dealStatus='CLOSED',updatedAt=?,closedAt=? WHERE id=?",
           closedAt,
           closedAt,
           order.id,
@@ -1508,6 +1546,9 @@ export function createApp(options: AppOptions = {}) {
     res.json({ ok: true });
   });
   registerOperatorRoutes(app, store, requireUser);
+  registerDealRoutes(app,store,requireUser,uploadDir);
+  registerTelegramNotificationRoutes(app,store,requireUser,options.telegram);
+  registerAdminRoutes(app, store, requireUser);
   app.use("/api", (_req, _res, next) =>
     next(new HttpError(404, uiMessages["ui.routeNotFound"])),
   );

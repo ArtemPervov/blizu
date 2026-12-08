@@ -1,3 +1,5 @@
+import { telegramNotificationConfig, startTelegramDelivery } from "./telegram-notifications.js";
+import { bootstrapAdministrator } from "./system-roles.js";
 import { createApp, passwordHash } from "./app.js";
 import { now } from "./db.js";
 import { randomUUID } from "node:crypto";
@@ -14,6 +16,7 @@ if (production && !process.env.APP_ORIGIN)
 if (production && !process.env.APP_ORIGIN?.startsWith("https://"))
   throw new Error("APP_ORIGIN must use HTTPS in production.");
 const assistant = assistantConfig(process.env);
+const telegram = telegramNotificationConfig(process.env);
 const { app, store, checkStaleOrders } = createApp({
   production,
   demo:
@@ -25,12 +28,13 @@ const { app, store, checkStaleOrders } = createApp({
   staleHours,
   deliveryEnabled: process.env.ENABLE_DELIVERY === "true",
   assistant,
+  telegram,
   membership: membershipConfig(process.env),
 });
 if (
   process.env.ADMIN_EMAIL &&
   process.env.ADMIN_PASSWORD &&
-  !store.get("SELECT id FROM users WHERE email=?", process.env.ADMIN_EMAIL)
+  !store.get("SELECT id FROM users WHERE email=?", process.env.ADMIN_EMAIL.toLowerCase())
 ) {
   if (process.env.ADMIN_PASSWORD.length < 12)
     throw new Error("ADMIN_PASSWORD must have at least 12 characters.");
@@ -48,7 +52,7 @@ if (
 }
 if (process.env.ADMIN_EMAIL) {
   const admin = store.get<{ id: string }>("SELECT id FROM users WHERE email=?", process.env.ADMIN_EMAIL.toLowerCase());
-  if (admin) store.run("INSERT OR IGNORE INTO user_system_roles (userId,role) VALUES (?,'admin')", admin.id);
+  if (admin) bootstrapAdministrator(store, admin.id);
 }
 await provisionOperator(store, process.env.OPERATOR_EMAIL, process.env.OPERATOR_PASSWORD);
 const server = app.listen(Number(process.env.PORT ?? 3001), "0.0.0.0", () => {
@@ -59,6 +63,7 @@ const server = app.listen(Number(process.env.PORT ?? 3001), "0.0.0.0", () => {
     });
   }
 });
+const stopTelegram = startTelegramDelivery(store,telegram);
 checkStaleOrders();
 const timer = setInterval(() => {
   try {
@@ -70,6 +75,7 @@ const timer = setInterval(() => {
 timer.unref();
 const shutdown = () => {
   clearInterval(timer);
+  stopTelegram();
   server.close(() => {
     store.close();
     process.exit(0);

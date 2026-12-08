@@ -82,6 +82,7 @@ export type OperatorPageResult<T> = {
   pageSize: number;
 };
 export const AUDIT_ACTIONS: Record<string, string> = {
+  "user.roles": "Системные роли изменены",
   "user.resume": "Возобновление участия",
   "deal.no_show": "Подтверждена неявка",
   "user.block": "Аккаунт заблокирован",

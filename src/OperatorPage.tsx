@@ -125,6 +125,7 @@ const booleanLabel = (value: unknown) =>
       : "ui.no"
     : (valueLabels[String(value)] ?? String(value));
 const stateLabel: Record<string, string> = {
+  systemRoles: "ui.adminSystemRoles",
   blocked: "ui.block2",
   verified: "ui.verificationMark",
   hidden: "ui.hiddenStatus",
@@ -139,7 +140,7 @@ function Snapshot({ value }: { value: Record<string, unknown> }) {
       {Object.entries(value)
         .map(
           ([key, value]) =>
-            `${tr(stateLabel[key] || key)}: ${tr(booleanLabel(value))}`,
+            `${tr(stateLabel[key] || key)}: ${Array.isArray(value) ? value.length ? value.map(role => tr(role === "admin" ? "ui.adminRole" : "ui.arbitrator")).join(", ") : tr("ui.adminNoSystemRoles") : tr(booleanLabel(value))}`,
         )
         .join(" · ")}
     </span>

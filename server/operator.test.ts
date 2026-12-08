@@ -35,6 +35,7 @@ async function login(app: ReturnType<typeof createApp>["app"], role: string) {
 test("no-shows are independently reviewed, idempotent and suspend new activity after two distinct deals", async () => {
   const f = fixture();
   try {
+    f.store.run("INSERT INTO user_system_roles (userId,role) VALUES ('demo-operator','arbiter')");
     const op = await login(f.app, "operator");
     const provider = await login(f.app, "provider");
     const customer = await login(f.app, "customer");

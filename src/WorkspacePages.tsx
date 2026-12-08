@@ -1,3 +1,4 @@
+import { hasSystemRole } from "../shared/types";
 import { useUiText } from "./lib";
 import { UserAvatar } from "./components/UserAvatar";
 import { useState, type ReactNode } from "react";
@@ -57,13 +58,8 @@ function useWorkspace(user?: User | null) {
   });
 }
 const active = (order: Order) =>
-  !["completed", "resolved"].includes(order.status);
+  order.workflowVersion===2 ? !["CLOSED","CANCELLED"].includes(order.dealStatus??"") : !["completed", "resolved"].includes(order.status);
 const newest = (a: Order, b: Order) => b.createdAt.localeCompare(a.createdAt);
-const roleNames = {
-  customer: "ui.blizuMember",
-  provider: "ui.blizuMember",
-  arbiter: "ui.arbitrator",
-};
 
 function AccountRequired({ onLogin }: { onLogin: () => void }) {
   const tr = useUiText();
@@ -107,7 +103,7 @@ export function WorkspaceFrame({
             </span>
             <strong>{user.name}</strong>
             <span className="profile-role">
-              {tr(roleNames[user.role])}
+              {tr(hasSystemRole(user, "admin") ? "ui.adminRole" : hasSystemRole(user, "arbiter") ? "ui.arbitrator" : "ui.blizuMember")}
               {user.isOperator && tr("ui.operator2")}
               {user.verified && (
                 <BadgeCheck size={15} aria-label={tr("ui.verifiedProfile")} />
@@ -140,6 +136,7 @@ export function WorkspaceFrame({
               {tr("ui.messages")}
               <ArrowUpRight size={14} />
             </NavLink>
+            {hasSystemRole(user, "admin") && <NavLink to="/admin"><ShieldCheck size={18}/>{tr("ui.adminPageTitle")}<ArrowUpRight size={14}/></NavLink>}
             {user.isOperator && (
               <NavLink to="/operator">
                 <ShieldCheck size={18} />
@@ -179,7 +176,7 @@ function OrderRow({ order, user }: { order: Order; user: User }) {
   const { language } = useI18n();
   const action = getOrderAction(order, user.id);
   const person =
-    user.role === "arbiter"
+    hasSystemRole(user, "arbiter")
       ? `${order.customerName} · ${order.providerName}`
       : order.customerId === user.id
         ? order.providerName
@@ -271,7 +268,7 @@ function WorkspaceAttention({
         description: item.title,
         icon: MessageCircle,
       })),
-    ...(user.role === "arbiter"
+    ...(hasSystemRole(user, "arbiter")
       ? data.incidents
           .filter((item) => item.status === "open")
           .map((item) => ({
@@ -342,7 +339,7 @@ export function DashboardPage({
     "overview",
     "requests",
     "listings",
-    ...(user?.role === "arbiter" ? ["incidents"] : []),
+    ...(hasSystemRole(user ?? undefined, "arbiter") ? ["incidents"] : []),
   ];
   const tab = available.includes(params.get("tab") || "")
     ? params.get("tab")!
@@ -363,7 +360,7 @@ export function DashboardPage({
       label: tr("ui.myListings"),
       count: data?.listings.length,
     },
-    ...(user.role === "arbiter"
+    ...(hasSystemRole(user, "arbiter")
       ? [
           {
             id: "incidents",
@@ -381,7 +378,7 @@ export function DashboardPage({
             {tr("ui.yourWorkspace")}
           </span>
           <h1>
-            {user.role === "arbiter" ? (
+            {hasSystemRole(user, "arbiter") ? (
               tr("ui.resolveDisputes")
             ) : (
               <>
@@ -390,7 +387,7 @@ export function DashboardPage({
             )}
           </h1>
           <p>
-            {user.role === "arbiter"
+            {hasSystemRole(user, "arbiter")
               ? tr("ui.orderHistoryAndDisputesNeedingADecision")
               : tr("ui.keepTrackOfYourRequestsOrdersAnd")}
           </p>
@@ -475,24 +472,24 @@ export function DashboardPage({
             </button>
             <Link
               to={
-                user.role === "arbiter"
+                hasSystemRole(user, "arbiter")
                   ? "/dashboard?tab=incidents"
                   : "/orders?phase=completed"
               }
             >
               <span>
-                {user.role === "arbiter" ? (
+                {hasSystemRole(user, "arbiter") ? (
                   <CircleAlert size={17} />
                 ) : (
                   <Check size={17} />
                 )}
-                {user.role === "arbiter"
+                {hasSystemRole(user, "arbiter")
                   ? tr("ui.openDisputes")
                   : tr("ui.completedOrders")}
                 <ArrowUpRight size={15} />
               </span>
               <strong>
-                {(user.role === "arbiter"
+                {(hasSystemRole(user, "arbiter")
                   ? data.incidents.filter((i) => i.status === "open").length
                   : data.orders.filter((o) => !active(o)).length
                 )
@@ -500,7 +497,7 @@ export function DashboardPage({
                   .padStart(2, "0")}
               </strong>
               <small>
-                {user.role === "arbiter"
+                {hasSystemRole(user, "arbiter")
                   ? tr("ui.needYourDecision")
                   : tr("ui.viewOrderHistory")}
               </small>

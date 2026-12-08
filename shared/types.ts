@@ -74,7 +74,7 @@ export const CATEGORIES = [
 ] as const;
 export type Role = "customer" | "provider" | "arbiter";
 export const isMarketplaceUser = (role?: Role) =>
-  role === "customer" || role === "provider";
+  role === "customer" || role === "provider" || role === "arbiter";
 export type User = {
   id: string;
   name: string;
@@ -131,6 +131,11 @@ export type Listing = {
   source?: ListingSource;
   publicContact?: { telegram: string; viber: string };
   contactsRequireCharter?: boolean;
+  listingType?: "standard" | "advance_slot";
+  availableQuota?: number | null;
+  quotaUnit?: string | null;
+  routeOrigin?: string | null;
+  routeDestination?: string | null;
 };
 export type ListingSource = {
   kind: "telegram";
@@ -174,6 +179,10 @@ export type Offer = {
   createdAt: string;
 };
 export type OrderStatus =
+  | "pending"
+  | "delivered"
+  | "closed"
+  | "cancelled"
   | "confirmed"
   | "in_progress"
   | "in_transit"
@@ -182,6 +191,7 @@ export type OrderStatus =
   | "disputed"
   | "resolved";
 export const STATUS_LABELS: Record<OrderStatus, string> = {
+  pending: "Ожидает подтверждения", delivered: "Передано покупателю", closed: "Закрыт", cancelled: "Отменён",
   confirmed: "Условия согласованы",
   in_progress: "В работе",
   in_transit: "В пути",
@@ -205,7 +215,13 @@ export type Order = {
   providerContact: string;
   updatedAt: string;
   createdAt: string;
+  workflowVersion?: number;
+  dealStatus?: import("./deals.js").DealState;
+  logisticsStatus?: string | null;
+  acceptedAt?: string | null;
+  quantity?: number;
   requestId: string | null;
+  logisticianId?: string | null;
 };
 export type OrderEvent = {
   id: string;
@@ -228,6 +244,7 @@ export type Incident = {
   title: string;
   description: string;
   evidence: string;
+  photoUrls?: string[];
   status: "open" | "closed";
   resolution: string;
   decision: string;

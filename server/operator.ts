@@ -1,3 +1,4 @@
+import { hasSystemRole } from "../shared/types.js";
 import { uiMessages } from "../shared/ui-messages.js";
 import { Router, type Express, type RequestHandler } from "express";
 import { rateLimit } from "express-rate-limit";
@@ -214,6 +215,7 @@ export function registerOperatorRoutes(
     res.json({ ok: true });
   });
   router.post("/deals/:id/no-shows", (req: AuthRequest, res) => {
+    if(!hasSystemRole(req.user,"arbiter"))throw new HttpError(403,uiMessages["ui.independentArbiterRequired"]);
     const input = z.strictObject({ userId: z.string().min(1).max(100), reason }).parse(req.body);
     const dealId = String(req.params.id);
     const result = store.transaction(() => {

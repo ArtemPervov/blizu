@@ -207,7 +207,8 @@ test("member authentication keeps guests read-only until consent, and denies blo
   assert.equal(registration.body.user.id, pending.id);
   assert.equal(registration.body.user.charterPending, undefined);
   assert.equal(registration.body.user.avatarUrl, pending.avatarUrl);
-  assert.equal((await visitor.get(listingPath).expect(200)).body.item.publicContact.telegram, "provider_sample");
+  assert.equal((await visitor.get(listingPath).expect(200)).body.item.publicContact, undefined);
+  assert.equal((await visitor.get(listingPath).expect(200)).body.item.contactsRequireBooking, true);
   await visitor.post("/api/auth/charter").send({ ...charter, name: "Другой текст" }).expect(200);
   assert.equal(store.get<{ name: string }>("SELECT name FROM users WHERE id=?", pending.id)!.name, charter.name);
   assert.ok(store.get("SELECT acceptedAt FROM charter_acceptances WHERE userId=? AND version=?", pending.id, charterVersion));
