@@ -1,0 +1,5 @@
+# Адрес берётся из SITE_ADDRESS в .env; сертификат Caddy получает сам.
+{$SITE_ADDRESS} {
+	encode gzip
+	reverse_proxy blizu-web:8080
+}

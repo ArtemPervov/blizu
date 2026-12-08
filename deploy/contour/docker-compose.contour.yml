@@ -1,0 +1,31 @@
+# Свой тестовый контур blizu (например, на 89.125.58.64).
+# Добавляет к основному docker-compose.yml Caddy: он принимает HTTPS на 80/443,
+# сам получает сертификат Let's Encrypt и передаёт запросы контейнеру web.
+# Запуск из корня репозитория:
+#   docker compose -f docker-compose.yml -f deploy/contour/docker-compose.contour.yml up -d --build
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - web
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?Set the contour host name, e.g. 89-125-58-64.sslip.io}
+    volumes:
+      - ./deploy/contour/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - proxy
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  caddy_data:
+  caddy_config:
