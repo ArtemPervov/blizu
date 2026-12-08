@@ -6,11 +6,12 @@ import { api, json, useAuth, useI18n, useUiText } from "../lib";
 import { cityName } from "../market-copy";
 import { Field, FormError, Modal } from "./ui";
 import { UserAvatar } from "./UserAvatar";
+import { isTelegramMiniApp, openMiniAppSignIn } from "../telegram-runtime";
 
 const providerName: Record<SignInProvider, string> = { telegram: "Telegram", google: "Google" };
 
 function useProviderRedirect(intent: "sign-in" | "link") {
-  return useMutation({
+  const { mutate, isPending, error } = useMutation({
     mutationFn: async (provider: SignInProvider) => {
       const { url } = await api<{ url: string }>(`/auth/oauth/${provider}/start`, {
         method: "POST",
@@ -19,22 +20,52 @@ function useProviderRedirect(intent: "sign-in" | "link") {
       window.location.assign(url);
     },
   });
+  return {
+    isPending,
+    error,
+    start(provider: SignInProvider) {
+      if (provider === "telegram" && isTelegramMiniApp()) openMiniAppSignIn();
+      else mutate(provider);
+    },
+  };
 }
 
-export function ProviderSignIn({ providers, disabled }: { providers: SignInProvider[]; disabled: boolean }) {
+export function ProviderSignIn({ providers, disabled, intent = "sign-in" }: {
+  providers: SignInProvider[];
+  disabled: boolean;
+  intent?: "sign-in" | "link";
+}) {
   const tr = useUiText();
-  const redirect = useProviderRedirect("sign-in");
+  const redirect = useProviderRedirect(intent);
   return (
     <div className="membership-providers">
       {providers.map((provider, index) => (
         <button key={provider} type="button" className={`button ${index === 0 ? "primary" : "secondary"} full`} disabled={disabled || redirect.isPending}
-          onClick={() => redirect.mutate(provider)}>
+          onClick={() => redirect.start(provider)}>
           {provider === "telegram" && <Send size={17} aria-hidden="true" />}
-          {tr("ui.signInWithProvider", providerName[provider])} <ArrowRight size={17} aria-hidden="true" />
+          {tr(intent === "link" ? "ui.connectSignInProvider" : "ui.signInWithProvider", providerName[provider])}
+          <ArrowRight size={17} aria-hidden="true" />
         </button>
       ))}
       <FormError message={redirect.error?.message} />
     </div>
+  );
+}
+
+export function MiniAppSignInModal({ external, onClose }: { external: boolean; onClose: () => void }) {
+  const tr = useUiText();
+  const { user, pendingUser, membership } = useAuth();
+  const canLink = !!membership?.providers.includes("telegram");
+  const loggedIn = !!(user || pendingUser);
+  return (
+    <Modal title={tr("ui.miniAppTitle")} className="membership-modal" onClose={onClose}>
+      <p className="modal-description">{tr(external
+        ? (canLink ? "ui.miniAppConfirmOnWebsite" : "ui.miniAppDisabled")
+        : "ui.miniAppConnectAccount")}</p>
+      {external
+        ? canLink && <ProviderSignIn providers={["telegram"]} disabled={false} intent={loggedIn ? "link" : "sign-in"} />
+        : <button type="button" className="button primary full" onClick={openMiniAppSignIn}>{tr("ui.miniAppOpenWebsite")}</button>}
+    </Modal>
   );
 }
 
@@ -156,7 +187,7 @@ export function ConnectedSignIns() {
         {linked.data && membership.providers.map((provider) => linked.data.providers.includes(provider)
           ? <p key={provider}>{tr("ui.providerConnected", providerName[provider])}</p>
           : <button key={provider} type="button" className="button secondary" disabled={redirect.isPending}
-              onClick={() => redirect.mutate(provider)}>{tr("ui.connectSignInProvider", providerName[provider])}</button>)}
+              onClick={() => redirect.start(provider)}>{tr("ui.connectSignInProvider", providerName[provider])}</button>)}
         <FormError message={linked.error?.message ?? redirect.error?.message} />
       </div>
     </section>

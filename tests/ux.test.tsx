@@ -190,6 +190,47 @@ test("the Mini App entry opens the catalogue in a normal browser", async () => {
   await cards();
 });
 
+test("the Mini App sign-in button hands off to the browser through Telegram", async () => {
+  const opened: string[] = [];
+  Object.defineProperty(window, "Telegram", {
+    configurable: true,
+    value: { WebApp: { initData: "fixture", openLink: (url: string) => opened.push(url) } },
+  });
+  try {
+    mount();
+    fireEvent.click(await header().findByRole("button", { name: "Войти", exact: true }));
+    const dialog = within(screen.getByRole("dialog", { name: "Blizu в Telegram" }));
+    assert.equal(dialog.queryByRole("button", { name: "Войти через Telegram" }), null);
+    fireEvent.click(dialog.getByRole("button", { name: "Продолжить в браузере" }));
+    assert.deepEqual(opened, ["http://blizu.test/?auth=mini-app-link"]);
+  } finally {
+    Reflect.deleteProperty(window, "Telegram");
+  }
+});
+
+for (const signedIn of [false, true]) {
+  test(`the Mini App browser handoff requests ${signedIn ? "linking" : "sign-in"}`, async () => {
+    if (signedIn) await agent.post("/api/auth/demo").set("Origin", "http://blizu.test").send({ role: "customer" }).expect(200);
+    const baseFetch = globalThis.fetch;
+    const intents: string[] = [];
+    globalThis.fetch = async (input, init) => {
+      if (input === "/api/auth/me") {
+        const account = await (await baseFetch(input, init)).json();
+        return Response.json({ ...account, membership: { providers: ["telegram"], miniApp: true, charterVersion: "pilot-1" } });
+      }
+      if (input === "/api/auth/oauth/telegram/start") {
+        intents.push(JSON.parse(String(init?.body)).intent);
+        return Response.json({ error: "Test response" }, { status: 400 });
+      }
+      return baseFetch(input, init);
+    };
+    mount("/?auth=mini-app-link");
+    const dialog = within(await screen.findByRole("dialog", { name: "Blizu в Telegram" }));
+    fireEvent.click(dialog.getByRole("button", { name: signedIn ? "Подключить Telegram" : "Войти через Telegram" }));
+    await waitFor(() => assert.deepEqual(intents, [signedIn ? "link" : "sign-in"]));
+  });
+}
+
 test("the guest assistant streams a reply without leaving the current page", async () => {
   const baseFetch = globalThis.fetch;
   let chatStream!: ReadableStreamDefaultController<Uint8Array>;

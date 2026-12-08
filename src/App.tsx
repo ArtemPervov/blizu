@@ -56,10 +56,11 @@ import {
 import { OrderHelpPage, PublicProviderPage } from "./PublicPages";
 import { ConversationsPage } from "./ConversationPages";
 import { LanguagePicker, ThemeToggle } from "./components/AppearanceControls";
-import { AuthOutcomeModal, CharterModal } from "./components/Membership";
+import { AuthOutcomeModal, CharterModal, MiniAppSignInModal } from "./components/Membership";
 import { UserAvatar } from "./components/UserAvatar";
 import { DiscoverPage } from "./DiscoverPage";
 import { TelegramMiniApp, TelegramNavigation } from "./TelegramMiniApp";
+import { isTelegramMiniApp } from "./telegram-runtime";
 import { CompareTray } from "./components/CompareTray";
 import { useMarket } from "./market-state";
 import { BrandSpark } from "./components/BrandIllustration";
@@ -611,12 +612,16 @@ export default function App() {
       </footer>
       {authResult === "blocked" || authResult === "failed" || authResult === "linked" || authResult === "already-linked"
         ? <AuthOutcomeModal result={authResult} onClose={closeAuth} />
-        : (authOpen || authResult === "link-existing" || (authResult === "charter" && pendingUser)) && (
-          pendingUser && membership
-            ? <CharterModal onClose={closeAuth} onSuccess={finishAuth} />
-            : <AuthModal demo={!!meta?.demo} linkExisting={authResult === "link-existing"}
-                onClose={closeAuth} onSuccess={finishAuth} />
-        )}
+        : authResult === "mini-app-link"
+          ? <MiniAppSignInModal external={!isTelegramMiniApp()} onClose={closeAuth} />
+          : (authOpen || authResult === "link-existing" || (authResult === "charter" && pendingUser)) && (
+            pendingUser && membership
+              ? <CharterModal onClose={closeAuth} onSuccess={finishAuth} />
+              : isTelegramMiniApp()
+                ? <MiniAppSignInModal external={false} onClose={closeAuth} />
+                : <AuthModal demo={!!meta?.demo} linkExisting={authResult === "link-existing"}
+                    onClose={closeAuth} onSuccess={finishAuth} />
+          )}
       {report && user && (
         <ReportModal {...report} onClose={() => setReport(null)} />
       )}

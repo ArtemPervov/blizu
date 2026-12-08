@@ -42,7 +42,7 @@ function fixture(t: { after: (callback: () => void) => void }, miniApp?: Telegra
       if (!code) throw new Error("Missing code");
       return {
         issuer: "https://oidc.test",
-        subject: code,
+        subject: code === "mini-app-member-legacy" ? "mini-app-member" : code,
         name: "Тестовый участник",
         telegramId: code === "mini-app-member" ? "123456789" : undefined,
         avatarUrl,
@@ -89,8 +89,12 @@ test("Telegram Mini App verifies launch data and resumes the same Blizu account"
   assert.equal(unlinked.body.code, "MINI_APP_LINK_REQUIRED");
   const web = request.agent(app);
   const state = await begin(web);
-  await web.get(callback("telegram", state, "mini-app-member")).expect(303).expect("Location", "/?auth=charter");
+  await web.get(callback("telegram", state, "mini-app-member-legacy")).expect(303).expect("Location", "/?auth=charter");
   const webUser = (await web.post("/api/auth/charter").send(charter).expect(200)).body.user;
+  await request(app).post(endpoint).send({ initData }).expect(409);
+  const linkState = await begin(web, "telegram", "link");
+  await web.get(callback("telegram", linkState, "mini-app-member"))
+    .expect(303).expect("Location", "/dashboard/profile?auth=linked");
   const mini = request.agent(app);
   const signedIn = await mini.post(endpoint).send({ initData }).expect(200);
   assert.equal(signedIn.body.user.id, webUser.id);

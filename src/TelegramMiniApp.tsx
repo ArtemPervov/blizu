@@ -3,27 +3,15 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import type { User } from "../shared/types";
 import { Empty, Loading } from "./components/ui";
 import { ApiError, useAuth, useUiText } from "./lib";
+import { isTelegramMiniApp, openMiniAppSignIn, telegramWebApp } from "./telegram-runtime";
 
-type TelegramWebApp = {
-  initData: string;
-  ready(): void;
-  expand(): void;
-  openLink(url: string): void;
-  BackButton?: {
-    onClick(handler: () => void): void;
-    offClick(handler: () => void): void;
-    show(): void;
-    hide(): void;
-  };
-};
-const webApp = () => (window as Window & { Telegram?: { WebApp?: TelegramWebApp } }).Telegram?.WebApp;
-let sdk: Promise<TelegramWebApp | undefined> | undefined;
+let sdk: Promise<ReturnType<typeof telegramWebApp>> | undefined;
 
 function loadTelegram() {
-  if (webApp()) return Promise.resolve(webApp());
+  if (telegramWebApp()) return Promise.resolve(telegramWebApp());
   sdk ??= new Promise((resolve) => {
     const script = document.createElement("script");
-    const finish = () => { window.clearTimeout(timeout); resolve(webApp()); };
+    const finish = () => { window.clearTimeout(timeout); resolve(telegramWebApp()); };
     const timeout = window.setTimeout(finish, 8000);
     script.src = "https://telegram.org/js/telegram-web-app.js";
     script.referrerPolicy = "no-referrer";
@@ -38,7 +26,7 @@ export function TelegramNavigation() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   useEffect(() => {
-    const telegram = webApp();
+    const telegram = telegramWebApp();
     const back = telegram?.initData && telegram.BackButton;
     if (!back || pathname === "/mini-app") return;
     const goBack = () => window.history.state?.idx > 0 ? navigate(-1) : navigate("/", { replace: true });
@@ -58,7 +46,7 @@ export function TelegramMiniApp() {
   const navigate = useNavigate();
   const flight = useRef<Promise<User | undefined> | undefined>(undefined);
   const [problem, setProblem] = useState<{ code?: string; reason?: string }>();
-  const fromTelegram = !!webApp()?.initData || new URLSearchParams(window.location.hash.slice(1)).has("tgWebAppData");
+  const fromTelegram = isTelegramMiniApp();
 
   useEffect(() => {
     if (!fromTelegram || loading || !membership?.miniApp) return;
@@ -87,12 +75,7 @@ export function TelegramMiniApp() {
     <div className="page-shell">
       <Empty title={tr(blocked ? "ui.accessDenied" : "ui.miniAppTitle")}
         description={blocked ? (problem.reason || tr("ui.blockedMembership")) : tr(prompt)}>
-        {needsLink && <button className="button primary" onClick={() => {
-          const site = new URL("/", window.location.origin).href;
-          const telegram = webApp();
-          if (telegram) telegram.openLink(site);
-          else window.location.assign(site);
-        }}>{tr("ui.miniAppOpenWebsite")}</button>}
+        {needsLink && <button className="button primary" onClick={openMiniAppSignIn}>{tr("ui.miniAppOpenWebsite")}</button>}
         <Link className="button secondary" to="/" replace>{tr("ui.miniAppBrowse")}</Link>
       </Empty>
     </div>
