@@ -39,17 +39,38 @@ const authorities = {
   },
 };
 
+export function oidcFailureReason(error: unknown): string {
+  if (error instanceof oidc.ResponseBodyError)
+    return ["invalid_client", "invalid_grant", "invalid_request", "unauthorized_client"].includes(error.error)
+      ? error.error
+      : "token_endpoint_rejected";
+  if (error instanceof oidc.AuthorizationResponseError) return "provider_authorization_rejected";
+  if (error instanceof TypeError && error.message === "fetch failed") return "provider_connection_failed";
+  if (error instanceof oidc.ClientError) {
+    const details = error.cause instanceof Error ? error.cause.cause : null;
+    if (details && typeof details === "object" && "claim" in details && details.claim === "nonce")
+      return "id_token_nonce_invalid";
+    if (error.code && /^OAUTH_[A-Z_]{1,60}$/.test(error.code)) return error.code;
+  }
+  return "provider_verification_failed";
+}
+
 export function createOidcProvider(
   provider: SignInProvider,
   id: string,
   secret: string,
   transport?: oidc.CustomFetch,
 ): OidcProvider {
+  const telegramAuth: oidc.ClientAuth = (_server, client, body, headers) => {
+    // Telegram's token exchange includes client_id in the form as well as HTTP Basic.
+    body.set("client_id", client.client_id);
+    headers.set("authorization", `Basic ${Buffer.from(`${client.client_id}:${secret}`).toString("base64")}`);
+  };
   const config = new oidc.Configuration(
     authorities[provider],
     id,
     { id_token_signed_response_alg: "RS256" },
-    provider === "telegram" ? oidc.ClientSecretBasic(secret) : oidc.ClientSecretPost(secret),
+    provider === "telegram" ? telegramAuth : oidc.ClientSecretPost(secret),
   );
   config.timeout = 12;
   if (transport) config[oidc.customFetch] = transport;

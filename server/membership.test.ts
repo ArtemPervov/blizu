@@ -8,7 +8,7 @@ import request from "supertest";
 import { charterVersion } from "../shared/membership.js";
 import { createApp } from "./app.js";
 import { now, Store } from "./db.js";
-import { createOidcProvider, type OidcProvider } from "./oidc.js";
+import { createOidcProvider, oidcFailureReason, type OidcProvider } from "./oidc.js";
 
 const origin = "https://blizu.test";
 const charter = {
@@ -65,7 +65,7 @@ async function begin(
 const callback = (provider: string, state: string, code: string) =>
   `/api/auth/oauth/${provider}/callback?${new URLSearchParams({ state, code })}`;
 
-test("the Telegram OIDC adapter verifies signatures, nonce and PKCE on the server", async () => {
+test("the Telegram OIDC adapter sends the documented token request and verifies the returned identity", async () => {
   const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const otherSigner = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const claims = {
@@ -83,13 +83,21 @@ test("the Telegram OIDC adapter verifies signatures, nonce and PKCE on the serve
     callback: new URL(`${origin}/api/auth/oauth/telegram/callback?state=browser-state&code=sample`),
   };
   let signer = keys.privateKey;
-  const adapter = createOidcProvider("telegram", "12345", "test-secret", async (input, init) => {
+  let tokenRejected = false;
+  const secret = "test-secret+example";
+  const adapter = createOidcProvider("telegram", "12345", secret, async (input, init) => {
     if (String(input).endsWith("/jwks.json"))
       return Response.json({ keys: [{ ...keys.publicKey.export({ format: "jwk" }), kid: "key", alg: "RS256" }] });
     assert.equal(String(input), "https://oauth.telegram.org/token");
     const form = new URLSearchParams(String(init?.body));
+    assert.equal(form.get("client_id"), "12345");
+    assert.equal(form.get("grant_type"), "authorization_code");
+    assert.equal(form.get("code"), "sample");
+    assert.equal(new Headers(init?.headers).get("authorization"), `Basic ${Buffer.from(`12345:${secret}`).toString("base64")}`);
     assert.equal(form.get("code_verifier"), flow.verifier);
     assert.equal(form.get("redirect_uri"), `${origin}/api/auth/oauth/telegram/callback`);
+    if (tokenRejected)
+      return Response.json({ error: "invalid_client", error_description: secret }, { status: 400 });
     const head = Buffer.from(JSON.stringify({ alg: "RS256", kid: "key" })).toString("base64url");
     const body = Buffer.from(JSON.stringify(claims)).toString("base64url");
     const signature = sign("RSA-SHA256", Buffer.from(`${head}.${body}`), signer).toString("base64url");
@@ -100,7 +108,11 @@ test("the Telegram OIDC adapter verifies signatures, nonce and PKCE on the serve
   assert.equal(url.searchParams.get("code_challenge_method"), "S256");
   assert.notEqual(url.searchParams.get("code_challenge"), flow.verifier);
   assert.equal((await adapter.verify(flow)).subject, claims.sub);
-  await assert.rejects(() => adapter.verify({ ...flow, nonce: "different" }));
+  await assert.rejects(() => adapter.verify({ ...flow, nonce: "different" }),
+    (error) => oidcFailureReason(error) === "id_token_nonce_invalid");
+  tokenRejected = true;
+  await assert.rejects(() => adapter.verify(flow), (error) => oidcFailureReason(error) === "invalid_client");
+  tokenRejected = false;
   signer = otherSigner.privateKey;
   await assert.rejects(() => adapter.verify(flow));
 });

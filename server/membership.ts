@@ -14,7 +14,7 @@ import type { AuthRequest } from "./app.js";
 import { now, type Store } from "./db.js";
 import { HttpError } from "./errors.js";
 import { isBlocked } from "./moderation.js";
-import type { MembershipConfig, VerifiedIdentity } from "./oidc.js";
+import { oidcFailureReason, type MembershipConfig, type VerifiedIdentity } from "./oidc.js";
 
 const flowCookie = "blizu_oidc";
 const denialCookie = "blizu_sign_in_denial";
@@ -179,28 +179,33 @@ export function registerMembership(
     const token = req.cookies[flowCookie];
     const redirect = (result: AuthResult, profile = false) =>
       res.redirect(303, `${profile ? "/dashboard/profile" : "/"}?auth=${result}`);
-    if (!name.success || typeof token !== "string" || typeof req.query.state !== "string")
-      return redirect("failed");
+    const reject = (reason: string, profile = false) => {
+      console.warn("[auth:oauth] Callback rejected", { provider: name.success ? name.data : "unknown", reason });
+      return redirect("failed", profile);
+    };
+    if (!name.success) return reject("unknown_provider");
+    if (typeof token !== "string") return reject("missing_flow_cookie");
+    if (typeof req.query.state !== "string") return reject("missing_callback_state");
     const provider = config.providers[name.data];
-    if (!provider) return redirect("failed");
+    if (!provider) return reject("provider_disabled");
     const flow = store.get<FlowRow>(
       `DELETE FROM auth_flows WHERE token=? AND provider=? AND state=? AND expiresAt>?
        RETURNING state,nonce,verifier,sessionToken,userId`,
       tokenDigest(token), name.data, req.query.state, now(),
     );
-    if (!flow) return redirect("failed");
+    if (!flow) return reject("invalid_or_expired_flow");
     res.clearCookie(flowCookie, cookies);
-    if (flow.userId && !activeSession(req, flow)) return redirect("failed");
-    if (!flow.userId && req.user) return redirect("failed");
+    if (flow.userId && !activeSession(req, flow)) return reject("link_session_changed");
+    if (!flow.userId && req.user) return reject("session_already_active");
     const callback = callbackFor(name.data);
     callback.search = new URL(req.originalUrl, config.origin).search;
     let identity: VerifiedIdentity;
     try {
       identity = await provider.verify({ ...flow, callback });
-    } catch {
-      return redirect("failed", !!flow.userId);
+    } catch (error) {
+      return reject(oidcFailureReason(error), !!flow.userId);
     }
-    if (flow.userId && !activeSession(req, flow)) return redirect("failed");
+    if (flow.userId && !activeSession(req, flow)) return reject("link_session_changed");
     const resolved = resolveIdentity(store, name.data, identity, flow.userId);
     if (resolved.result !== "sign-in") return redirect(resolved.result, !!flow.userId);
     if (isBlocked(store, resolved.userId)) {
