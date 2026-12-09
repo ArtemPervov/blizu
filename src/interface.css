@@ -252,7 +252,7 @@
 .conversation-meta { display: flex; align-items: center; gap: 10px; color: var(--accent); }
 .conversation-unread { display: inline-grid; place-items: center; min-width: 24px; height: 24px;
   padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--on-accent, #fff); font-size: 12px; font-weight: 600; }
-[data-theme="dark"] .conversation-unread { color: #172a26; }
+[data-theme="dark"] .conversation-unread { color: var(--on-accent); }
 .conversation-thread {
   padding: clamp(12px, 3vw, 26px);
   margin-top: 14px;
@@ -627,27 +627,6 @@
   }
 }
 
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --canvas: #172020;
-  --surface: #222e2d;
-  --surface-subtle: #2b3a38;
-  --ink: #eaf2ed;
-  --muted: #b0c3bc;
-  --mobile-muted: #b0c3bc;
-  --accent: #84c6ba;
-  --accent-strong: #b2e4da;
-  --accent-soft: #314e49;
-  --border: #41554f;
-  --glass: #222e2d;
-  --glass-strong: #222e2d;
-  --glass-border: #41554f;
-  --glass-fill: linear-gradient(145deg, #2b3b38, #222e2d);
-  --glass-light: #2a3d39;
-  --glass-depth: 0 5px 16px #06141145;
-  --scroll-track: #263633;
-  --scroll-thumb: #72988d;
-}
 [data-theme="dark"]
   :is(
     .site-header,
@@ -667,9 +646,9 @@
   box-shadow: unset;
 }
 [data-theme="dark"] :is(.button.primary, .discovery-search-submit) {
-  background: #3d786d;
-  border-color: #6fac9e;
-  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
 }
 [data-theme="dark"]
   :is(
@@ -711,7 +690,7 @@
   color: var(--ink);
 }
 [data-theme="dark"] .mobile-discovery-brand .brand {
-  color: #fffefa;
+  color: var(--ink);
 }
 [data-theme="dark"] .discover-page .category-tiles > button {
   background: var(--surface-subtle);
@@ -820,7 +799,7 @@
 [data-theme="dark"] .catalog-results::before {
   background: radial-gradient(
     ellipse 50% 44% at 50% 44%,
-    #30504a55,
+    var(--ambient-sage),
     transparent
   );
 }
@@ -841,8 +820,8 @@
 @media (min-width: 761px) {
   [data-theme="dark"] .discover-intro::before {
     background:
-      radial-gradient(ellipse at 65% 62%, #35635880, transparent 50%),
-      radial-gradient(ellipse at 33% 67%, #7664434f, transparent 47%);
+      radial-gradient(ellipse at 65% 62%, var(--ambient-sage), transparent 50%),
+      radial-gradient(ellipse at 33% 67%, var(--ambient-stone), transparent 47%);
   }
   [data-theme="dark"] .discover-intro::before,
   [data-theme="dark"] .discover-intro .adriatic-light {
@@ -897,7 +876,7 @@
   [data-theme="dark"] .listing-card .listing-open,
   [data-theme="dark"] .listing-card .compare-choice {
     padding-inline: 10px;
-    border: 1px solid #537668;
+    border: 1px solid var(--border);
     border-radius: 10px;
     background: var(--surface-subtle);
     color: var(--accent-strong);
@@ -932,7 +911,7 @@
 [data-theme="dark"]
   :is(.catalog-source-switch, .view-switch)
   button[aria-pressed="true"] {
-  border-color: #537668;
+  border-color: var(--border);
   background: var(--accent-soft);
   color: var(--accent-strong);
 }

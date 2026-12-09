@@ -67,6 +67,28 @@ function LightSurface({ active }: { active: boolean }) {
   );
   useEffect(() => () => material.dispose(), [material]);
   useEffect(() => {
+    const syncPalette = () => {
+      const host = document.querySelector('.adriatic-light');
+      if (!host) return;
+      const style = getComputedStyle(host);
+      const dark = document.documentElement.dataset.theme === 'dark';
+      const colors = [
+        ['uPetrol','--wave-teal','#2d817d'],
+        ['uSand','--wave-sand','#bb9967'],
+        ['uPearl','--wave-pearl','#e8eee4'],
+      ];
+      for (const [uniform,token,light] of colors) {
+        const color = dark ? style.getPropertyValue(token).trim() : light;
+        if (color) (material.uniforms[uniform].value as Color).set(color);
+      }
+      invalidate();
+    };
+    syncPalette();
+    const observer = new MutationObserver(syncPalette);
+    observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+    return () => observer.disconnect();
+  }, [material,invalidate]);
+  useEffect(() => {
     material.uniforms.uAspect.value = size.width / Math.max(size.height, 1);
     invalidate();
   }, [size.width, size.height, material, invalidate]);

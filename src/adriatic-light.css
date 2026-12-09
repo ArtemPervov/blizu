@@ -2,6 +2,7 @@
 .adriatic-light {
   --wave-teal: #397c83;
   --wave-sand: #ad8c61;
+  --wave-pearl: #e8eee4;
   position: absolute;
   inset: 0 -16px -10px;
   z-index: 0;
@@ -39,13 +40,6 @@
 .adriatic-light canvas {
   display: block;
   pointer-events: none !important;
-}
-[data-theme="dark"] .adriatic-light {
-  --wave-teal: #75c0b5;
-  --wave-sand: #d4b582;
-}
-[data-theme="dark"] .adriatic-light-canvas {
-  filter: brightness(1.25);
 }
 @media (prefers-reduced-motion: no-preference) {
   .adriatic-light-canvas {
