@@ -12,6 +12,7 @@ import type { Listing } from "../shared/types.js";
 import type { Store } from "./db.js";
 import { HttpError } from "./errors.js";
 import { audit, isBlocked } from "./moderation.js";
+import {categoryIllustration,isStockListingImage} from '../shared/category-art.js';
 
 const uploadedImage = /^edit-[a-f0-9]{32}\.webp$/;
 const importedImage = /^[a-f0-9]{64}\.(jpg|png|webp)$/;
@@ -107,6 +108,17 @@ export function createListingEditor(store: Store, uploadDir: string) {
     await writeFile(resolve(uploadDir, "listings", name), image, { flag: "wx" });
   }
 
+  async function preparePhotos(id:string,files:Express.Multer.File[]){
+    if(files.reduce((sum,file)=>sum+file.size,0)>maxListingPhotoBytes)
+      throw new HttpError(413,uiMessages['ui.newPhotosExceedTheMbUploadLimit']);
+    const created:string[]=[];
+    try{
+      if(files.length)await mkdir(resolve(uploadDir,'listings'),{recursive:true});
+      for(const file of files){const name=`edit-${randomBytes(16).toString('hex')}.webp`;created.push(name);await writePhoto(file,name);}
+      return {photos:created.map(name=>`/api/listing-images/${id}/${name}`),discard:()=>removeUploads(created)};
+    }catch(error){await removeUploads(created);throw error;}
+  }
+
   async function update(
     id: string,
     actorId: string,
@@ -144,8 +156,8 @@ export function createListingEditor(store: Store, uploadDir: string) {
       const photos = input.photos.map((photo) =>
         "keep" in photo ? photo.keep : `/api/listing-images/${id}/${created[photo.upload]}`,
       );
-      const fallback = current.imported ? "/images/telegram-placeholder.svg" : "/images/home.jpg";
-      const image = photos[0] ?? (original.length ? fallback : current.image);
+      const fallback = current.imported ? "/images/telegram-placeholder.svg" : categoryIllustration(input.category);
+      const image = photos[0] ?? (original.length || !current.imported && isStockListingImage(current.image) || current.image.startsWith('/images/abstract/') ? fallback : current.image);
       store.transaction(() => {
         const latest = editable(id, actorId);
         enforceRevision(latest, input.revision);
@@ -190,5 +202,5 @@ export function createListingEditor(store: Store, uploadDir: string) {
       .filter((file) => uploadedImage.test(file)));
   }
 
-  return { read, update };
+  return { read, update, preparePhotos };
 }

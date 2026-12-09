@@ -24,6 +24,7 @@ import "./desktop-marketplace.css";
 import "./category-tiles.css";
 import "./pwa.css";
 import "./membership.css";
+import "./account-polish.css";
 import { MarketProvider } from "./market-state";
 const queryClient = new QueryClient({
   defaultOptions: {

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import request from "supertest";
 import sharp from "sharp";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -603,6 +603,38 @@ test("every signed-in role can publish a listing under its own account", async (
   } finally {
     f.cleanup();
   }
+});
+
+test("listing creation saves photos atomically, uses category art and supports authorized removal", async () => {
+  const f=fixture();
+  try{
+    const author=await login(f.app,'customer'),other=await login(f.app,'provider'),admin=await login(f.app,'operator');
+    f.store.run("INSERT INTO user_system_roles (userId,role) VALUES ('demo-operator','admin')");
+    const payload={title:'Керамическая ваза',description:'Небольшая керамическая ваза, самовывоз.',category:'goods',city:'Бар',price:25,unit:'товар'};
+    const png=await sharp({create:{width:60,height:80,channels:3,background:'#92aa9b'}}).png().toBuffer();
+    const count=()=>f.store.get<{n:number}>('SELECT COUNT(*) n FROM listings')!.n;
+    const before=count();
+    await author.post('/api/listings').field('data',JSON.stringify(payload)).attach('photos',png,'good.png').attach('photos',Buffer.from('bad image'),'bad.png').expect(400);
+    assert.equal(count(),before);
+    assert.deepEqual(readdirSync(join(f.dataDir,'uploads','listings')),[]);
+    await author.post('/api/listings').field('data',JSON.stringify({...payload,listingType:'advance_slot',totalQuota:2,quotaUnit:'seats'})).attach('photos',png,'good.png').expect(400);
+    assert.equal(count(),before);
+    assert.deepEqual(readdirSync(join(f.dataDir,'uploads','listings')),[]);
+    const {id}=(await author.post('/api/listings').field('data',JSON.stringify(payload)).attach('photos',png,'cover.png').attach('photos',png,'detail.png').expect(201)).body;
+    const path=`/api/listings/${id}`;
+    const {item}=(await request(f.app).get(path).expect(200)).body;
+    assert.equal(item.photos.length,2);assert.equal(item.image,item.photos[0]);
+    await request(f.app).get(item.image).expect('Content-Type',/image\/webp/).expect(200);
+    await other.delete(path).expect(403);
+    await request(f.app).delete(path).expect(401);
+    await author.delete(path).expect(200);
+    assert.equal(f.store.get<{status:string}>('SELECT status FROM listings WHERE id=?',id)?.status,'archived');
+    assert.ok(!(await request(f.app).get('/api/listings?limit=100').expect(200)).body.items.some((x:{id:string})=>x.id===id));
+    assert.ok(!(await author.get('/api/dashboard').expect(200)).body.listings.some((x:{id:string})=>x.id===id));
+    const plain=(await author.post('/api/listings').send({...payload,category:'beauty'}).expect(201)).body.id;
+    assert.equal((await request(f.app).get(`/api/listings/${plain}`).expect(200)).body.item.image,'/images/abstract/beauty.svg');
+    await admin.delete(`/api/listings/${plain}`).expect(200);
+  }finally{f.cleanup();}
 });
 
 test("authors and operators can edit listings with photos, while other accounts cannot", async () => {

@@ -22,6 +22,8 @@ import { Field, FormError, Modal } from "./components/ui";
 import { categoryName, cityName } from "./market-copy";
 import type { RequestDraft } from "../shared/assistant-stream";
 import { AuthOutcomeModal, ProviderSignIn } from "./components/Membership";
+import {ListingPhotoPicker} from './components/ListingPhotoPicker';
+import {prepareListingPhotos} from './components/ListingEditor';
 
 export type CreateKind = "request" | "delivery" | "listing";
 export type CreatePreset = Partial<Listing> & {
@@ -283,6 +285,7 @@ export function CreateModal({
     drafts[initialKind]?.category ?? preset?.category ?? "repair",
   );
   const [slotType,setSlotType]=useState("standard");
+  const [photos,setPhotos]=useState<File[]>([]);
   const qc = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
@@ -293,10 +296,8 @@ export function CreateModal({
         kind: kind === "delivery" ? "delivery" : "service",
         category: kind === "delivery" ? "delivery" : selectedCategory,
       };
-      if (kind === "listing")
-        return api<{ id: string }>("/listings", {
-          method: "POST",
-          body: json({
+      if (kind === "listing"){
+        const payload={
             ...body,
             price: Number(f.get("price")),
             image: categoryImage[selectedCategory] ?? "home",
@@ -310,8 +311,16 @@ export function CreateModal({
               slotExecutionAt:f.get('slotExecutionAt')?new Date(String(f.get('slotExecutionAt'))).toISOString():null,
               prepaymentRequired:f.get('prepaymentRequired')==='on',
             }:{}),
-          }),
-        });
+          };
+        let requestBody:BodyInit=json(payload);
+        if(photos.length){
+          let prepared:Blob[];
+          try{prepared=await prepareListingPhotos(photos);}catch(error){throw new Error(tr((error as Error).message));}
+          const upload=new FormData();upload.set('data',json(payload));
+          prepared.forEach((photo,index)=>upload.append('photos',photo,photos[index].name));requestBody=upload;
+        }
+        return api<{id:string}>('/listings',{method:'POST',body:requestBody});
+      }
       return api<{ id: string }>("/requests", {
         method: "POST",
         body: json({ ...body, budget: Number(f.get("budget") || 0) }),
@@ -350,7 +359,7 @@ export function CreateModal({
             ? tr("ui.yourListing")
             : tr("ui.whatDoYouNeedDone")
       }
-      onClose={onClose}
+      onClose={()=>{if(!mutation.isPending)onClose();}}
       className="publication-modal"
     >
       <p className="modal-description">
@@ -408,7 +417,7 @@ export function CreateModal({
       </div>
       <form
         key={kind}
-        className="form-stack"
+        className={`form-stack publication-form${kind==='listing'?' is-listing':''}`}
         onSubmit={submit}
         onChange={(event) => {
           const values = Object.fromEntries(
@@ -421,6 +430,8 @@ export function CreateModal({
           } catch {}
         }}
       >
+        {kind==='listing' && <ListingPhotoPicker files={photos} onChange={setPhotos} category={selectedCategory} disabled={mutation.isPending}/>}
+        <div className="publication-fields form-stack">
         {drafts[kind] && (
           <p className="draft-note">
             <Check size={15} />
@@ -631,6 +642,8 @@ export function CreateModal({
             )}
           </p>
         </div>
+        </div>
+        <div className="publication-footer">
         <FormError message={mutation.error?.message} />
         <button
           className="button primary full publication-submit"
@@ -643,6 +656,7 @@ export function CreateModal({
               : tr("ui.postARequest")}
           <Plus size={18} />
         </button>
+        </div>
       </form>
     </Modal>
   );

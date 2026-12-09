@@ -32,7 +32,7 @@ function PhotoPreview({ photo, alt }: { photo: Photo; alt: string }) {
   return url && <ListingPhoto src={url} alt={alt} preview />;
 }
 
-async function preparePhotos(files: File[]) {
+export async function prepareListingPhotos(files: File[]) {
   if (files.reduce((total, file) => total + file.size, 0) <= maxListingPhotoBytes) {
     return files;
   }
@@ -136,7 +136,7 @@ function ListingEditorForm({
       if (files.length) {
         const upload = new FormData();
         upload.set("data", json(payload));
-        const prepared = await preparePhotos(files);
+        const prepared = await prepareListingPhotos(files);
         prepared.forEach((file, index) => upload.append("photos", file, files[index].name));
         body = upload;
       }

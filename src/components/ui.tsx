@@ -25,6 +25,7 @@ import {
   ChevronRight,
   Images,
   Pencil,
+  Trash2,
   Send,
 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
@@ -166,6 +167,7 @@ export function ListingCard({
   compared = false,
   leadPhoto = false,
   editable = false,
+  onDelete,
   labelIllustration = false,
 }: {
   listing: Listing;
@@ -174,6 +176,7 @@ export function ListingCard({
   compared?: boolean;
   leadPhoto?: boolean;
   editable?: boolean;
+  onDelete?:()=>void;
   labelIllustration?: boolean;
 }) {
   const tr = useUiText();
@@ -418,6 +421,7 @@ export function ListingCard({
             <Pencil size={15} /> {tr("ui.edit")}
           </Link>
         )}
+        {editable && onDelete && <button type="button" className="listing-delete-action" aria-label={`${tr('ui.deleteListing')}: ${listing.title}`} onClick={onDelete}><Trash2 size={15}/><span>{tr('ui.deleteListing')}</span></button>}
         {onCompare && (
           <button
             className={`compare-choice ${compared ? "is-selected" : ""}`}

@@ -2,7 +2,7 @@ import { TelegramNotifications } from "./CommerceControls";
 import { useUiText } from "../lib";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Globe2, Mail, MessageCircle, Save, UserRound } from "lucide-react";
+import { Bell,LockKeyhole,Globe2, Mail, MessageCircle, Save, UserRound } from "lucide-react";
 import { CITIES, type AccountProfile, type User } from "../../shared/types";
 import { api, json, useI18n, useToast, type Language } from "../lib";
 import { cityName } from "../market-copy";
@@ -14,6 +14,7 @@ import { UserAvatar } from "./UserAvatar";
 export function ProfileEditor({ user }: { user: User }) {
   const tr = useUiText();
   const { language, setLanguage } = useI18n();
+  const [section,setSection]=useState('profile');
   const query = useQuery({
     queryKey: ["account-profile", user.id],
     queryFn: ({ signal }) =>
@@ -28,6 +29,10 @@ export function ProfileEditor({ user }: { user: User }) {
           <p>{tr("ui.tellPeopleHowToAddressYouAnd")}</p>
         </div>
       </div>
+      <nav className="profile-sections" aria-label={tr('ui.profileSections')}>{[
+        {id:'profile',label:'ui.profile',icon:UserRound},{id:'notifications',label:'ui.notifications',icon:Bell},{id:'account',label:'ui.signInSettings',icon:LockKeyhole}
+      ].map(({id,label,icon:Icon})=><button type="button" key={id} aria-pressed={section===id} onClick={()=>setSection(id)}><Icon size={16}/>{tr(label)}</button>)}</nav>
+      <div hidden={section!=='profile'}>
       {query.isPending ? (
         <Loading />
       ) : query.error ? (
@@ -35,6 +40,8 @@ export function ProfileEditor({ user }: { user: User }) {
       ) : (
         <ProfileForm user={user} profile={query.data.profile} />
       )}
+      </div>
+      <div hidden={section!=='account'} className="profile-account-panels">
       {(user.email || availableLanguages.length > 1) && <section
         className="profile-panel glass-panel"
         aria-labelledby="profile-account"
@@ -64,7 +71,8 @@ export function ProfileEditor({ user }: { user: User }) {
         </div>
       </section>}
       <ConnectedSignIns />
-      <TelegramNotifications />
+      </div>
+      <div hidden={section!=='notifications'}><TelegramNotifications /></div>
     </div>
   );
 }

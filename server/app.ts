@@ -57,6 +57,7 @@ import { maxListingPhotoBytes, maxListingPhotos } from "../shared/listing-edit.j
 import { createListingPreviews } from "./listing-previews.js";
 import { registerConversationRoutes } from "./listing-conversations.js";
 import { registerRealtime } from "./realtime.js";
+import {categoryIllustration} from '../shared/category-art.js';
 import { registerAssistant, type AssistantConfig } from "./assistant.js";
 import {
   accountBlockReason,
@@ -903,7 +904,16 @@ export function createApp(options: AppOptions = {}) {
     "/api/listings",
     requireUser,
     requireActiveMember,
-    (req: AuthRequest, res) => {
+    (req:AuthRequest,_res,next)=>{
+      if(Number(req.get('content-length'))>maxListingPhotoBytes+128*1024)throw new HttpError(413,uiMessages['ui.newPhotosExceedTheMbUploadLimit']);
+      next();
+    },
+    receiveListingPhotos,
+    async (req: AuthRequest, res) => {
+      let body:unknown=req.body;
+      if(req.is('multipart/form-data')){
+        try{body=JSON.parse(req.body.data);}catch{throw new HttpError(400,uiMessages['ui.invalidListingData']);}
+      }
       const input = listingFields
         .extend({
           price: money,
@@ -921,8 +931,10 @@ export function createApp(options: AppOptions = {}) {
             ])
             .default("home"),
         })
-        .parse(req.body);
+        .parse(body);
       const id = randomUUID();
+      const media=await listingEditor.preparePhotos(id,(req.files as Express.Multer.File[])??[]);
+      try{
       store.transaction(() => {
         store.run(
           "INSERT INTO listings (id,providerId,title,description,category,city,price,unit,image,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?)",
@@ -934,10 +946,11 @@ export function createApp(options: AppOptions = {}) {
           input.city,
           input.price,
           input.unit,
-          `/images/${input.image}.jpg`,
+          media.photos[0] ?? categoryIllustration(input.category),
           now(),
         );
         writeSlot(store,id,slotInput.parse(input),input.category);
+        if(media.photos.length)store.run('INSERT INTO listing_edits (listingId,revision,photos) VALUES (?,1,?)',id,JSON.stringify(media.photos));
         if (input.telegram || input.viber) {
           store.run(
             "INSERT INTO listing_contacts (listingId,telegram,viber) VALUES (?,?,?)",
@@ -947,6 +960,7 @@ export function createApp(options: AppOptions = {}) {
           );
         }
       });
+      }catch(error){await media.discard();throw error;}
       res.status(201).json({ id });
     },
   );
@@ -1273,7 +1287,7 @@ export function createApp(options: AppOptions = {}) {
       ),
       listings: attachListingSources(store, store
         .all(
-          `SELECT l.*,u.name providerName,u.rating providerRating,u.verified providerVerified,EXISTS(SELECT 1 FROM listing_moderation lm WHERE lm.listingId=l.id) hidden,COALESCE((SELECT reason FROM listing_moderation lm WHERE lm.listingId=l.id),'') moderationReason FROM listings l JOIN users u ON u.id=l.providerId WHERE l.providerId=? ORDER BY l.createdAt DESC`,
+          `SELECT l.*,u.name providerName,u.rating providerRating,u.verified providerVerified,EXISTS(SELECT 1 FROM listing_moderation lm WHERE lm.listingId=l.id) hidden,COALESCE((SELECT reason FROM listing_moderation lm WHERE lm.listingId=l.id),'') moderationReason FROM listings l JOIN users u ON u.id=l.providerId WHERE l.providerId=? AND l.status<>'archived' ORDER BY l.createdAt DESC`,
           u.id,
         )
         .map((l: any) => ({

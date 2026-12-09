@@ -1387,6 +1387,21 @@ test("a registered author can edit a listing from its primary action", async () 
   assert.equal(item.providerId, registration.body.user.id);
 });
 
+test("an author removes a listing only after confirmation and retains the workspace", async () => {
+  await agent.post('/api/auth/demo').send({role:'customer'}).expect(200);
+  const {id}=(await agent.post('/api/listings').send({title:'Настольная ваза',description:'Небольшая настольная ваза, самовывоз из Бара.',category:'goods',city:'Бар',price:15,unit:'товар'}).expect(201)).body;
+  mount(`/listings/${id}`);
+  fireEvent.click(await screen.findByRole('button',{name:'Удалить объявление',exact:true}));
+  const dialog=await screen.findByRole('dialog',{name:'Удалить объявление?'});
+  fireEvent.click(within(dialog).getByRole('button',{name:'Отменить',exact:true}));
+  assert.equal(fixture.store.get<{status:string}>('SELECT status FROM listings WHERE id=?',id)?.status,'published');
+  fireEvent.click(screen.getByRole('button',{name:'Удалить объявление',exact:true}));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Удалить объявление',exact:true}));
+  await screen.findByText('Объявление удалено');
+  await screen.findByRole('navigation',{name:'Личное пространство'});
+  assert.equal(fixture.store.get<{status:string}>('SELECT status FROM listings WHERE id=?',id)?.status,'archived');
+});
+
 test("personal workspace links to the order list and shows listings", async () => {
   await agent.post("/api/auth/demo").send({ role: "provider" }).expect(200);
   mount("/dashboard");
@@ -1427,6 +1442,11 @@ test("profile settings can be found in the workspace and save contact details", 
   const save = screen.getByRole("button", { name: "Сохранить профиль" });
   assert.equal((save as HTMLButtonElement).disabled, true);
   fireEvent.change(viber, { target: { value: "+382 (67) 123-456" } });
+  const sections=within(screen.getByRole('navigation',{name:'Разделы настроек'}));
+  fireEvent.click(sections.getByRole('button',{name:'Вход и аккаунт'}));
+  assert.equal(screen.queryByRole('textbox',{name:'Viber'}),null);
+  fireEvent.click(sections.getByRole('button',{name:'Профиль',exact:true}));
+  assert.equal((screen.getByRole('textbox',{name:'Viber'}) as HTMLInputElement).value,'+382 (67) 123-456');
   fireEvent.change(screen.getByRole("textbox", { name: "Telegram" }), {
     target: { value: "@master_profile" },
   });

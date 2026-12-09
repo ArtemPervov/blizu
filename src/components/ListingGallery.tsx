@@ -201,6 +201,7 @@ export function ListingGallery({ listing }: { listing: Listing }) {
               <ListingPhoto src={photo} alt={alt} loading="eager" />
             </div>
           </div>
+          <div className="lightbox-caption"><span>{listing.title}</span><small>{index+1} / {photos.length}</small></div>
           <div className="listing-lightbox-toolbar">
             {navigation}
             <div className="listing-zoom-controls">

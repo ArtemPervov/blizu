@@ -41,6 +41,7 @@ import {
   ShieldCheck,
   Star,
   Truck,
+  Trash2,
   UserRound,
 } from "lucide-react";
 import {
@@ -73,6 +74,7 @@ import { getOrderAction } from "./order-state";
 import { ReportButton, type ReportTarget } from "./components/ReportButton";
 import { ListingGallery } from "./components/ListingGallery";
 import { ListingEditor } from "./components/ListingEditor";
+import {ListingDeletion} from './components/ListingDeletion';
 import { ListingConversationForm } from "./components/ListingConversationForm";
 import { listingAuthor, listingCity } from "./listing-format";
 import { useListingFavorite } from "./listing-favorite";
@@ -652,6 +654,7 @@ function ListingDetail({
   const [params, setParams] = useSearchParams();
   const [shareUrl, setShareUrl] = useState("");
   const [messageOpen, setMessageOpen] = useState(false);
+  const [deleteOpen,setDeleteOpen]=useState(false);
   const from =
     typeof state?.from === "string" &&
     /^\/(?:favorites|dashboard|operator|order-help|providers\/[^/?#]+|listings\/[^/?#]+)?(?:[?#]|$)/.test(
@@ -667,7 +670,7 @@ function ListingDetail({
   const contact = listing.publicContact;
   const price = source ? tr(source.priceLabel) : euro(listing.price);
   const tags = listing.tags.filter((tag) => !source || tag !== marketValues.telegramTag);
-  const visible = !listing.hidden && !listing.ownerBlocked;
+  const visible = !listing.hidden && !listing.ownerBlocked && listing.status!=='archived';
   const owner = user?.id === listing.providerId;
   const canEdit = owner || user?.isOperator === true;
   function toggleEditor(open: boolean) {
@@ -740,6 +743,7 @@ function ListingDetail({
                 : t.all}
         </Link>
         <div className="listing-detail-tools">
+          {(owner || hasSystemRole(user??undefined,'admin')) && listing.status!=='archived' && <button type="button" className="icon-button listing-delete-action" aria-label={tr('ui.deleteListing')} onClick={()=>setDeleteOpen(true)}><Trash2 size={18}/></button>}
           {canEdit && !owner && (
             <button
               type="button"
@@ -1015,6 +1019,7 @@ function ListingDetail({
         </section>
       </div>
       {visible && <SimilarListings listing={listing} />}
+      {deleteOpen && <ListingDeletion listing={listing} onClose={()=>setDeleteOpen(false)}/>}
       {canEdit && params.get("edit") === "1" && (
         <ListingEditor
           key={listing.id}

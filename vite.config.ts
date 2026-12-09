@@ -34,7 +34,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ["**/*.{html,css,js,woff2}", "images/categories/*.webp"],
+        globPatterns: ["**/*.{html,css,js,woff2}", "images/categories/*.webp", "images/abstract/*.svg"],
         globIgnores: ["**/three-*.js", "**/AdriaticLightScene-*.js", "**/Particles-*.js"],
         cleanupOutdatedCaches: true,
         navigateFallbackDenylist: [

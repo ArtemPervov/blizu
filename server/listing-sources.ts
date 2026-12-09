@@ -1,5 +1,6 @@
 import type { ListingSource } from "../shared/types.js";
 import { Store } from "./db.js";
+import {categoryIllustration,isStockListingImage} from '../shared/category-art.js';
 
 type SourceRow = Omit<ListingSource, "kind" | "photos" | "priceKnown"> & {
   id: string;
@@ -12,7 +13,7 @@ export function attachListingSources<T extends Record<string, unknown>>(
   items: T[],
 ): (T & { source?: ListingSource; photos?: string[] })[] {
   if (!items.length) return [];
-  const media = new Map(
+  const media = new Map<string,{source?:ListingSource;photos:string[]}>(
     store
       .all<SourceRow>(
         `SELECT l.id,s.*,COALESCE(e.photos,s.photos) effectivePhotos
@@ -40,8 +41,9 @@ export function attachListingSources<T extends Record<string, unknown>>(
         return [row.id, { source, photos }] as const;
       }),
   );
-  return items.map((item) => ({
-    ...item,
-    ...media.get(String(item.id)),
-  }));
+  return items.map(item=>{
+    const attached=media.get(String(item.id));
+    const fallback=!attached?.source && !attached?.photos?.length && !String(item.providerId).startsWith('demo-') && isStockListingImage(String(item.image));
+    return {...item,...(fallback?{image:categoryIllustration(String(item.category))}:{}),...attached};
+  });
 }

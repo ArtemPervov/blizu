@@ -42,6 +42,7 @@ import { getOrderAction } from "./order-state";
 import { BrandSpark } from "./components/BrandIllustration";
 import { cityName, orderHelpPath } from "./market-copy";
 import { ProfileEditor } from "./components/ProfileEditor";
+import {ListingDeletion} from './components/ListingDeletion';
 
 type WorkspaceData = {
   orders: Order[];
@@ -58,7 +59,10 @@ function useWorkspace(user?: User | null) {
   });
 }
 const active = (order: Order) =>
-  order.workflowVersion===2 ? !["CLOSED","CANCELLED"].includes(order.dealStatus??"") : !["completed", "resolved"].includes(order.status);
+  order.workflowVersion===2 ? !["COMPLETED","CLOSED","CANCELLED"].includes(order.dealStatus??"") : !["completed", "resolved"].includes(order.status);
+const completed = (order: Order) => order.workflowVersion===2
+  ? ['COMPLETED','CLOSED'].includes(order.dealStatus??'')
+  : ['completed','resolved','closed'].includes(order.status);
 const newest = (a: Order, b: Order) => b.createdAt.localeCompare(a.createdAt);
 
 function AccountRequired({ onLogin }: { onLogin: () => void }) {
@@ -334,6 +338,7 @@ export function DashboardPage({
   const tr = useUiText();
   const { user, loading } = useAuth();
   const query = useWorkspace(user);
+  const [deleting,setDeleting]=useState<Listing|null>(null);
   const [params, setParams] = useSearchParams();
   const available = [
     "overview",
@@ -448,7 +453,7 @@ export function DashboardPage({
                 <ArrowUpRight size={15} />
               </span>
               <strong>
-                {data.orders.filter(active).length.toString().padStart(2, "0")}
+                {data.orders.filter(active).length}
               </strong>
               <small>{tr("ui.updatesAndMessages")}</small>
             </Link>
@@ -465,8 +470,7 @@ export function DashboardPage({
               <strong>
                 {data.requests
                   .filter((r) => r.status === "open")
-                  .length.toString()
-                  .padStart(2, "0")}
+                  .length}
               </strong>
               <small>{tr("ui.seeRepliesHere")}</small>
             </button>
@@ -491,10 +495,9 @@ export function DashboardPage({
               <strong>
                 {(hasSystemRole(user, "arbiter")
                   ? data.incidents.filter((i) => i.status === "open").length
-                  : data.orders.filter((o) => !active(o)).length
+                  : data.orders.filter(completed).length
                 )
-                  .toString()
-                  .padStart(2, "0")}
+                  .toString()}
               </strong>
               <small>
                 {hasSystemRole(user, "arbiter")
@@ -619,7 +622,7 @@ export function DashboardPage({
           {data.listings.length ? (
             <div className="listing-grid workspace-listings">
               {data.listings.map((item) => (
-                <ListingCard key={item.id} listing={item} editable />
+                <ListingCard key={item.id} listing={item} editable onDelete={()=>setDeleting(item)} />
               ))}
             </div>
           ) : (
@@ -680,6 +683,7 @@ export function DashboardPage({
           )}
         </section>
       )}
+      {deleting && <ListingDeletion listing={deleting} onClose={()=>setDeleting(null)}/>}
     </WorkspaceFrame>
   );
 }
@@ -733,7 +737,7 @@ export function OrdersPage({
       (o) =>
         (phase === "all" ||
           (phase === "active" && active(o)) ||
-          (phase === "completed" && !active(o)) ||
+          (phase === "completed" && completed(o)) ||
           (phase === "disputed" && o.status === "disputed")) &&
         (kind === "all" || o.kind === kind) &&
         [o.title, o.customerName, o.providerName, o.city]
