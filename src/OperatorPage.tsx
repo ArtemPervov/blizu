@@ -12,6 +12,7 @@ import {
   Eye,
   EyeOff,
   Flag,
+  ScrollText,
   Search,
   ShieldCheck,
   UserRound,
@@ -29,6 +30,7 @@ import {
   type OperatorUser,
 } from "../shared/operator";
 import { api, date, json, useAuth, useToast } from "./lib";
+import { OperatorLogs } from "./OperatorLogs";
 import { listingPrice, listingCity } from "./listing-format";
 import {
   Empty,
@@ -39,7 +41,7 @@ import {
   Modal,
 } from "./components/ui";
 
-type Tab = "reports" | "users" | "listings" | "audit";
+type Tab = "reports" | "users" | "listings" | "audit" | "logs";
 type Row = OperatorUser | OperatorListing | OperatorReport | OperatorAudit;
 type Change = {
   resource: "users" | "listings";
@@ -52,6 +54,7 @@ const tabs: { id: Tab; label: string; icon: typeof Flag }[] = [
   { id: "users", label: "Пользователи", icon: Users },
   { id: "listings", label: "Предложения", icon: Eye },
   { id: "audit", label: "Журнал действий", icon: BookOpen },
+  { id: "logs", label: "Логи", icon: ScrollText },
 ];
 const states: Record<Tab, [string, string][]> = {
   users: [
@@ -73,6 +76,7 @@ const states: Record<Tab, [string, string][]> = {
     ["dismissed", "Отклонённые"],
   ],
   audit: [["all", "Все действия"]],
+  logs: [["all", "Все записи"]],
 };
 const changeLabels = {
   block: "Блокировать",
@@ -99,6 +103,8 @@ const roleLabel = {
   provider: "Исполнитель",
   arbiter: "Арбитр",
 };
+const reportCategoryLabel = (category: OperatorReport["category"]) =>
+  category === "appeal" ? "Апелляция по блокировке" : REPORT_CATEGORIES[category];
 const reportLabel = {
   open: "Ждёт рассмотрения",
   resolved: "Рассмотрено",
@@ -185,7 +191,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
   const { data, isPending, isFetching, error, refetch } = useQuery({
     queryKey: ["operator", tab, query.toString(), user?.id],
     queryFn: () => api<OperatorPageResult<Row>>(`/operator/${tab}?${query}`),
-    enabled: !!user?.isOperator,
+    enabled: !!user?.isOperator && tab !== "logs",
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[1] === tab &&
       previousQuery.queryKey[3] === user?.id
@@ -267,6 +273,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
         <span>/</span>
         <span>{tr("Оператор")}</span>
       </div>
+      {tab === "logs" ? <h1 className="operator-logs-title">{tr("Логи")}</h1> : <>
       <div className="workspace-heading operator-heading">
         <div>
           <span className="section-kicker">{tr("КОМАНДА BLIZU")}</span>
@@ -336,6 +343,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
           {tr("Не удалось обновить сводку:")} {summary.error.message}
         </p>
       )}
+      </>}
       <nav
         className="workspace-tabs operator-tabs"
         aria-label={tr("Разделы панели")}
@@ -354,6 +362,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
           </button>
         ))}
       </nav>
+      {tab === "logs" ? <OperatorLogs /> : <>
       <div className="operator-toolbar glass-panel">
         <form
           role="search"
@@ -669,7 +678,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
                         className="operator-main-cell"
                         data-label={tr("Обращение")}
                       >
-                        <strong>{tr(REPORT_CATEGORIES[item.category])}</strong>
+                        <strong>{tr(reportCategoryLabel(item.category))}</strong>
                         <span>{item.targetLabel}</span>
                         <p className="operator-excerpt">{item.description}</p>
                         <small>{date(item.createdAt)}</small>
@@ -778,6 +787,7 @@ export function OperatorPage({ requireLogin }: { requireLogin: () => void }) {
           </button>
         </nav>
       )}
+      </>}
       <p className="operator-footnote">
         <ShieldCheck size={15} />
         {tr(
@@ -917,7 +927,7 @@ function ReportReview({
       </div>
       <h3 className="operator-modal-target">{report.targetLabel}</h3>
       <p className="muted small">
-        {tr(REPORT_CATEGORIES[report.category])} · {report.reporterName}
+        {tr(reportCategoryLabel(report.category))} · {report.reporterName}
       </p>
       <p className="operator-report-text">{report.description}</p>
       <Link
@@ -963,14 +973,16 @@ function ReportReview({
               <option value="dismissed">{tr("Отклонено")}</option>
             </select>
           </Field>
-          <Field label={tr("Действие над объектом")}>
+          <Field label={tr(report.category === "appeal" ? "Решение по блокировке" : "Действие над объектом")}>
             <select
               value={action}
               onChange={(e) => setAction(e.target.value)}
               disabled={status === "dismissed"}
             >
               <option value="none">{tr("Оставить текущее состояние")}</option>
-              {report.targetType === "listing" ? (
+              {report.category === "appeal" ? (
+                <option value="unblock">{tr("Снять блокировку")}</option>
+              ) : report.targetType === "listing" ? (
                 <option value="hide">{tr("Скрыть предложение")}</option>
               ) : (
                 <option value="block">{tr("Заблокировать аккаунт")}</option>
@@ -978,7 +990,7 @@ function ReportReview({
             </select>
           </Field>
           <Field
-            label={tr("Решение и основание")}
+            label={tr(report.category === "appeal" ? "Ответ пользователю" : "Решение и основание")}
             hint={tr("Этот текст получит отправитель обращения.")}
           >
             <textarea

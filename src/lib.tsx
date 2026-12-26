@@ -1,3 +1,4 @@
+import { reportClientError } from "./client-log";
 import {
   createContext,
   useCallback,
@@ -31,6 +32,9 @@ export async function api<T = Record<string, unknown>>(
       },
     });
   } catch {
+    // Not a cancelled request: the page itself decided to stop that one.
+    if (!options.signal?.aborted)
+      reportClientError({ kind: "network", message: "Запрос не дошёл до сервера", place: `${options.method ?? "GET"} ${path.split("?")[0]}` });
     throw new Error(
       "Нет соединения с сервером. Проверьте подключение и попробуйте снова.",
     );
@@ -39,6 +43,7 @@ export async function api<T = Record<string, unknown>>(
   try {
     result = await response.json();
   } catch {
+    reportClientError({ kind: "response", message: `Вместо данных пришёл другой ответ, код ${response.status}`, place: `${options.method ?? "GET"} ${path.split("?")[0]}` });
     throw new Error(
       "Сервис временно недоступен. Попробуйте ещё раз чуть позже.",
     );
@@ -353,6 +358,10 @@ type AuthContextValue = {
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   demoLogin: (role: string) => Promise<void>;
+  emailCodeLogin: (email: string, code: string) => Promise<void>;
+  telegramAppLogin: (proof: { token: string } | { code: string }) => Promise<void>;
+  // Picks up a login finished in another tab; false if there was none.
+  resume: () => Promise<boolean>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 };
@@ -367,11 +376,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refresh = async () => {
     await qc.invalidateQueries({ queryKey: ["me"] });
   };
-  const setAuth = async (path: string, body: unknown) => {
-    const result = await api<{ user: User }>(path, {
-      method: "POST",
-      body: json(body),
-    });
+  const setAuth = async (path: string, body: unknown) =>
+    adopt(await api<{ user: User }>(path, { method: "POST", body: json(body) }));
+  const adopt = async (result: { user: User }) => {
     await qc.cancelQueries();
     qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
     qc.setQueryData(["me"], result);
@@ -384,6 +391,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         refresh,
         login: (email, password) => setAuth("/auth/login", { email, password }),
         demoLogin: (role) => setAuth("/auth/demo", { role }),
+        emailCodeLogin: (email, code) => setAuth("/auth/email/verify", { email, code }),
+        telegramAppLogin: (proof) => setAuth("/auth/telegram/app/finish", proof),
+        resume: async () => {
+          const { user } = await api<{ user: User | null }>("/auth/me");
+          if (user) await adopt({ user });
+          return !!user;
+        },
         logout: async () => {
           await api("/auth/logout", { method: "POST" });
           await qc.cancelQueries();

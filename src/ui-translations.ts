@@ -1,9 +1,24 @@
 import type { Language } from "./lib";
 
-const translated = `Перейти к содержимому|Skip to content|Pređi na sadržaj
+const translated = `
+Уведомления по электронной почте|Email notifications|Obavještenja putem e-pošte
+Загружаем настройки…|Loading settings…|Učitavanje podešavanja…
+Не удалось загрузить настройки уведомлений.|Could not load notification settings.|Nije moguće učitati podešavanja obavještenja.
+Настройки уведомлений сохранены.|Notification settings saved.|Podešavanja obavještenja su sačuvana.
+Письма о новых сообщениях|Emails about new messages|E-poruke o novim porukama
+Получать email, если вам написали в Blizu. Письма не отправляются, пока вы открыли этот диалог.|Receive an email when someone messages you on Blizu. Emails are paused while you have this conversation open.|Primajte e-poruku kada vam neko pošalje poruku na Blizu. E-poruke se ne šalju dok je ovaj razgovor otvoren.
+Зона обслуживания|Service area|Područje pružanja usluga
+Выбрать города|Choose cities|Izaberite gradove
+Всё побережье|The entire coast|Cijela obala
+Услуга доступна по всей Черногории.|Service is available throughout Montenegro.|Usluga je dostupna širom Crne Gore.
+В зону автоматически включены города и населённые пункты побережья.|Coastal cities and towns are included automatically.|Primorski gradovi i naselja su automatski uključeni.
+Можно выбрать несколько городов.|You can select multiple cities.|Možete izabrati više gradova.
+Перейти к содержимому|Skip to content|Pređi na sadržaj
 Основная навигация|Main navigation|Glavna navigacija
 Заявки|Requests|Zahtjevi
 Избранное|Favorites|Omiljeno
+Убрали из избранного|Removed from favorites|Uklonjeno iz omiljenog
+Сохранено на этом устройстве|Saved on this device|Sačuvano na ovom uređaju
 Уведомления|Notifications|Obavještenja
 Меню аккаунта|Account menu|Meni naloga
 Оператор|Operator|Operater
@@ -61,6 +76,8 @@ const translated = `Перейти к содержимому|Skip to content|Pre
 Сообщение|Message|Poruka
 Отправить|Send|Pošalji
 Написать автору|Message the author|Piši autoru
+Открыть переписку|Open the chat|Otvori razgovor
+Переписка по этому объявлению уже начата.|You already have a chat about this listing.|Već imate razgovor o ovom oglasu.
 Ваше сообщение|Your message|Vaša poruka
 Здравствуйте! Объявление ещё актуально?|Hello! Is this still available?|Zdravo! Da li je oglas još aktuelan?
 Отправить сообщение|Send message|Pošalji poruku
@@ -125,6 +142,7 @@ const translated = `Перейти к содержимому|Skip to content|Pre
 Все заявки|All requests|Svi zahtjevi
 Открыта|Open|Otvoren
 По договорённости|Negotiable|Po dogovoru
+Договорная цена|Negotiable price|Cijena po dogovoru
 отклик|reply|ponuda
 отклика|replies|ponude
 откликов|replies|ponuda
@@ -728,7 +746,184 @@ JPEG, PNG или WebP|JPEG, PNG or WebP|JPEG, PNG ili WebP
 порция|portion|porcija
 товар|item|proizvod
 кг|kg|kg
-консультация|consultation|konsultacija`;
+консультация|consultation|konsultacija
+карусель|carousel|karusel
+Пейзажи Черногории|Landscapes of Montenegro|Predjeli Crne Gore
+Котор|Kotor|Kotor
+Свети-Стефан|Sveti Stefan|Sveti Stefan
+Пераст|Perast|Perast
+Дурмитор|Durmitor|Durmitor
+Терракотовые крыши Котора на берегу Бока-Которского залива|Terracotta rooftops of Kotor on the Bay of Kotor|Terakotni krovovi Kotora uz Bokokotorski zaliv
+Остров Свети-Стефан и бирюзовое Адриатическое море|Sveti Stefan island and the turquoise Adriatic Sea|Ostrvo Sveti Stefan i tirkizno Jadransko more
+Каменные дома и колокольня Пераста у подножия гор|Stone houses and the bell tower of Perast beneath the mountains|Kamene kuće i zvonik Perasta podno planina
+Отражение гор и леса в зелёной воде Чёрного озера в Дурмиторе|Mountains and forest reflected in the green waters of Black Lake in Durmitor|Odraz planina i šume u zelenoj vodi Crnog jezera na Durmitoru
+Черногория|Montenegro|Crna Gora
+Маленькая страна.|A small country.|Mala zemlja.
+Большое чувство дома.|A big feeling of home.|Veliki osjećaj doma.
+Свои люди — рядом|Your people, nearby|Vaši ljudi su blizu
+От первой заявки до результата|From first request to result|Od prvog zahtjeva do rezultata
+Выбор фотографии|Choose a photo|Izaberite fotografiju
+Показать фото: {0}|Show photo: {0}|Prikaži fotografiju: {0}
+Управление каруселью|Carousel controls|Kontrole karusela
+Приостановить слайд-шоу|Pause slideshow|Pauziraj projekciju
+Включить слайд-шоу|Play slideshow|Pokreni projekciju
+Предыдущее фото|Previous photo|Prethodna fotografija
+Следующее фото|Next photo|Sljedeća fotografija
+Фото {0} из {1}.|Photo {0} of {1}.|Fotografija {0} od {1}.
+Этот email уже зарегистрирован. Войдите по паролю или по коду из письма, затем привяжите Google в профиле.|This email is already registered. Sign in with your password or an email code, then link Google in your profile.|Ova email adresa je već registrovana. Prijavite se lozinkom ili kodom iz emaila, a zatim povežite Google u profilu.
+Забыли пароль?|Forgot password?|Zaboravili ste lozinku?
+Изменить пароль|Change password|Promijenite lozinku
+Новый пароль|New password|Nova lozinka
+Сохранить новый пароль|Save new password|Sačuvaj novu lozinku
+Сохраняем…|Saving…|Čuvanje…
+Пароль обновлён.|Password updated.|Lozinka je ažurirana.
+Войти через приложение Telegram|Sign in with the Telegram app|Prijavite se putem aplikacije Telegram
+В боте нажмите «Начать», затем «Войти в Blizu». Если сайт откроется в другом браузере, а вы хотите войти здесь, введите код от бота.|In the bot, press Start, then “Войти в Blizu”. If the site opens in another browser and you want to sign in here, enter the code from the bot.|U botu pritisnite Start, zatim „Войти в Blizu“. Ako se sajt otvori u drugom pregledaču, a želite da se prijavite ovdje, unesite kod koji je poslao bot.
+Войти по коду|Sign in with the code|Prijavite se kodom
+Проверяем…|Checking…|Provjera…
+Код от бота|Code from the bot|Kod od bota
+Нет Telegram на этом телефоне?|No Telegram on this phone?|Nemate Telegram na ovom telefonu?
+Нет приложения Telegram?|No Telegram app?|Nemate aplikaciju Telegram?
+Войдите по номеру телефона.|Sign in with your phone number.|Prijavite se brojem telefona.
+Бот присылает новые сообщения в Telegram. Там же можно ответить.|The bot sends new messages to Telegram. You can reply there too.|Bot šalje nove poruke na Telegram. Tamo možete i odgovoriti.
+Откройте бота и нажмите «Начать», чтобы получать сообщения в Telegram.|Open the bot and press Start to get messages in Telegram.|Otvorite bota i pritisnite Start da biste primali poruke na Telegramu.
+QR-код для телефона|QR code for your phone|QR kod za telefon
+Скрыть QR-код|Hide QR code|Sakrij QR kod
+QR-код для входа в бота|QR code that opens the bot|QR kod koji otvara bota
+Наведите камеру телефона, и откроется бот Blizu.|Point your phone camera here to open the Blizu bot.|Usmjerite kameru telefona ovdje da otvorite Blizu bota.
+Кода не будет. Откройте Telegram и подтвердите вход.|There will be no code. Open Telegram and confirm the sign-in.|Kod neće stići. Otvorite Telegram i potvrdite prijavu.
+Вход через Telegram|Telegram sign-in|Prijava putem Telegrama
+Вы входите в Blizu как {0}.|You are signing in to Blizu as {0}.|Prijavljujete se na Blizu kao {0}.
+Вы входите в Blizu через Telegram.|You are signing in to Blizu with Telegram.|Prijavljujete se na Blizu putem Telegrama.
+Если это не ваше имя, закройте страницу.|If this is not your name, close the page.|Ako ovo nije vaše ime, zatvorite stranicu.
+Ссылка для входа устарела или уже использована. Начните вход заново.|The sign-in link has expired or was already used. Start again.|Link za prijavu je istekao ili je već iskorišćen. Počnite ponovo.
+Код не подошёл или устарел. Проверьте код или начните вход заново.|The code is wrong or has expired. Check the code or start again.|Kod nije ispravan ili je istekao. Provjerite kod ili počnite ponovo.
+Этот Telegram уже привязан к другому аккаунту.|This Telegram is already linked to another account.|Ovaj Telegram je već povezan s drugim nalogom.
+К аккаунту уже привязан другой Telegram.|Another Telegram is already linked to this account.|S ovim nalogom je već povezan drugi Telegram.
+Привязать Telegram|Link Telegram|Povežite Telegram
+В боте нажмите «Начать», затем «Привязать Telegram». Если сайт откроется в другом браузере, введите здесь код от бота.|In the bot, press Start, then “Привязать Telegram”. If the site opens in another browser, enter the code from the bot here.|U botu pritisnite Start, zatim „Привязать Telegram“. Ako se sajt otvori u drugom pregledaču, ovdje unesite kod koji je poslao bot.
+Привязать по коду|Link with the code|Povežite kodom
+Подтвердите по номеру телефона.|Confirm with your phone number.|Potvrdite brojem telefona.
+Привязка Telegram|Linking Telegram|Povezivanje Telegrama
+Вы привязываете Telegram к своему аккаунту Blizu: {0}.|You are linking Telegram to your Blizu account: {0}.|Povezujete Telegram sa svojim Blizu nalogom: {0}.
+Чтобы привязать Telegram, откройте ссылку в браузере, где вы вошли в свой аккаунт Blizu, или введите там код от бота.|To link Telegram, open the link in the browser where you are signed in to your Blizu account, or enter the code from the bot there.|Da povežete Telegram, otvorite link u pregledaču u kojem ste prijavljeni na svoj Blizu nalog ili tamo unesite kod od bota.
+Вход через Telegram включён|Telegram sign-in is on|Prijava putem Telegrama je uključena
+Сообщения в Telegram|Messages in Telegram|Poruke na Telegramu
+Проверяем подключение…|Checking connection…|Provjera povezivanja…
+Не удалось проверить подключение Telegram.|Could not check the Telegram connection.|Nije moguće provjeriti Telegram vezu.
+Подключено: сообщения приходят от бота|Connected: messages come from the bot|Povezano: poruke stižu od bota
+Не подключено: бот не присылает вам сообщения. Откройте бота и нажмите «Начать», чтобы получать сообщения Blizu в Telegram.|Not connected: the bot does not send you messages. Open the bot and press Start to get Blizu messages in Telegram.|Nije povezano: bot vam ne šalje poruke. Otvorite bota i pritisnite Start da biste primali Blizu poruke na Telegramu.
+Открыть бота|Open the bot|Otvori bota
+Подключить Telegram|Connect Telegram|Poveži Telegram
+Отключить сообщения|Turn off messages|Isključi poruke
+Отключаем…|Disconnecting…|Prekidanje veze…
+Создаём ссылку…|Creating link…|Kreiranje veze…
+Telegram отключён от переписок Blizu.|Telegram disconnected from Blizu chats.|Telegram je isključen iz Blizu razgovora.
+Не пропускайте сообщения покупателей|Don't miss messages from buyers|Ne propuštajte poruke kupaca
+Подключите Telegram, и бот пришлёт сообщение, как только вам напишут по объявлению.|Connect Telegram and the bot will message you as soon as someone writes about your listing.|Povežite Telegram i bot će vam poslati poruku čim vam neko piše o oglasu.
+Наличие, цену и детали уточните у автора в личных сообщениях.|Ask the author about availability, the price and details in private messages.|Dostupnost, cijenu i detalje provjerite kod autora u privatnim porukama.
+По какому объявлению|Which listing is this about|Na koji oglas se odnosi
+Написать|Message|Piši
+Логи|Logs|Logovi
+Все записи|All records|Svi zapisi
+Поиск по логам|Log search|Pretraga logova
+Пользователь или id|User or id|Korisnik ili id
+С какого времени|From|Od
+По какое время|To|Do
+Всё: {0}|All: {0}|Sve: {0}
+Любой результат|Any result|Bilo koji rezultat
+Цепочка {0}|Chain {0}|Lanac {0}
+Время|Time|Vrijeme
+Из бота|From the bot|Iz bota
+С сайта|From the site|Sa sajta
+Telegram подключён|Telegram connected|Telegram povezan
+Telegram не подключён|Telegram not connected|Telegram nije povezan
+Код ответа: {0}|Response code: {0}|Kod odgovora: {0}
+{0} мс|{0} ms|{0} ms
+Открытых вкладок: {0}|Open tabs: {0}|Otvorenih kartica: {0}
+Пропущено: {0}|Skipped: {0}|Preskočeno: {0}
+Отправлено с опозданием, с: {0}|Sent late, s: {0}|Poslato sa zakašnjenjem, s: {0}
+Переписка: {0}|Conversation: {0}|Prepiska: {0}
+Сообщение: {0}|Message: {0}|Poruka: {0}
+Сообщение из переписки|Conversation message|Poruka iz prepiske
+Ответ бота|Bot reply|Odgovor bota
+Кнопка и код для входа|Sign-in button and code|Dugme i kod za prijavu
+Приветствие бота|Bot greeting|Pozdrav bota
+Код для входа|Sign-in code|Kod za prijavu
+Начато|Started|Započeto
+Успешно|Success|Uspješno
+Не отправлено|Not sent|Nije poslato
+Ошибка|Error|Greška
+Неизвестно|Unknown|Nepoznato
+Бот|Bot|Bot
+Вход|Sign-in|Prijava
+Письма|Emails|Emailovi
+Открытый сайт|Open site|Otvoren sajt
+Браузер|Browser|Pregledač
+Запросы|Requests|Zahtjevi
+Сервер|Server|Server
+Сообщение получено сервером|Message received by the server|Server je primio poruku
+Сообщение сохранено в переписку|Message saved to the conversation|Poruka sačuvana u prepisci
+Определён получатель|Recipient determined|Primalac određen
+Запрос в Telegram|Request to Telegram|Zahtjev Telegramu
+Ответ Telegram|Telegram response|Odgovor Telegrama
+В Telegram не отправлено|Not sent to Telegram|Nije poslato u Telegram
+Команда боту|Bot command|Komanda botu
+Подключение Telegram|Telegram connection|Povezivanje Telegrama
+Отключение Telegram|Telegram disconnection|Isključivanje Telegrama
+Вход на сайт|Site sign-in|Prijava na sajt
+Запрос на отправку письма|Email request|Zahtjev za slanje emaila
+Ответ почтового сервиса|Email service response|Odgovor email servisa
+Письмо не отправлено|Email not sent|Email nije poslat
+Запрос на отправку push|Push request|Zahtjev za slanje push obavještenja
+Ответ push-сервиса|Push service response|Odgovor push servisa
+Push не отправлен|Push not sent|Push nije poslat
+Обновление открытого сайта|Open site refresh|Osvježavanje otvorenog sajta
+Ошибка в браузере|Browser error|Greška u pregledaču
+Запрос к серверу|Server request|Zahtjev serveru
+Ошибка сервера|Server error|Greška servera
+Запуск сервера|Server start|Pokretanje servera
+Остановка сервера|Server stop|Zaustavljanje servera
+Часть записей пропущена|Some records were skipped|Dio zapisa je preskočen
+Имя, email или любой id|Name, email or any id|Ime, email ili bilo koji id
+Когда|When|Kada
+Последний час|Last hour|Posljednji sat
+Последние сутки|Last 24 hours|Posljednja 24 sata
+Последние 7 дней|Last 7 days|Posljednjih 7 dana
+Всё время|All time|Sve vrijeme
+Свой период|Custom period|Prilagođeni period
+Что искать|What to find|Šta tražiti
+Всё подряд|Everything|Sve
+Есть проблема|Has a problem|Ima problem
+Событий: {0}|Events: {0}|Događaja: {0}
+Показать все события|Show all events|Prikaži sve događaje
+Ссылка на цепочку {0}|Link to chain {0}|Link ka lancu {0}
+Попробуйте «Всё время» или другое имя. Записи хранятся 30 дней.|Try "All time" or another name. Records are kept for 30 days.|Probajte „Sve vrijeme“ ili drugo ime. Zapisi se čuvaju 30 dana.
+Сообщение из бота|Message from the bot|Poruka iz bota
+Сообщение с сайта|Message from the site|Poruka sa sajta
+Сайт|Site|Sajt
+Почта|Email|Email
+отправлено|sent|poslato
+не отправлено|not sent|nije poslato
+ошибка|error|greška
+неизвестно|unknown|nepoznato
+ждём ответа|waiting for an answer|čekamo odgovor
+Выбрать файлы|Choose files|Izaberite datoteke
+Прикреплённое изображение|Attached image|Priložena slika
+Подключение пока в разработке. Оставьте заявку — мы сообщим, когда канал заработает.|Connection is still in development. Leave a request and we will let you know when the channel is available.|Povezivanje je još u razvoju. Ostavite zahtjev i obavijestićemo vas kada kanal bude dostupan.
+Запросите подключение, и команда Blizu свяжется с вами, когда появится возможность.|Request access and the Blizu team will contact you when it becomes available.|Zatražite povezivanje i Blizu tim će vas kontaktirati kada bude dostupno.
+Согласен передать мой контакт администраторам Blizu для связи по этому запросу.|I agree to share my contact with Blizu administrators so they can contact me about this request.|Saglasan/saglasna sam da podijelim svoj kontakt sa Blizu administratorima radi ovog zahtjeva.
+Заявка отправлена|Request submitted|Zahtjev je poslat
+Отправляем…|Submitting…|Šaljemo…
+Запросить подключение|Request connection|Zatraži povezivanje
+Для связи используется контакт, указанный в вашем профиле Blizu, или email аккаунта.|We will use the contact in your Blizu profile or your account email.|Za kontakt ćemo koristiti podatke iz vašeg Blizu profila ili e-mail naloga.
+Заявка принята. Администратор получил ваш контакт и сможет связаться с вами.|Request received. The administrator has your contact and can get in touch.|Zahtjev je primljen. Administrator ima vaš kontakt i može vas kontaktirati.
+Заявка сохранена. Уведомление администратору ожидает отправки.|Request saved. The administrator notification is pending.|Zahtjev je sačuvan. Obavještenje administratoru čeka slanje.
+Апелляция уже отправлена|Appeal already submitted|Žalba je već poslata
+Оператор рассматривает обращение. Повторно отправить апелляцию можно после ответа.|An operator is reviewing your appeal. You can submit another appeal after receiving a response.|Operater razmatra vašu žalbu. Novu žalbu možete poslati nakon odgovora.
+Апелляция рассмотрена|Appeal reviewed|Žalba je razmotrena
+Апелляция отклонена|Appeal declined|Žalba je odbijena
+`;
 
 const catalog = new Map(
   translated.split("\n").map((row) => {

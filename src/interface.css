@@ -39,7 +39,7 @@
   }
 }
 .site-header .account-dropdown,
-.site-header .notifications-dropdown {
+:is(.site-header, .mobile-notifications) .notifications-dropdown {
   background: var(--surface);
   border-color: var(--border);
   backdrop-filter: none;
@@ -139,10 +139,11 @@
   min-width: 44px;
   min-height: 44px;
 }
-.mobile-discovery-brand:has(.locale-picker[open]) {
+.mobile-discovery-brand:has(.locale-picker[open], .notifications-dropdown) {
   z-index: 6;
 }
-.discover-hero .discover-intro:has(.locale-picker[open]) {
+.discover-hero
+  .discover-intro:has(.locale-picker[open], .mobile-notifications .dropdown) {
   overflow: visible;
 }
 .mobile-appearance .city-picker-options {
@@ -209,6 +210,21 @@
 .public-provider-head p > svg {
   vertical-align: middle;
   color: var(--accent);
+}
+.public-provider-head > div {
+  flex: 1;
+  min-width: 0;
+}
+.public-provider-message {
+  flex-shrink: 0;
+}
+@media (max-width: 640px) {
+  .public-provider-head {
+    flex-wrap: wrap;
+  }
+  .public-provider-message {
+    width: 100%;
+  }
 }
 .public-provider-list-title {
   display: flex;
@@ -940,5 +956,176 @@
     background: var(--surface);
     border-color: var(--border);
     color: var(--ink);
+  }
+}
+
+
+/* Required, versioned account rules confirmation. */
+.charter-modal .modal-inner {
+  width: min(100%, 560px);
+  max-height: min(82dvh, 760px);
+  overflow-y: auto;
+}
+.charter-summary {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding-left: 22px;
+  line-height: 1.55;
+}
+.charter-summary li::marker {
+  color: var(--accent, #28646d);
+}
+.checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.checkbox-row input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--accent, #28646d);
+}
+
+
+.social-auth-options {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+.telegram-login-widget {
+  display: flex;
+  justify-content: center;
+  min-height: 42px;
+}
+/* Telegram's button supports both themes. Without the same value here the browser puts an opaque
+   dark background behind it on devices with a dark theme. */
+.telegram-login-widget iframe {
+  color-scheme: light dark;
+}
+.telegram-app-login {
+  display: grid;
+  gap: 14px;
+}
+.telegram-app-login p {
+  margin: 0;
+  font-size: 0.92rem;
+}
+.telegram-app-login-fallback {
+  display: grid;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  text-align: center;
+}
+.telegram-app-login-fallback p {
+  display: grid;
+  gap: 2px;
+}
+.telegram-app-login-no-app {
+  justify-self: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--muted, #66746f);
+  font: inherit;
+  font-size: 0.92rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.telegram-bot-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border-radius: 18px;
+}
+.conversation-thread .telegram-bot-link {
+  margin: 16px 0 0;
+}
+.telegram-bot-link-text {
+  display: grid;
+  flex: 1 1 240px;
+  gap: 2px;
+}
+.telegram-bot-link-text span,
+.telegram-bot-link-qr > span {
+  color: var(--muted, #66746f);
+  font-size: 0.9rem;
+}
+.telegram-bot-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.telegram-bot-link-qr {
+  display: grid;
+  flex-basis: 100%;
+  justify-items: center;
+  gap: 10px;
+  text-align: center;
+}
+.telegram-bot-qr {
+  width: 200px;
+  height: 200px;
+  border-radius: 8px;
+}
+.telegram-app-login-fallback span,
+.telegram-login-page small {
+  color: var(--muted, #66746f);
+}
+.telegram-login-page {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+}
+.profile-linked-auth {
+  display: grid;
+  gap: 10px;
+  grid-column: 1 / -1;
+  padding-top: 12px;
+}
+.profile-linked-auth strong {
+  font-size: 0.92rem;
+}
+.profile-linked-auth > span {
+  color: var(--muted, #66746f);
+  font-size: 0.9rem;
+}
+
+
+/* Mobile workspace navigation: keep labels readable without squeezing tabs. */
+@media (max-width: 760px) {
+  .workspace-page .workspace-nav {
+    display: flex;
+    justify-content: flex-start;
+    gap: 6px;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .workspace-page .workspace-nav::-webkit-scrollbar {
+    display: none;
+  }
+  .workspace-page .workspace-nav > a {
+    flex: 0 0 auto;
+    min-width: max-content;
+    min-height: 44px;
+    padding-inline: 12px;
+    white-space: nowrap;
+    overflow-wrap: normal;
+    scroll-snap-align: start;
   }
 }

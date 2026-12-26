@@ -9,7 +9,9 @@ import { rateLimit } from "express-rate-limit";
 import multer from "multer";
 import {
   createHash,
+  createHmac,
   randomBytes,
+  randomInt,
   randomUUID,
   scrypt,
   timingSafeEqual,
@@ -47,12 +49,24 @@ import { createListingEditor, isListingImageFile } from "./listing-editor.js";
 import { maxListingPhotoBytes, maxListingPhotos } from "../shared/listing-edit.js";
 import { createListingPreviews } from "./listing-previews.js";
 import { registerConversationRoutes } from "./listing-conversations.js";
+import { linkEarlierTelegramUsers, linkTelegramChatOnLogin, registerTelegramBridge, logRecipient, sendTelegramConversationMessage } from "./telegram-bridge.js";
+import {
+  createTelegramLoginUrl,
+  previewTelegramLogin,
+  takeTelegramLoginByCode,
+  takeTelegramLoginByLink,
+} from "./telegram-app-login.js";
+import { safeTextEqual, verifyGoogleIdToken, verifyTelegramLoginData, type TelegramIdentity } from "./social-auth.js";
+import { registerClientErrors, registerRequestLog } from "./request-log.js";
 import { registerAssistant, type AssistantConfig } from "./assistant.js";
+import { expandServiceArea } from "../shared/service-area.js";
+import { markConversationActive } from "./conversation-presence.js";
+import { registerMessengerInterestRoutes } from "./messenger-interest.js";
 
 const scryptAsync = promisify(scrypt);
 const userSelect = "id,name,email,city,role,contact,rating,verified";
-const listingsSelect = `SELECT l.*, u.name providerName,u.rating providerRating,u.verified providerVerified FROM listings l JOIN users u ON u.id=l.providerId`;
-const requestsSelect = `SELECT r.*,u.name customerName,(SELECT COUNT(*) FROM offers o WHERE o.requestId=r.id) offerCount FROM requests r JOIN users u ON u.id=r.customerId`;
+const listingsSelect = `SELECT l.*,u.name providerName,u.rating providerRating,u.verified providerVerified,CASE WHEN EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id) THEN (SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id) ELSE json_array(l.city) END serviceCities FROM listings l JOIN users u ON u.id=l.providerId`;
+const requestsSelect = `SELECT r.*,u.name customerName,(SELECT COUNT(*) FROM offers o WHERE o.requestId=r.id) offerCount,CASE WHEN EXISTS(SELECT 1 FROM request_service_cities sc WHERE sc.requestId=r.id) THEN (SELECT json_group_array(city) FROM request_service_cities sc WHERE sc.requestId=r.id) ELSE json_array(r.city) END serviceCities FROM requests r JOIN users u ON u.id=r.customerId`;
 const offersSelect = `SELECT o.*,u.name providerName,u.rating providerRating FROM offers o JOIN users u ON u.id=o.providerId`;
 const ordersSelect = `SELECT o.*,c.name customerName,p.name providerName,c.contact customerContact,p.contact providerContact FROM orders o JOIN users c ON c.id=o.customerId JOIN users p ON p.id=o.providerId`;
 const incidentsSelect = `SELECT i.*,o.title,c.name customerName,p.name providerName FROM incidents i JOIN orders o ON o.id=i.orderId JOIN users c ON c.id=o.customerId JOIN users p ON p.id=o.providerId`;
@@ -60,6 +74,11 @@ const category = z.enum(
   CATEGORIES.filter((c) => c.id !== "all").map((c) => c.id),
 );
 const city = z.enum(CITIES);
+const serviceAreaType = z.enum(["selected", "coast", "country"]).default("selected");
+const serviceCities = z.preprocess((value) => {
+  if (typeof value === "string") { try { return JSON.parse(value); } catch { return []; } }
+  return value;
+}, z.array(city).max(CITIES.length).default([]));
 const cityList = z
   .string()
   .max(240)
@@ -102,6 +121,8 @@ const listingFields = z.object({
   description: text(20, 5000),
   category,
   city,
+  serviceAreaType,
+  serviceCities,
   unit: text(1, 40),
   telegram: telegramUsername.default(""),
   viber: viberNumber.default(""),
@@ -110,6 +131,7 @@ const listingUpdate = listingFields.extend({
   title: text(1, 120),
   description: text(1, 5000),
   price: z.number().min(0).max(1000000).nullable(),
+  negotiablePrice: z.boolean().default(false),
   revision: z.number().int().nonnegative(),
   photos: z.array(z.union([
     z.strictObject({ keep: z.string().min(1).max(300) }),
@@ -146,6 +168,18 @@ export type AppOptions = {
   staleHours?: number;
   deliveryEnabled?: boolean;
   assistant?: AssistantConfig;
+  requireCharter?: boolean;
+  charterVersion?: string;
+  emailCodePepper?: string;
+  sendEmailCode?: (email: string, code: string) => Promise<void>;
+  sendMessengerInterestEmail?: (to: string, subject: string, text: string) => Promise<void>;
+  messengerInterestEmail?: string;
+  telegramBotToken?: string;
+  telegramBotUsername?: string;
+  telegramWebhookSecret?: string;
+  googleClientId?: string;
+  googleClientSecret?: string;
+  googleRedirectUri?: string;
 };
 
 export async function passwordHash(password: string) {
@@ -171,6 +205,16 @@ export function createApp(options: AppOptions = {}) {
   const demo = options.demo ?? false;
   const production = options.production ?? false;
   const deliveryEnabled = options.deliveryEnabled ?? false;
+  const requireCharter = options.requireCharter ?? false;
+  const charterVersion = options.charterVersion ?? "2026-12-15";
+  const emailCodePepper = options.emailCodePepper ?? "";
+  const sendEmailCode = options.sendEmailCode;
+  const telegramBotToken = options.telegramBotToken ?? "";
+  const telegramBotUsername = (options.telegramBotUsername ?? "").replace(/^@/, "");
+  const googleClientId = options.googleClientId ?? "";
+  const googleClientSecret = options.googleClientSecret ?? "";
+  const appOrigin = options.origin ?? "http://localhost:5173";
+  const googleRedirectUri = options.googleRedirectUri ?? (appOrigin + "/api/auth/google/callback");
   const publicListings = deliveryEnabled
     ? VISIBLE_LISTING_SQL
     : `${VISIBLE_LISTING_SQL} AND NOT (l.id='l-delivery' AND u.id='demo-logistic')`;
@@ -200,6 +244,7 @@ export function createApp(options: AppOptions = {}) {
       crossOriginResourcePolicy: { policy: "same-origin" },
     }),
   );
+  registerRequestLog(app, store);
   app.use(express.json({ limit: "64kb" }));
   app.use(cookieParser());
   app.use(
@@ -235,6 +280,13 @@ export function createApp(options: AppOptions = {}) {
     }
     next();
   });
+  const hasAcceptedCharter = (userId: string) =>
+    !requireCharter ||
+    !!store.get(
+      "SELECT userId FROM charter_acceptances WHERE userId=? AND version=?",
+      userId,
+      charterVersion,
+    );
   app.use("/api", (req: AuthRequest, _res, next) => {
     const token = req.cookies.blizu_session;
     if (typeof token === "string") {
@@ -253,38 +305,65 @@ export function createApp(options: AppOptions = {}) {
           ...user,
           verified: Boolean(user.verified),
           isOperator: Boolean(user.isOperator),
+          charterAccepted: hasAcceptedCharter(user.id),
         };
     }
     next();
   });
-  const requireUser = (req: AuthRequest, _res: Response, next: NextFunction) =>
+  const requireAuthenticated = (req: AuthRequest, _res: Response, next: NextFunction) =>
     req.user
       ? next()
       : next(new HttpError(401, "Войдите в аккаунт, чтобы продолжить."));
+  const requireUser = (req: AuthRequest, _res: Response, next: NextFunction) =>
+    !req.user
+      ? next(new HttpError(401, "Войдите в аккаунт, чтобы продолжить."))
+      : !hasAcceptedCharter(req.user.id)
+        ? next(new HttpError(428, "Для продолжения примите правила использования Blizu."))
+        : next();
   const role =
     (required: string) =>
     (req: AuthRequest, _res: Response, next: NextFunction) =>
-      req.user?.role === required
-        ? next()
-        : next(new HttpError(403, "Недостаточно прав для этого действия."));
+      !req.user
+        ? next(new HttpError(401, "Войдите в аккаунт, чтобы продолжить."))
+        : !hasAcceptedCharter(req.user.id)
+          ? next(new HttpError(428, "Для продолжения примите правила использования Blizu."))
+          : req.user.role === required
+            ? next()
+            : next(new HttpError(403, "Недостаточно прав для этого действия."));
   const requireMarketplaceUser = (
     req: AuthRequest,
     _res: Response,
     next: NextFunction,
   ) =>
-    isMarketplaceUser(req.user?.role)
-      ? next()
-      : next(new HttpError(403, "Недостаточно прав для этого действия."));
+    !req.user
+      ? next(new HttpError(401, "Войдите в аккаунт, чтобы продолжить."))
+      : !hasAcceptedCharter(req.user.id)
+        ? next(new HttpError(428, "Для продолжения примите правила использования Blizu."))
+        : isMarketplaceUser(req.user.role)
+          ? next()
+          : next(new HttpError(403, "Недостаточно прав для этого действия."));
   const authLimiter = rateLimit({
     windowMs: 15 * 60_000,
     limit: 30,
     message: { error: "Слишком много попыток. Попробуйте через 15 минут." },
   });
+  const emailCodeLimiter = rateLimit({
+    windowMs: 15 * 60_000,
+    limit: 5,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: { error: "Слишком много запросов кода. Попробуйте позже." },
+  });
   function startSession(res: Response, userId: string) {
-    if (isBlocked(store, userId))
+    res.locals.logUserId = userId;
+    const restriction = store.get<{ reason: string }>(
+      "SELECT reason FROM account_restrictions WHERE userId=?",
+      userId,
+    );
+    if (restriction)
       throw new HttpError(
         403,
-        "Аккаунт заблокирован. Обратитесь в поддержку сервиса.",
+        `Аккаунт заблокирован. Причина: ${restriction.reason}`,
       );
     const token = randomBytes(32).toString("hex");
     store.run("DELETE FROM sessions WHERE expiresAt<?", now());
@@ -305,10 +384,12 @@ export function createApp(options: AppOptions = {}) {
       `SELECT ${userSelect},${operatorAccessSql("users")} isOperator FROM users WHERE id=?`,
       userId,
     )!;
+    store.log({ action: "auth.login", userId, details: { path: res.req.path } });
     return {
       ...user,
       verified: Boolean(user.verified),
       isOperator: Boolean(user.isOperator),
+      charterAccepted: hasAcceptedCharter(userId),
     };
   }
   function accessibleOrder(id: string, user: User): Order {
@@ -405,11 +486,374 @@ export function createApp(options: AppOptions = {}) {
   app.get("/api/auth/me", (req: AuthRequest, res) =>
     res.json({ user: req.user ?? null }),
   );
+  app.get("/api/auth/providers", (_req, res) =>
+    res.json({
+      emailCode: Boolean(sendEmailCode && emailCodePepper),
+      telegram: Boolean(telegramBotToken && telegramBotUsername),
+      telegramBotUsername: telegramBotToken && telegramBotUsername ? telegramBotUsername : null,
+      google: Boolean(googleClientId && googleClientSecret),
+    }),
+  );
+  app.get("/api/auth/identities", requireUser, (req: AuthRequest, res) =>
+    res.json({
+      providers: store
+        .all<{ provider: string }>("SELECT provider FROM auth_identities WHERE userId=?", req.user!.id)
+        .map((item) => item.provider),
+    }),
+  );
+  function createOAuthState(provider: "telegram" | "google", nonce: string, verifier: string, userId?: string) {
+    const state = randomBytes(32).toString("base64url");
+    store.run("DELETE FROM oauth_states WHERE expiresAt<?", now());
+    store.run(
+      "INSERT INTO oauth_states (stateHash,provider,nonce,verifier,userId,expiresAt,createdAt) VALUES (?,?,?,?,?,?,?)",
+      digest(state),
+      provider,
+      nonce,
+      verifier,
+      userId ?? null,
+      new Date(Date.now() + 10 * 60_000).toISOString(),
+      now(),
+    );
+    return state;
+  }
+  app.post("/api/auth/telegram/prepare", authLimiter, (req: AuthRequest, res) => {
+    if (!telegramBotToken || !telegramBotUsername)
+      throw new HttpError(404, "Вход через Telegram пока не настроен.");
+    if (req.user && !hasAcceptedCharter(req.user.id))
+      throw new HttpError(428, "Сначала примите правила использования Blizu.");
+    const state = createOAuthState("telegram", "", "", req.user?.id);
+    res.cookie("blizu_telegram_state", state, {
+      httpOnly: true,
+      secure: production,
+      sameSite: "lax",
+      maxAge: 10 * 60_000,
+      path: "/api/auth/telegram",
+    });
+    res.json({
+      botUsername: telegramBotUsername,
+      authUrl: appOrigin + "/api/auth/telegram/callback?state=" + encodeURIComponent(state),
+      // Needs the bot webhook, because the bot answers in the chat.
+      appUrl: options.telegramWebhookSecret
+        ? createTelegramLoginUrl(store, telegramBotUsername, state, req.user?.id)
+        : null,
+    });
+  });
+  app.get("/api/auth/telegram/callback", async (req: AuthRequest, res) => {
+    const state = String(req.query.state ?? "");
+    const cookieState = req.cookies.blizu_telegram_state;
+    res.clearCookie("blizu_telegram_state", {
+      httpOnly: true,
+      secure: production,
+      sameSite: "lax",
+      path: "/api/auth/telegram",
+    });
+    if (!state || typeof cookieState !== "string" || !safeTextEqual(state, cookieState))
+      throw new HttpError(400, "Проверка входа Telegram не пройдена. Повторите попытку.");
+    const pending = store.get<{ provider: string; userId: string | null; expiresAt: string }>(
+      "SELECT provider,userId,expiresAt FROM oauth_states WHERE stateHash=?",
+      digest(state),
+    );
+    if (!pending || pending.provider !== "telegram" || pending.expiresAt <= now())
+      throw new HttpError(401, "Сеанс входа Telegram истёк. Повторите попытку.");
+    store.run("DELETE FROM oauth_states WHERE stateHash=?", digest(state));
+    let identity;
+    try {
+      identity = verifyTelegramLoginData(req.query as Record<string, unknown>, telegramBotToken);
+    } catch (error) {
+      throw new HttpError(401, "Не удалось подтвердить аккаунт Telegram.", error);
+    }
+    if (pending.userId) {
+      if (!req.user || req.user.id !== pending.userId || !hasAcceptedCharter(req.user.id))
+        throw new HttpError(401, "Для привязки Telegram войдите в исходный аккаунт.");
+      await addTelegramToAccount(pending.userId, identity);
+      return res.redirect(appOrigin + "/dashboard/profile?auth=linked");
+    }
+    await signInWithTelegram(res, identity);
+    res.redirect(appOrigin);
+  });
+  // Adds Telegram as one more way to sign in to an existing account.
+  async function addTelegramToAccount(userId: string, identity: TelegramIdentity) {
+    const linked = store.get<{ userId: string }>(
+      "SELECT userId FROM auth_identities WHERE provider='telegram' AND providerUserId=?",
+      identity.id,
+    );
+    if (linked && linked.userId !== userId)
+      throw new HttpError(409, "Этот Telegram уже привязан к другому аккаунту.");
+    const currentTelegram = store.get<{ providerUserId: string }>(
+      "SELECT providerUserId FROM auth_identities WHERE userId=? AND provider='telegram'",
+      userId,
+    );
+    if (currentTelegram && currentTelegram.providerUserId !== identity.id)
+      throw new HttpError(409, "К аккаунту уже привязан другой Telegram.");
+    store.run(
+      "INSERT OR IGNORE INTO auth_identities (provider,providerUserId,userId,createdAt) VALUES ('telegram',?,?,?)",
+      identity.id,
+      userId,
+      now(),
+    );
+    store.log({ action: "telegram.login", userId, reason: "Telegram привязан к аккаунту как способ входа" });
+    // The profile opened next shows the connection, so wait for the result here.
+    await linkTelegramChatOnLogin(store, telegramBotToken, userId, identity.id, identity.username);
+  }
+  // Both Telegram logins end here, so the same Telegram account always opens the same Blizu account.
+  async function signInWithTelegram(res: Response, identity: TelegramIdentity) {
+    const linked = store.get<{ userId: string }>(
+      "SELECT userId FROM auth_identities WHERE provider='telegram' AND providerUserId=?",
+      identity.id,
+    );
+    if (linked) {
+      void linkTelegramChatOnLogin(store, telegramBotToken, linked.userId, identity.id, identity.username);
+      return startSession(res, linked.userId);
+    }
+    const email = "telegram-" + identity.id + "@telegram.blizu.invalid";
+    const existingEmail = store.get<{ id: string }>("SELECT id FROM users WHERE email=?", email);
+    if (existingEmail)
+      throw new HttpError(409, "Не удалось создать аккаунт Telegram. Обратитесь в поддержку.");
+    const id = randomUUID();
+    const password = await passwordHash(randomBytes(32).toString("hex"));
+    store.transaction(() => {
+      store.run(
+        "INSERT INTO users (id,name,email,password,city,role,contact,verified,createdAt) VALUES (?,?,?,?,?,?,?,?,?)",
+        id,
+        identity.name || "Пользователь Telegram",
+        email,
+        password,
+        "Будва",
+        "customer",
+        "",
+        1,
+        now(),
+      );
+      store.run(
+        "INSERT INTO auth_identities (provider,providerUserId,userId,createdAt) VALUES ('telegram',?,?,?)",
+        identity.id,
+        id,
+        now(),
+      );
+    });
+    void linkTelegramChatOnLogin(store, telegramBotToken, id, identity.id, identity.username);
+    return startSession(res, id);
+  }
+  const telegramLoginToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+  const telegramLoginExpired = "Ссылка для входа устарела или уже использована. Начните вход заново.";
+  app.post("/api/auth/telegram/app/preview", authLimiter, (req: AuthRequest, res) => {
+    const token = telegramLoginToken.safeParse(req.body?.token);
+    const preview = token.success && previewTelegramLogin(store, token.data, req.cookies.blizu_telegram_state, req.user?.id);
+    if (!preview) throw new HttpError(401, telegramLoginExpired);
+    res.json(preview);
+  });
+  app.post("/api/auth/telegram/app/finish", authLimiter, async (req: AuthRequest, res) => {
+    const token = telegramLoginToken.safeParse(req.body?.token);
+    const code = z.string().regex(/^\d{6}$/).safeParse(req.body?.code);
+    const confirmed = token.success
+      ? takeTelegramLoginByLink(store, token.data, req.user?.id)
+      : code.success
+        ? takeTelegramLoginByCode(store, code.data, req.cookies.blizu_telegram_state, req.user?.id)
+        : null;
+    if (!confirmed)
+      throw new HttpError(401, token.success ? telegramLoginExpired : "Код не подошёл или устарел. Проверьте код или начните вход заново.");
+    if (confirmed.linkUserId) {
+      if (!hasAcceptedCharter(confirmed.linkUserId))
+        throw new HttpError(428, "Сначала примите правила использования Blizu.");
+      await addTelegramToAccount(confirmed.linkUserId, confirmed.identity);
+      return res.json({ user: req.user });
+    }
+    const user = await signInWithTelegram(res, confirmed.identity);
+    res.json({ user });
+  });
+  function googleAuthorizeUrl(state: string, nonce: string, verifier: string) {
+    const challenge = createHash("sha256").update(verifier).digest("base64url");
+    const params = new URLSearchParams({
+      client_id: googleClientId,
+      redirect_uri: googleRedirectUri,
+      response_type: "code",
+      scope: "openid email profile",
+      state,
+      nonce,
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+    });
+    return "https://accounts.google.com/o/oauth2/v2/auth?" + params.toString();
+  }
+  function beginGoogleLogin(res: Response) {
+    if (!googleClientId || !googleClientSecret)
+      throw new HttpError(404, "Вход через Google пока не настроен.");
+    const nonce = randomBytes(32).toString("base64url");
+    const verifier = randomBytes(32).toString("base64url");
+    const state = createOAuthState("google", nonce, verifier);
+    res.cookie("blizu_google_state", state, {
+      httpOnly: true,
+      secure: production,
+      sameSite: "lax",
+      maxAge: 10 * 60_000,
+      path: "/api/auth/google",
+    });
+    res.redirect(googleAuthorizeUrl(state, nonce, verifier));
+  }
+  app.get("/api/auth/google/start", authLimiter, (_req, res) => beginGoogleLogin(res));
+  app.post("/api/auth/google/link", authLimiter, requireUser, (req: AuthRequest, res) => {
+    if (!googleClientId || !googleClientSecret)
+      throw new HttpError(404, "Вход через Google пока не настроен.");
+    const nonce = randomBytes(32).toString("base64url");
+    const verifier = randomBytes(32).toString("base64url");
+    const state = createOAuthState("google", nonce, verifier, req.user!.id);
+    res.cookie("blizu_google_state", state, {
+      httpOnly: true,
+      secure: production,
+      sameSite: "lax",
+      maxAge: 10 * 60_000,
+      path: "/api/auth/google",
+    });
+    res.json({ url: googleAuthorizeUrl(state, nonce, verifier) });
+  });
+  app.get("/api/auth/google/callback", async (req: AuthRequest, res) => {
+    const state = String(req.query.state ?? "");
+    res.clearCookie("blizu_google_state", {
+      httpOnly: true,
+      secure: production,
+      sameSite: "lax",
+      path: "/api/auth/google",
+    });
+    if (!state)
+      throw new HttpError(400, "Проверка входа Google не пройдена. Повторите попытку.");
+    const pending = store.get<{ nonce: string; verifier: string; userId: string | null; expiresAt: string }>(
+      "SELECT nonce,verifier,userId,expiresAt FROM oauth_states WHERE stateHash=? AND provider='google'",
+      digest(state),
+    );
+    if (!pending || pending.expiresAt <= now())
+      throw new HttpError(401, "Сеанс входа Google истёк. Повторите попытку.");
+    store.run("DELETE FROM oauth_states WHERE stateHash=?", digest(state));
+    if (req.query.error || typeof req.query.code !== "string")
+      throw new HttpError(401, "Вход через Google был отменён или не завершён.");
+    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code: req.query.code,
+        client_id: googleClientId,
+        client_secret: googleClientSecret,
+        redirect_uri: googleRedirectUri,
+        grant_type: "authorization_code",
+        code_verifier: pending.verifier,
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!tokenResponse.ok)
+      throw new HttpError(401, "Google не подтвердил вход. Повторите попытку.", new Error(`Google ответил ${tokenResponse.status}`));
+    const tokenData = await tokenResponse.json() as { id_token?: string };
+    if (!tokenData.id_token)
+      throw new HttpError(401, "Google не вернул подтверждение личности.");
+    let identity;
+    try {
+      identity = await verifyGoogleIdToken(tokenData.id_token, googleClientId, pending.nonce);
+    } catch (error) {
+      throw new HttpError(401, "Не удалось проверить данные аккаунта Google.", error);
+    }
+    const linked = store.get<{ userId: string }>(
+      "SELECT userId FROM auth_identities WHERE provider='google' AND providerUserId=?",
+      identity.sub,
+    );
+    if (pending.userId) {
+      if (!req.user || req.user.id !== pending.userId || !hasAcceptedCharter(req.user.id))
+        throw new HttpError(401, "Для привязки Google войдите в исходный аккаунт.");
+      if (linked && linked.userId !== pending.userId)
+        throw new HttpError(409, "Этот Google уже привязан к другому аккаунту.");
+      const currentGoogle = store.get<{ providerUserId: string }>(
+        "SELECT providerUserId FROM auth_identities WHERE userId=? AND provider='google'",
+        pending.userId,
+      );
+      if (currentGoogle && currentGoogle.providerUserId !== identity.sub)
+        throw new HttpError(409, "К аккаунту уже привязан другой Google.");
+      const emailOwner = store.get<{ id: string }>("SELECT id FROM users WHERE email=?", identity.email);
+      if (emailOwner && emailOwner.id !== pending.userId)
+        throw new HttpError(409, "Этот Google email уже используется другим аккаунтом. Автоматическое объединение запрещено.");
+      store.run(
+        "INSERT OR IGNORE INTO auth_identities (provider,providerUserId,userId,createdAt) VALUES ('google',?,?,?)",
+        identity.sub,
+        pending.userId,
+        now(),
+      );
+      return res.redirect(appOrigin + "/dashboard/profile?auth=linked");
+    }
+    if (linked) {
+      startSession(res, linked.userId);
+      return res.redirect(appOrigin);
+    }
+    if (store.get("SELECT id FROM users WHERE email=?", identity.email))
+      return res.redirect(appOrigin + "/?auth_error=google_email_exists");
+    const id = randomUUID();
+    const password = await passwordHash(randomBytes(32).toString("hex"));
+    store.transaction(() => {
+      store.run(
+        "INSERT INTO users (id,name,email,password,city,role,contact,verified,createdAt) VALUES (?,?,?,?,?,?,?,?,?)",
+        id,
+        identity.name,
+        identity.email,
+        password,
+        "Будва",
+        "customer",
+        "",
+        1,
+        now(),
+      );
+      store.run(
+        "INSERT INTO auth_identities (provider,providerUserId,userId,createdAt) VALUES ('google',?,?,?)",
+        identity.sub,
+        id,
+        now(),
+      );
+    });
+    startSession(res, id);
+    res.redirect(appOrigin);
+  });
+  app.get("/api/auth/charter", (_req, res) =>
+    res.json({
+      version: charterVersion,
+      title: "Правила использования Blizu",
+      summary: [
+        "Blizu помогает пользователям находить местные товары и услуги и связываться друг с другом.",
+        "Пользователи самостоятельно проверяют исполнителей, согласуют условия и отвечают за свои договорённости.",
+        "Оплата и возвраты происходят напрямую между сторонами; Blizu не принимает и не переводит деньги.",
+        "Нельзя размещать незаконный, вводящий в заблуждение или нарушающий права других людей контент.",
+        "Команда Blizu может ограничивать доступ и скрывать материалы при нарушении правил.",
+      ],
+      notice: "Это краткое описание для тестирования механизма согласия, а не утверждённый юридический документ. Полный текст правил и политики конфиденциальности необходимо согласовать до Production.",
+    }),
+  );
+  app.post("/api/auth/charter/accept", requireAuthenticated, (req: AuthRequest, res) => {
+    const input = z.object({ version: z.string().min(1).max(40) }).parse(req.body);
+    if (input.version !== charterVersion)
+      throw new HttpError(409, "Версия правил изменилась. Обновите страницу и повторите попытку.");
+    store.run(
+      "INSERT OR IGNORE INTO charter_acceptances (userId,version,acceptedAt) VALUES (?,?,?)",
+      req.user!.id,
+      charterVersion,
+      now(),
+    );
+    res.json({ ok: true, version: charterVersion, accepted: true });
+  });
   const profileDetails = (userId: string) =>
     store.get<ProfileDetails>(
       "SELECT bio,telegram,viber,showListingContacts FROM user_profiles WHERE userId=?",
       userId,
     );
+  app.get("/api/notification-preferences", requireUser, (req: AuthRequest, res) => {
+    const preferences = store.get<{ emailMessages: number }>(
+      "SELECT emailMessages FROM user_notification_preferences WHERE userId=?",
+      req.user!.id,
+    );
+    res.json({ emailMessages: preferences?.emailMessages !== 0 });
+  });
+  app.patch("/api/notification-preferences", requireUser, (req: AuthRequest, res) => {
+    const input = z.object({ emailMessages: z.boolean() }).strict().parse(req.body);
+    store.run(
+      `INSERT INTO user_notification_preferences(userId,emailMessages) VALUES (?,?)
+       ON CONFLICT(userId) DO UPDATE SET emailMessages=excluded.emailMessages`,
+      req.user!.id,
+      Number(input.emailMessages),
+    );
+    res.json({ emailMessages: input.emailMessages });
+  });
   app.get("/api/profile", requireUser, (req: AuthRequest, res) => {
     const { id, name, city, contact } = req.user!;
     const details = profileDetails(id);
@@ -488,6 +932,175 @@ export function createApp(options: AppOptions = {}) {
     );
     res.status(201).json({ user: startSession(res, id) });
   });
+  app.post("/api/auth/email/start", emailCodeLimiter, async (req, res) => {
+    if (!sendEmailCode || !emailCodePepper)
+      throw new HttpError(503, "Вход по email временно не настроен.");
+    const input = z.object({
+      email: z.email().max(254).transform((value) => value.toLowerCase()),
+    }).parse(req.body);
+    const previous = store.get<{ createdAt: string }>(
+      "SELECT createdAt FROM email_login_codes WHERE email=?",
+      input.email,
+    );
+    if (previous && Date.now() - Date.parse(previous.createdAt) < 60_000)
+      throw new HttpError(429, "Подождите минуту перед повторной отправкой кода.");
+    const code = String(randomInt(100000, 1000000));
+    const codeHash = createHmac("sha256", emailCodePepper)
+      .update(`${input.email}:${code}`)
+      .digest("hex");
+    store.run("DELETE FROM email_login_codes WHERE email=? OR expiresAt<?", input.email, now());
+    store.run(
+      "INSERT INTO email_login_codes (email,codeHash,expiresAt,attempts,createdAt) VALUES (?,?,?,?,?)",
+      input.email,
+      codeHash,
+      new Date(Date.now() + 10 * 60_000).toISOString(),
+      0,
+      now(),
+    );
+    const about = {
+      userId: store.get<{ id: string }>("SELECT id FROM users WHERE email=?", input.email)?.id,
+      details: { purpose: "code" as const },
+    };
+    store.log({ ...about, action: "email.request", result: "started" });
+    const startedAt = performance.now();
+    try {
+      await sendEmailCode(input.email, code);
+      store.log({ ...about, action: "email.response", durationMs: performance.now() - startedAt });
+    } catch (error) {
+      store.logError(error, { ...about, action: "email.response", durationMs: performance.now() - startedAt });
+      store.run("DELETE FROM email_login_codes WHERE email=?", input.email);
+      throw new HttpError(503, "Не удалось отправить код. Попробуйте позже.");
+    }
+    res.json({ ok: true, message: "Если адрес доступен, код отправлен." });
+  });
+  app.post("/api/auth/email/verify", authLimiter, async (req, res) => {
+    if (!emailCodePepper)
+      throw new HttpError(503, "Вход по email временно не настроен.");
+    const input = z.object({
+      email: z.email().max(254).transform((value) => value.toLowerCase()),
+      code: z.string().regex(/^\d{6}$/),
+    }).parse(req.body);
+    res.locals.logUserId = store.get<{ id: string }>("SELECT id FROM users WHERE email=?", input.email)?.id;
+    const record = store.get<{ codeHash: string; expiresAt: string; attempts: number }>(
+      "SELECT codeHash,expiresAt,attempts FROM email_login_codes WHERE email=?",
+      input.email,
+    );
+    if (!record || record.expiresAt <= now() || record.attempts >= 5) {
+      store.run("DELETE FROM email_login_codes WHERE email=?", input.email);
+      throw new HttpError(401, "Код недействителен или истёк. Запросите новый.");
+    }
+    const expected = Buffer.from(record.codeHash, "hex");
+    const actual = Buffer.from(
+      createHmac("sha256", emailCodePepper).update(`${input.email}:${input.code}`).digest("hex"),
+      "hex",
+    );
+    if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+      const attempts = record.attempts + 1;
+      if (attempts >= 5)
+        store.run("DELETE FROM email_login_codes WHERE email=?", input.email);
+      else
+        store.run("UPDATE email_login_codes SET attempts=? WHERE email=?", attempts, input.email);
+      throw new HttpError(401, "Код недействителен или истёк. Запросите новый.");
+    }
+    let user = store.get<User>("SELECT * FROM users WHERE email=?", input.email);
+    store.transaction(() => {
+      store.run("DELETE FROM email_login_codes WHERE email=?", input.email);
+      if (!user) {
+        const id = randomUUID();
+        store.run(
+          "INSERT INTO users (id,name,email,password,city,role,contact,verified,createdAt) VALUES (?,?,?,?,?,?,?,?,?)",
+          id,
+          "Пользователь",
+          input.email,
+          `${randomBytes(16).toString("hex")}:${randomBytes(64).toString("hex")}`,
+          "Будва",
+          "customer",
+          "",
+          1,
+          now(),
+        );
+        user = store.get<User>("SELECT * FROM users WHERE id=?", id);
+      } else {
+        store.run("UPDATE users SET verified=1 WHERE id=?", user.id);
+      }
+    });
+    if (!user) throw new HttpError(500, "Не удалось создать аккаунт.");
+    res.json({ user: startSession(res, user.id) });
+  });
+  app.post("/api/profile/password", authLimiter, requireUser, async (req: AuthRequest, res) => {
+    const input = z.object({ password: z.string().min(10).max(128) }).parse(req.body);
+    const password = await passwordHash(input.password);
+    store.run("UPDATE users SET password=? WHERE id=?", password, req.user!.id);
+    res.json({ ok: true });
+  });
+  app.post("/api/auth/appeals/status", authLimiter, async (req, res) => {
+    const input = z.object({
+      email: z.email().max(254).transform((value) => value.toLowerCase()),
+      password: z.string().min(1).max(128),
+    }).strict().parse(req.body);
+    const user = store.get<User & { password: string }>(
+      "SELECT * FROM users WHERE email=?",
+      input.email,
+    );
+    const valid = await passwordMatches(
+      input.password,
+      user?.password ?? `${"0".repeat(32)}:${"0".repeat(128)}`,
+    );
+    if (!user || !valid)
+      throw new HttpError(401, "Неверный email или пароль.");
+    const restriction = store.get<{ reason: string }>(
+      "SELECT reason FROM account_restrictions WHERE userId=?",
+      user.id,
+    );
+    const appeal = store.get<{ status: string; resolution: string; updatedAt: string }>(
+      "SELECT status,resolution,updatedAt FROM reports WHERE reporterId=? AND targetType='user' AND targetId=? AND category='appeal' ORDER BY createdAt DESC LIMIT 1",
+      user.id,
+      user.id,
+    );
+    res.json({ blocked: !!restriction, reason: restriction?.reason ?? "", appeal: appeal ?? null });
+  });
+  app.post("/api/auth/appeals", authLimiter, async (req, res) => {
+    const input = z.object({
+      email: z.email().max(254).transform((value) => value.toLowerCase()),
+      password: z.string().min(1).max(128),
+      description: text(10, 2000),
+    }).strict().parse(req.body);
+    const user = store.get<User & { password: string }>(
+      "SELECT * FROM users WHERE email=?",
+      input.email,
+    );
+    const valid = await passwordMatches(
+      input.password,
+      user?.password ?? `${"0".repeat(32)}:${"0".repeat(128)}`,
+    );
+    if (!user || !valid)
+      throw new HttpError(401, "Неверный email или пароль.");
+    const restriction = store.get<{ reason: string }>(
+      "SELECT reason FROM account_restrictions WHERE userId=?",
+      user.id,
+    );
+    if (!restriction)
+      throw new HttpError(409, "Для этого аккаунта апелляция не требуется.");
+    const existing = store.get<{ id: string }>(
+      "SELECT id FROM reports WHERE reporterId=? AND targetType='user' AND targetId=? AND category='appeal' AND status='open'",
+      user.id,
+      user.id,
+    );
+    if (existing)
+      throw new HttpError(409, "Ваша апелляция уже отправлена. Дождитесь ответа оператора.");
+    const id = randomUUID();
+    store.transaction(() => {
+      store.run(
+        "INSERT INTO reports (id,targetType,targetId,reporterId,category,description,createdAt,updatedAt) VALUES (?,'user',?,?,'appeal',?,?,?)",
+        id, user.id, user.id, input.description, now(), now(),
+      );
+      for (const operator of store.all<{ userId: string }>(
+        "SELECT userId FROM operator_access WHERE userId NOT IN (SELECT userId FROM account_restrictions)",
+      ))
+        store.notify(operator.userId, "Новая апелляция по блокировке аккаунта", "/operator?tab=reports&state=open");
+    });
+    res.status(201).json({ id, message: "Апелляция отправлена. Повторно отправить её можно будет после ответа оператора." });
+  });
   app.post("/api/auth/login", authLimiter, async (req, res) => {
     const input = z
       .object({
@@ -499,6 +1112,7 @@ export function createApp(options: AppOptions = {}) {
       "SELECT * FROM users WHERE email=?",
       input.email,
     );
+    res.locals.logUserId = user?.id;
     // Run scrypt even for unknown emails to avoid a fast account enumeration path.
     const valid = await passwordMatches(
       input.password,
@@ -530,7 +1144,18 @@ export function createApp(options: AppOptions = {}) {
     });
     res.json({ ok: true });
   });
-  registerConversationRoutes(app, store, requireUser, publicListings);
+  registerConversationRoutes(app, store, requireUser, publicListings, telegramBotToken, uploadDir);
+  registerMessengerInterestRoutes(app, store, requireUser, {
+    sendEmail: options.sendMessengerInterestEmail,
+    adminEmail: options.messengerInterestEmail ?? "cap7goo@gmail.com",
+  });
+  registerTelegramBridge(app, store, requireUser, {
+    botToken: telegramBotToken,
+    botUsername: telegramBotUsername,
+    webhookSecret: options.telegramWebhookSecret ?? "",
+    appOrigin,
+  });
+  void linkEarlierTelegramUsers(store, telegramBotToken);
 
   function findListings(query: unknown) {
     const input = z
@@ -581,11 +1206,11 @@ export function createApp(options: AppOptions = {}) {
       params.push(input.category);
     }
     if (input.cities?.length) {
-      where.push(`l.city IN (${input.cities.map(() => "?").join(",")})`);
-      params.push(...input.cities);
+      where.push(`(l.city IN (${input.cities.map(() => "?").join(",")}) OR EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id AND sc.city IN (${input.cities.map(() => "?").join(",")})))`);
+      params.push(...input.cities, ...input.cities);
     } else if (input.city && input.city !== "Вся Черногория") {
-      where.push("l.city=?");
-      params.push(input.city);
+      where.push("(l.city=? OR EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id AND sc.city=?))");
+      params.push(input.city, input.city);
     }
     const search = input.q?.trim();
     if (search) {
@@ -595,6 +1220,7 @@ export function createApp(options: AppOptions = {}) {
       params.push(search);
     }
     if (input.minPrice !== undefined) {
+      where.push("l.negotiablePrice=0");
       where.push(
         "NOT EXISTS (SELECT 1 FROM listing_sources ls WHERE ls.listingId=l.id AND ls.priceKnown=0)",
       );
@@ -602,6 +1228,7 @@ export function createApp(options: AppOptions = {}) {
       params.push(input.minPrice);
     }
     if (input.maxPrice !== undefined) {
+      where.push("l.negotiablePrice=0");
       where.push(
         "NOT EXISTS (SELECT 1 FROM listing_sources ls WHERE ls.listingId=l.id AND ls.priceKnown=0)",
       );
@@ -622,9 +1249,9 @@ export function createApp(options: AppOptions = {}) {
     const relevance = titleSearch ? "catalog_match(l.title,?) DESC," : "";
     const ordering =
       input.sort === "price"
-        ? "EXISTS(SELECT 1 FROM listing_sources ls WHERE ls.listingId=l.id AND ls.priceKnown=0) ASC,l.price ASC,l.id ASC"
+        ? "l.negotiablePrice ASC,EXISTS(SELECT 1 FROM listing_sources ls WHERE ls.listingId=l.id AND ls.priceKnown=0) ASC,l.price ASC,l.id ASC"
         : input.sort === "price_desc"
-          ? "EXISTS(SELECT 1 FROM listing_sources ls WHERE ls.listingId=l.id AND ls.priceKnown=0) ASC,l.price DESC,l.id ASC"
+          ? "l.negotiablePrice ASC,EXISTS(SELECT 1 FROM listing_sources ls WHERE ls.listingId=l.id AND ls.priceKnown=0) ASC,l.price DESC,l.id ASC"
           : input.sort === "newest"
             ? "l.createdAt DESC,COALESCE((SELECT ls.messageId FROM listing_sources ls WHERE ls.listingId=l.id),0) DESC,l.id ASC"
             : input.sort === "rating"
@@ -645,16 +1272,19 @@ export function createApp(options: AppOptions = {}) {
       )
       .map((l) => ({
         ...l,
+        serviceCities: JSON.parse(String((l as any).serviceCities ?? "[]")),
         tags: JSON.parse(String(l.tags)),
         providerVerified: Boolean(l.providerVerified),
+        negotiablePrice: Boolean(l.negotiablePrice),
       }));
     return { items: attachListingSources(store, items), total };
   }
-  if (options.assistant) registerAssistant(app, options.assistant, findListings);
+  if (options.assistant) registerAssistant(app, options.assistant, findListings, store);
   app.get("/api/listings", (req, res) => {
     res.json(findListings(req.query));
   });
   app.get("/api/listings/:id", (req: AuthRequest, res) => {
+    const member = req.user && hasAcceptedCharter(req.user.id) ? req.user : undefined;
     const item = store.get<Record<string, unknown>>(
       `${listingsSelect} WHERE l.id=?`,
       String(req.params.id),
@@ -667,8 +1297,8 @@ export function createApp(options: AppOptions = {}) {
     const ownerBlocked = isBlocked(store, String(item.providerId));
     if (
       (hidden || ownerBlocked) &&
-      req.user?.id !== item.providerId &&
-      !req.user?.isOperator
+      member?.id !== item.providerId &&
+      !member?.isOperator
     )
       throw new HttpError(404, "Предложение не найдено.");
     const listingContact =
@@ -695,8 +1325,10 @@ export function createApp(options: AppOptions = {}) {
           ...(publicContact && { publicContact }),
           ...(providerProfile?.bio && { providerBio: providerProfile.bio }),
           tags: JSON.parse(String(item.tags)),
+          serviceCities: JSON.parse(String(item.serviceCities ?? "[]")),
           providerVerified: Boolean(item.providerVerified),
-          ...(req.user?.id === item.providerId || req.user?.isOperator
+          negotiablePrice: Boolean(item.negotiablePrice),
+          ...(member?.id === item.providerId || member?.isOperator
             ? {
                 hidden: !!hidden,
                 ownerBlocked,
@@ -730,8 +1362,8 @@ export function createApp(options: AppOptions = {}) {
       if (req.is("multipart/form-data")) {
         try {
           body = JSON.parse(req.body.data);
-        } catch {
-          throw new HttpError(400, "Некорректные данные объявления.");
+        } catch (error) {
+          throw new HttpError(400, "Некорректные данные объявления.", error);
         }
       }
       const id = String(req.params.id);
@@ -764,7 +1396,9 @@ export function createApp(options: AppOptions = {}) {
       .map((item) => ({
         ...item,
         tags: JSON.parse(String(item.tags)),
+        serviceCities: JSON.parse(String(item.serviceCities ?? "[]")),
         providerVerified: Boolean(item.providerVerified),
+        negotiablePrice: Boolean(item.negotiablePrice),
       }));
     res.json({
       provider: { ...provider, verified: Boolean(provider.verified) },
@@ -772,6 +1406,7 @@ export function createApp(options: AppOptions = {}) {
     });
   });
   app.get("/api/listing-images/:id/:file", async (req: AuthRequest, res) => {
+    const member = req.user && hasAcceptedCharter(req.user.id) ? req.user : undefined;
     const id = String(req.params.id),
       file = String(req.params.file);
     if (!isListingImageFile(file))
@@ -790,8 +1425,8 @@ export function createApp(options: AppOptions = {}) {
     if (
       !item ||
       (!item.visible &&
-        !req.user?.isOperator &&
-        req.user?.id !== item.providerId) ||
+        !member?.isOperator &&
+        member?.id !== item.providerId) ||
       !(JSON.parse(item.photos) as string[]).includes(
         `/api/listing-images/${id}/${file}`,
       )
@@ -807,10 +1442,25 @@ export function createApp(options: AppOptions = {}) {
   app.post(
     "/api/listings",
     requireUser,
-    (req: AuthRequest, res) => {
+    (req: AuthRequest, _res, next) => {
+      if (Number(req.get("content-length")) > maxListingPhotoBytes + 128 * 1024)
+        throw new HttpError(413, "Размер фотографии превышает 5 МБ.");
+      next();
+    },
+    receiveListingPhotos,
+    async (req: AuthRequest, res) => {
+      let body: unknown = req.body;
+      if (req.is("multipart/form-data")) {
+        try {
+          body = JSON.parse(req.body.data);
+        } catch (error) {
+          throw new HttpError(400, "Некорректные данные объявления.", error);
+        }
+      }
       const input = listingFields
         .extend({
-          price: money,
+          price: money.nullable(),
+          negotiablePrice: z.boolean().default(false),
           image: z
             .enum([
               "repair",
@@ -824,22 +1474,31 @@ export function createApp(options: AppOptions = {}) {
             ])
             .default("home"),
         })
-        .parse(req.body);
+        .refine((value) => value.negotiablePrice || value.price !== null, {
+          message: "Укажите цену объявления или выберите договорную цену.",
+        })
+        .parse(body);
       const id = randomUUID();
+      const files = (req.files as Express.Multer.File[] | undefined) ?? [];
+      if (files.reduce((total, file) => total + file.size, 0) > maxListingPhotoBytes)
+        throw new HttpError(413, "Общий размер фотографий превышает 5 МБ.");
       store.transaction(() => {
         store.run(
-          "INSERT INTO listings (id,providerId,title,description,category,city,price,unit,image,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?)",
+          "INSERT INTO listings (id,providerId,title,description,category,city,price,negotiablePrice,unit,image,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
           id,
           req.user!.id,
           input.title,
           input.description,
           input.category,
-          input.city,
-          input.price,
+          expandServiceArea(input.serviceAreaType, input.serviceCities ?? [input.city])[0] ?? input.city,
+          input.price ?? 0,
+          Number(input.negotiablePrice),
           input.unit,
           `/images/${input.image}.jpg`,
           now(),
         );
+        for (const serviceCity of expandServiceArea(input.serviceAreaType, input.serviceCities ?? [input.city]))
+          store.run("INSERT OR IGNORE INTO listing_service_cities (listingId,city) VALUES (?,?)", id, serviceCity);
         if (input.telegram || input.viber) {
           store.run(
             "INSERT INTO listing_contacts (listingId,telegram,viber) VALUES (?,?,?)",
@@ -849,6 +1508,23 @@ export function createApp(options: AppOptions = {}) {
           );
         }
       });
+      try {
+        if (files.length) {
+          await listingEditor.update(
+            id,
+            req.user!.id,
+            {
+              ...input,
+              revision: 0,
+              photos: files.map((_, upload) => ({ upload })),
+            },
+            files,
+          );
+        }
+      } catch (error) {
+        store.run("DELETE FROM listings WHERE id=?", id);
+        throw error;
+      }
       res.status(201).json({ id });
     },
   );
@@ -871,7 +1547,9 @@ export function createApp(options: AppOptions = {}) {
           .map((l) => ({
             ...l,
             tags: JSON.parse(String(l.tags)),
+            serviceCities: JSON.parse(String(l.serviceCities ?? "[]")),
             providerVerified: Boolean(l.providerVerified),
+            negotiablePrice: Boolean(l.negotiablePrice),
           })),
       ),
     }),
@@ -920,11 +1598,11 @@ export function createApp(options: AppOptions = {}) {
     if (!deliveryEnabled) where.push("r.kind='service'");
     const params: string[] = [];
     if (input.cities?.length) {
-      where.push(`r.city IN (${input.cities.map(() => "?").join(",")})`);
-      params.push(...input.cities);
+      where.push(`(r.city IN (${input.cities.map(() => "?").join(",")}) OR EXISTS(SELECT 1 FROM request_service_cities sc WHERE sc.requestId=r.id AND sc.city IN (${input.cities.map(() => "?").join(",")})))`);
+      params.push(...input.cities, ...input.cities);
     } else if (input.city && input.city !== "Вся Черногория") {
-      where.push("r.city=?");
-      params.push(input.city);
+      where.push("(r.city=? OR EXISTS(SELECT 1 FROM request_service_cities sc WHERE sc.requestId=r.id AND sc.city=?))");
+      params.push(input.city, input.city);
     }
     if (input.category && input.category !== "all") {
       where.push("r.category=?");
@@ -938,12 +1616,11 @@ export function createApp(options: AppOptions = {}) {
       where.push("instr(casefold(r.title || ' ' || r.description),?)>0");
       params.push(input.q.toLocaleLowerCase("ru"));
     }
-    res.json({
-      items: store.all(
-        `${requestsSelect} WHERE ${where.join(" AND ")} ORDER BY r.createdAt DESC LIMIT 100`,
-        ...params,
-      ),
-    });
+    const items = store.all<Record<string, unknown>>(
+      `${requestsSelect} WHERE ${where.join(" AND ")} ORDER BY r.createdAt DESC LIMIT 100`,
+      ...params,
+    ).map((item) => ({ ...item, serviceCities: JSON.parse(String(item.serviceCities ?? "[]")) }));
+    res.json({ items });
   });
   app.post("/api/requests", requireUser, (req: AuthRequest, res) => {
     const input = z
@@ -952,6 +1629,8 @@ export function createApp(options: AppOptions = {}) {
         description: text(15, 5000),
         category,
         city,
+        serviceAreaType,
+        serviceCities,
         budget: z.number().finite().min(0).max(1000000),
         kind: z.enum(["service", "delivery"]),
         productUrl: z.union([link, z.literal("")]).default(""),
@@ -980,7 +1659,7 @@ export function createApp(options: AppOptions = {}) {
         input.title,
         input.description,
         input.kind === "delivery" ? "delivery" : input.category,
-        input.city,
+        expandServiceArea(input.serviceAreaType, input.serviceCities ?? [input.city])[0] ?? input.city,
         input.budget,
         input.kind,
         input.productUrl,
@@ -988,12 +1667,20 @@ export function createApp(options: AppOptions = {}) {
         "open",
         now(),
       );
+      for (const serviceCity of expandServiceArea(input.serviceAreaType, input.serviceCities ?? [input.city]))
+        store.run("INSERT OR IGNORE INTO request_service_cities (requestId,city) VALUES (?,?)", id, serviceCity);
+      const requestedCities = expandServiceArea(input.serviceAreaType, input.serviceCities.length ? input.serviceCities : [input.city]);
       const providers = store.all<{ id: string }>(
-        `SELECT DISTINCT u.id FROM users u JOIN listings l ON l.providerId=u.id WHERE u.role IN ('customer','provider') AND u.id NOT LIKE 'source-%' AND l.category=? AND (l.city=? OR ?=? OR ?=?) AND u.id<>? AND ${VISIBLE_LISTING_SQL}`,
+        `SELECT DISTINCT u.id FROM users u JOIN listings l ON l.providerId=u.id
+         WHERE u.role IN ('customer','provider') AND u.id NOT LIKE 'source-%'
+         AND l.category=?
+         AND (l.city IN (${requestedCities.map(() => "?").join(",")})
+           OR EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id AND sc.city IN (${requestedCities.map(() => "?").join(",")}))
+           OR ?=?)
+         AND u.id<>? AND ${VISIBLE_LISTING_SQL}`,
         input.kind === "delivery" ? "delivery" : input.category,
-        input.city,
-        input.city,
-        "Вся Черногория",
+        ...requestedCities,
+        ...requestedCities,
         input.kind,
         "delivery",
         req.user!.id,
@@ -1004,6 +1691,7 @@ export function createApp(options: AppOptions = {}) {
     res.status(201).json({ id });
   });
   app.get("/api/requests/:id", (req: AuthRequest, res) => {
+    const member = req.user && hasAcceptedCharter(req.user.id) ? req.user : undefined;
     const item = store.get<ServiceRequest>(
       `${requestsSelect} WHERE r.id=?`,
       String(req.params.id),
@@ -1011,19 +1699,19 @@ export function createApp(options: AppOptions = {}) {
     if (!item) throw new HttpError(404, "Заявка не найдена.");
     if (
       isBlocked(store, item.customerId) &&
-      req.user?.role !== "arbiter" &&
-      !req.user?.isOperator
+      member?.role !== "arbiter" &&
+      !member?.isOperator
     )
       throw new HttpError(404, "Заявка недоступна.");
     const canSeeAll =
-      req.user?.id === item.customerId || req.user?.role === "arbiter";
-    const offers = req.user
+      member?.id === item.customerId || member?.role === "arbiter";
+    const offers = member
       ? store.all<Offer>(
-          `${offersSelect} WHERE o.requestId=?${canSeeAll ? "" : " AND o.providerId=?"}${req.user.role === "arbiter" ? "" : " AND NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.userId=o.providerId)"} ORDER BY o.createdAt DESC`,
-          ...(canSeeAll ? [item.id] : [item.id, req.user.id]),
+          `${offersSelect} WHERE o.requestId=?${canSeeAll ? "" : " AND o.providerId=?"}${member!.role === "arbiter" ? "" : " AND NOT EXISTS(SELECT 1 FROM account_restrictions ar WHERE ar.userId=o.providerId)"} ORDER BY o.createdAt DESC`,
+          ...(canSeeAll ? [item.id] : [item.id, member!.id]),
         )
       : [];
-    res.json({ item, offers });
+    res.json({ item: { ...item, serviceCities: JSON.parse(String((item as any).serviceCities ?? "[]")) }, offers });
   });
   app.post(
     "/api/requests/:id/offers",
@@ -1057,6 +1745,7 @@ export function createApp(options: AppOptions = {}) {
         throw new HttpError(409, "Вы уже откликнулись на эту заявку.");
       const id = randomUUID();
       store.transaction(() => {
+        const at = now();
         store.run(
           "INSERT INTO offers VALUES (?,?,?,?,?,?,?)",
           id,
@@ -1065,8 +1754,34 @@ export function createApp(options: AppOptions = {}) {
           input.price,
           input.message,
           input.eta,
-          now(),
+          at,
         );
+        const conversationId = `request:${item.id}:${req.user!.id}`;
+        store.run(
+          `INSERT OR IGNORE INTO conversations
+            (id,kind,contextId,customerId,providerId,createdAt,updatedAt)
+           VALUES (?,'request',?,?,?,?,?)`,
+          conversationId,item.id,item.customerId,req.user!.id,at,at,
+        );
+        store.run(
+          "INSERT OR IGNORE INTO conversation_participants VALUES (?,?,?),(?,?,?)",
+          conversationId,item.customerId,at,conversationId,req.user!.id,at,
+        );
+        store.run(
+          "INSERT OR IGNORE INTO conversation_contexts VALUES (?,'request',?), (?,'offer',?)",
+          conversationId,item.id,conversationId,id,
+        );
+        store.run(
+          `INSERT INTO conversation_messages
+            (id,conversationId,authorId,text,createdAt,sourceType,sourceId)
+           VALUES (?,?,?,?,?,'offer_message',?)`,
+          `offer-message:${id}`,conversationId,req.user!.id,input.message,at,id,
+        );
+        const about = { messageId: `offer-message:${id}`, conversationId };
+        store.log({ ...about, action: "message.received", userId: req.user!.id, details: { source: "site" } });
+        store.log({ ...about, action: "message.saved", userId: req.user!.id, reason: "Сообщение в отклике на заявку" });
+        logRecipient(store, item.customerId, conversationId, about.messageId);
+        void sendTelegramConversationMessage(store, telegramBotToken, item.customerId, about.messageId, conversationId, input.message);
         store.notify(
           item.customerId,
           `${req.user!.name} откликнулся на «${item.title}»`,
@@ -1103,6 +1818,7 @@ export function createApp(options: AppOptions = {}) {
         item.id,
       );
       if (!changed.changes) throw new HttpError(409, "Исполнитель уже выбран.");
+      const at = now();
       store.run(
         "INSERT INTO orders VALUES (?,?,?,?,?,?,?,?,?,?,?)",
         id,
@@ -1114,8 +1830,33 @@ export function createApp(options: AppOptions = {}) {
         item.city,
         offer.price,
         "confirmed",
-        now(),
-        now(),
+        at,
+        at,
+      );
+      const conversationId = `request:${item.id}:${offer.providerId}`;
+      const hasOfferConversation = !!store.get(
+        "SELECT id FROM conversations WHERE id=?",
+        conversationId,
+      );
+      if (!hasOfferConversation) {
+        store.run(
+          `INSERT INTO conversations
+            (id,kind,contextId,customerId,providerId,createdAt,updatedAt)
+           VALUES (?,'order',?,?,?,?,?)`,
+          `order:${id}`,id,item.customerId,offer.providerId,at,at,
+        );
+        store.run(
+          "INSERT INTO conversation_participants VALUES (?,?,?),(?,?,?)",
+          `order:${id}`,item.customerId,at,`order:${id}`,offer.providerId,at,
+        );
+      }
+      store.run(
+        "INSERT OR IGNORE INTO conversation_contexts VALUES (?,'order',?)",
+        hasOfferConversation ? conversationId : `order:${id}`,id,
+      );
+      store.run(
+        "INSERT INTO conversation_orders VALUES (?,?,?)",
+        id,hasOfferConversation ? conversationId : `order:${id}`,at,
       );
       store.event(
         id,
@@ -1145,14 +1886,16 @@ export function createApp(options: AppOptions = {}) {
       ),
       listings: attachListingSources(store, store
         .all(
-          `SELECT l.*,u.name providerName,u.rating providerRating,u.verified providerVerified,EXISTS(SELECT 1 FROM listing_moderation lm WHERE lm.listingId=l.id) hidden,COALESCE((SELECT reason FROM listing_moderation lm WHERE lm.listingId=l.id),'') moderationReason FROM listings l JOIN users u ON u.id=l.providerId WHERE l.providerId=? ORDER BY l.createdAt DESC`,
+          `SELECT l.*,u.name providerName,u.rating providerRating,u.verified providerVerified,CASE WHEN EXISTS(SELECT 1 FROM listing_service_cities sc WHERE sc.listingId=l.id) THEN (SELECT json_group_array(city) FROM listing_service_cities sc WHERE sc.listingId=l.id) ELSE json_array(l.city) END serviceCities,EXISTS(SELECT 1 FROM listing_moderation lm WHERE lm.listingId=l.id) hidden,COALESCE((SELECT reason FROM listing_moderation lm WHERE lm.listingId=l.id),'') moderationReason FROM listings l JOIN users u ON u.id=l.providerId WHERE l.providerId=? ORDER BY l.createdAt DESC`,
           u.id,
         )
         .map((l: any) => ({
           ...l,
           tags: JSON.parse(l.tags),
+          serviceCities: JSON.parse(String(l.serviceCities ?? "[]")),
           hidden: !!l.hidden,
           providerVerified: !!l.providerVerified,
+          negotiablePrice: !!l.negotiablePrice,
         }))),
       incidents:
         u.role === "arbiter"
@@ -1171,7 +1914,10 @@ export function createApp(options: AppOptions = {}) {
         order.id,
       ),
       messages: store.all(
-        "SELECT m.*,u.name authorName FROM messages m JOIN users u ON u.id=m.authorId WHERE orderId=? ORDER BY m.createdAt,m.rowid",
+        `SELECT m.id,m.orderId,m.authorId,m.text,m.createdAt,u.name authorName
+         FROM conversation_messages m JOIN users u ON u.id=m.authorId
+         JOIN conversation_orders co ON co.conversationId=m.conversationId
+         WHERE co.orderId=? ORDER BY m.createdAt,m.id`,
         order.id,
       ),
       incident:
@@ -1238,14 +1984,37 @@ export function createApp(options: AppOptions = {}) {
     const { text: message } = z.object({ text: text(1, 2000) }).parse(req.body);
     const order = accessibleOrder(String(req.params.id), req.user!);
     const id = randomUUID();
-    store.run(
-      "INSERT INTO messages VALUES (?,?,?,?,?)",
-      id,
-      order.id,
-      req.user!.id,
-      message,
-      now(),
-    );
+    const at = now();
+    store.log({ action: "message.received", userId: req.user!.id, messageId: id, details: { source: "site" } });
+    store.transaction(() => {
+      store.run(
+        "INSERT INTO messages VALUES (?,?,?,?,?)",
+        id,
+        order.id,
+        req.user!.id,
+        message,
+        at,
+      );
+      const link = store.get<{conversationId:string}>(
+        "SELECT conversationId FROM conversation_orders WHERE orderId=?",
+        order.id,
+      );
+      if (link) {
+        store.run(
+          `INSERT INTO conversation_messages
+            (id,conversationId,authorId,text,createdAt,sourceType,sourceId,orderId)
+           VALUES (?,?,?,?,?,'order_message',?,?)`,
+          `order-message:${id}`,link.conversationId,req.user!.id,message,at,id,order.id,
+        );
+        store.run("UPDATE conversations SET updatedAt=? WHERE id=?",at,link.conversationId);
+      }
+      const recipient = req.user!.id === order.customerId ? order.providerId : order.customerId;
+      const about = { messageId: id, conversationId: link?.conversationId };
+      store.log({ ...about, action: "message.saved", userId: req.user!.id, reason: "Сообщение в заказе" });
+      logRecipient(store, recipient, link?.conversationId ?? null, id);
+      if (link) void sendTelegramConversationMessage(store, telegramBotToken, recipient, `order-message:${id}`, link.conversationId, message);
+      store.notify(recipient, "Новое сообщение: " + order.title, link ? "/dashboard/messages/" + link.conversationId : "/orders/" + order.id);
+    });
     res.status(201).json({ id });
   });
   const upload = multer({
@@ -1388,6 +2157,50 @@ export function createApp(options: AppOptions = {}) {
       res.json({ ok: true });
     },
   );
+  app.get("/api/push/status", requireUser, (req: AuthRequest, res) => {
+    const subscribed = Boolean(
+      store.get(
+        "SELECT 1 AS active FROM push_subscriptions WHERE userId=? LIMIT 1",
+        req.user!.id,
+      ),
+    );
+    res.json({
+      publicKey: process.env.VAPID_PUBLIC_KEY || null,
+      subscribed,
+    });
+  });
+  app.post("/api/push/subscribe", requireUser, (req: AuthRequest, res) => {
+    if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY)
+      throw new HttpError(503, "Push-уведомления пока не настроены на сервере.");
+    const input = z.object({
+      endpoint: z.string().url().refine((value) => { const host = new URL(value).hostname.toLowerCase(); return new URL(value).protocol === "https:" && (host === "fcm.googleapis.com" || host === "updates.push.services.mozilla.com" || host === "web.push.apple.com" || host.endsWith(".push.apple.com") || host.endsWith(".notify.windows.com")); }, "Неподдерживаемый Push endpoint."),
+      keys: z.object({ p256dh: z.string().min(40).max(200), auth: z.string().min(16).max(100) }),
+    }).parse(req.body);
+    store.run(
+      `INSERT INTO push_subscriptions (id,userId,endpoint,p256dh,auth,createdAt)
+       VALUES (?,?,?,?,?,?)
+       ON CONFLICT(endpoint) DO UPDATE SET userId=excluded.userId,p256dh=excluded.p256dh,auth=excluded.auth,createdAt=excluded.createdAt`,
+      randomUUID(), req.user!.id, input.endpoint, input.keys.p256dh, input.keys.auth, now(),
+    );
+    res.status(201).json({ ok: true });
+  });
+  app.delete("/api/push/subscribe", requireUser, (req: AuthRequest, res) => {
+    const input = z.object({ endpoint: z.string().url() }).parse(req.body);
+    store.run("DELETE FROM push_subscriptions WHERE userId=? AND endpoint=?", req.user!.id, input.endpoint);
+    res.json({ ok: true });
+  });
+  app.post("/api/conversations/:id/active", requireUser, (req: AuthRequest, res) => {
+    const input = z.object({ active: z.boolean() }).strict().parse(req.body);
+    const conversationId = String(req.params.id);
+    const participant = store.get<{ id: string }>(
+      "SELECT c.id FROM conversations c JOIN conversation_participants cp ON cp.conversationId=c.id WHERE c.id=? AND cp.userId=?",
+      conversationId,
+      req.user!.id,
+    );
+    if (!participant) throw new HttpError(404, "Диалог не найден.");
+    markConversationActive(req.user!.id, conversationId, input.active);
+    res.json({ ok: true });
+  });
   app.get("/api/notifications", requireUser, (req: AuthRequest, res) =>
     res.json({
       items: store.all(
@@ -1404,12 +2217,14 @@ export function createApp(options: AppOptions = {}) {
     store.run("DELETE FROM notifications WHERE userId=?", req.user!.id);
     res.json({ ok: true });
   });
+  registerClientErrors(app, store);
   registerOperatorRoutes(app, store, requireUser);
   app.use("/api", (_req, _res, next) =>
     next(new HttpError(404, "Маршрут не найден.")),
   );
   app.use(
     (error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+      res.locals.logError = error;
       if (error instanceof z.ZodError) {
         res.status(400).json({
           error: error.issues
@@ -1432,10 +2247,6 @@ export function createApp(options: AppOptions = {}) {
         res.status(400).json({ error: "Некорректный JSON." });
         return;
       }
-      console.error(
-        "Request failed:",
-        error instanceof Error ? error.message : "Unknown error",
-      );
       res
         .status(500)
         .json({ error: "Не удалось выполнить запрос. Попробуйте ещё раз." });

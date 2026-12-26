@@ -220,3 +220,92 @@
     white-space: normal;
   }
 }
+
+
+.profile-telegram-chat-link {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  padding: 13px 14px;
+  border: 1px solid #dce6dd;
+  border-radius: 13px;
+  background: #f7faf7;
+}
+.profile-telegram-chat-link > strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+.profile-telegram-chat-link > span {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.profile-telegram-chat-link .button {
+  min-height: 40px;
+}
+
+.telegram-notify-hint {
+  margin-bottom: 16px;
+  border-color: #f0c9b8;
+  background: #fff6f1;
+}
+
+
+.auth-provider-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid #dce6dd;
+  border-radius: 13px;
+  background: #f7faf7;
+}
+.auth-provider-item > strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+.auth-provider-item > span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.auth-provider-item .button {
+  min-height: 40px;
+}
+.auth-provider-item .telegram-login-widget {
+  width: 100%;
+}
+.auth-provider-item .telegram-login-widget iframe {
+  max-width: 100%;
+}
+.auth-provider-item .telegram-app-login {
+  max-width: 100%;
+}
+
+/* Keep every authentication provider action aligned to the full form width. */
+.auth-messenger-placeholders .telegram-bot-link-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+}
+.auth-provider-item {
+  width: 100%;
+  box-sizing: border-box;
+  align-items: stretch;
+}
+.auth-provider-item > .button,
+.auth-provider-item a.button,
+.auth-provider-item button.button {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  box-sizing: border-box;
+}
+.auth-provider-item .telegram-login-widget {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}

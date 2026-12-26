@@ -213,6 +213,14 @@
   .mobile-discovery-brand .brand :is(svg, .brand-dot) {
     color: #b9e0d1;
   }
+  .mobile-notifications {
+    display: flex;
+  }
+  .mobile-notifications > .notifications-button {
+    border: 0;
+    background: none;
+    color: #fffefa;
+  }
   .discover-hero .discover-intro::before,
   .discover-intro
     :is(
@@ -1070,5 +1078,14 @@
 @media (max-width: 350px) {
   .bottom-navigation > a {
     font-size: 11px;
+  }
+}
+
+
+/* Mobile publication forms: give paired fields enough room to read and edit. */
+@media (max-width: 760px) {
+  .publication-modal .form-row {
+    flex-direction: column;
+    gap: 14px;
   }
 }

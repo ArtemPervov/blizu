@@ -84,6 +84,7 @@ export type User = {
   rating: number;
   verified: boolean;
   isOperator: boolean;
+  charterAccepted?: boolean;
 };
 export type AccountProfile = Pick<User, "name" | "city" | "contact"> & {
   bio: string;
@@ -98,7 +99,10 @@ export type Listing = {
   description: string;
   category: string;
   city: string;
+  serviceCities?: string[];
+  serviceAreaType?: "selected" | "coast" | "country";
   price: number;
+  negotiablePrice: boolean;
   unit: string;
   image: string;
   tags: string[];
@@ -135,6 +139,8 @@ export type ServiceRequest = {
   description: string;
   category: string;
   city: string;
+  serviceCities?: string[];
+  serviceAreaType?: "selected" | "coast" | "country";
   budget: number;
   kind: "service" | "delivery";
   productUrl: string;
@@ -238,6 +244,7 @@ export type ListingMessage = {
   authorName: string;
   text: string;
   createdAt: string;
+  attachmentUrl?: string | null;
 };
 export type OrderDetail = {
   order: Order;

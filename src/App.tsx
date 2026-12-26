@@ -1,5 +1,5 @@
 import { useUiText } from "./lib";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   Link,
   NavLink,
@@ -41,43 +41,58 @@ import {
 } from "./components/ui";
 import {
   AuthModal,
+  CharterConsent,
   CreateModal,
   type CreateKind,
   type CreatePreset,
 } from "./forms";
-import { ListingPage, OrderPage, RequestPage, RequestsPage } from "./pages";
-import { DeliveryPage } from "./DeliveryPage";
-import {
-  DashboardPage,
-  OrdersPage,
-  ProfilePage,
-  WorkspaceFrame,
-} from "./WorkspacePages";
-import { OrderHelpPage, PublicProviderPage } from "./PublicPages";
-import { ConversationsPage } from "./ConversationPages";
+
+
+
+
+
 import { LanguagePicker, ThemeToggle } from "./components/AppearanceControls";
-import { DiscoverPage } from "./DiscoverPage";
+
 import { CompareTray } from "./components/CompareTray";
+
 import { useMarket } from "./market-state";
 import { BrandSpark } from "./components/BrandIllustration";
-import { OperatorPage } from "./OperatorPage";
+
 import { useAvailableListings } from "./available-listings";
 import { ReportModal, type ReportTarget } from "./components/ReportButton";
 import { CityPicker } from "./components/CityPicker";
 import { DesktopNavigation } from "./components/DesktopNavigation";
-import { AssistantWidget } from "./AssistantPage";
+
 import { catalogCities, orderHelpPath } from "./market-copy";
+
+const DiscoverPage = lazy(() => import("./DiscoverPage").then((m) => ({ default: m.DiscoverPage })));
+const DeliveryPage = lazy(() => import("./DeliveryPage").then((m) => ({ default: m.DeliveryPage })));
+const DashboardPage = lazy(() => import("./WorkspacePages").then((m) => ({ default: m.DashboardPage })));
+const OrdersPage = lazy(() => import("./WorkspacePages").then((m) => ({ default: m.OrdersPage })));
+const ProfilePage = lazy(() => import("./WorkspacePages").then((m) => ({ default: m.ProfilePage })));
+const WorkspaceFrame = lazy(() => import("./WorkspacePages").then((m) => ({ default: m.WorkspaceFrame })));
+const OrderHelpPage = lazy(() => import("./PublicPages").then((m) => ({ default: m.OrderHelpPage })));
+const PublicProviderPage = lazy(() => import("./PublicPages").then((m) => ({ default: m.PublicProviderPage })));
+const ConversationsPage = lazy(() => import("./ConversationPages").then((m) => ({ default: m.ConversationsPage })));
+const ListingPage = lazy(() => import("./pages").then((m) => ({ default: m.ListingPage })));
+const OrderPage = lazy(() => import("./pages").then((m) => ({ default: m.OrderPage })));
+const RequestPage = lazy(() => import("./pages").then((m) => ({ default: m.RequestPage })));
+const RequestsPage = lazy(() => import("./pages").then((m) => ({ default: m.RequestsPage })));
+const TelegramLoginPage = lazy(() => import("./components/TelegramAppLogin").then((m) => ({ default: m.TelegramLoginPage })));
+const OperatorPage = lazy(() => import("./OperatorPage").then((m) => ({ default: m.OperatorPage })));
+const AssistantWidget = lazy(() => import("./AssistantPage").then((m) => ({ default: m.AssistantWidget })));
 export type CreateAction = (kind: CreateKind, preset?: CreatePreset) => void;
 
 export default function App() {
   const tr = useUiText();
-  const { user, logout } = useAuth();
+  const { user, loading: authLoading, logout } = useAuth();
   const { t } = useI18n();
   const toast = useToast();
   const qc = useQueryClient();
   const location = useLocation();
   const navigate = useNavigate();
   const [authOpen, setAuthOpen] = useState(false);
+  const [googleEmailExists, setGoogleEmailExists] = useState(false);
   const [report, setReport] = useState<ReportTarget | null>(null);
   const [create, setCreate] = useState<{
     kind: CreateKind;
@@ -85,6 +100,7 @@ export default function App() {
   } | null>(null);
   const [userMenu, setUserMenu] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [city, setCityState] = useState("Вся Черногория");
   const activeCatalogCities =
@@ -114,7 +130,22 @@ export default function App() {
     );
   }, [location.pathname, location.search]);
   const intent = useRef<(() => void) | null>(null);
+  const pendingCreate = useRef<{
+    kind: CreateKind;
+    preset?: CreatePreset;
+  } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const mobileNotificationsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (authLoading || !pendingCreate.current) return;
+    const pending = pendingCreate.current;
+    pendingCreate.current = null;
+    if (user) setCreate(pending);
+    else {
+      intent.current = () => setCreate(pending);
+      setAuthOpen(true);
+    }
+  }, [authLoading, user]);
   const { data: meta, isPending: metaPending } = useQuery({
     queryKey: ["meta"],
     queryFn: () =>
@@ -135,8 +166,54 @@ export default function App() {
     queryKey: ["notifications", user?.id],
     queryFn: () => api<{ items: Notification[] }>("/notifications"),
     enabled: !!user,
-    refetchInterval: 30000,
   });
+  const { data: pushStatus } = useQuery({
+    queryKey: ["push-status", user?.id],
+    queryFn: () => api<{ publicKey: string | null; subscribed?: boolean }>("/push/status"),
+    enabled: !!user,
+  });
+  useEffect(() => {
+    if (!user || typeof WebSocket === "undefined") return;
+    let stopped = false;
+    let retry = 0;
+    let timer: number | undefined;
+    let socket: WebSocket;
+    const refresh = () => {
+      void qc.invalidateQueries({ queryKey: ["notifications", user.id] });
+      void qc.invalidateQueries({ queryKey: ["conversations"] });
+      void qc.invalidateQueries({ queryKey: ["conversation"] });
+    };
+    const connect = () => {
+      const url = new URL("/api/realtime", window.location.href);
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      socket = new WebSocket(url);
+      socket.onopen = () => {
+        retry = 0;
+        refresh();
+      };
+      socket.onmessage = (event) => {
+        try {
+          const message = JSON.parse(String(event.data));
+          if (message?.type === "refresh") refresh();
+        } catch {
+          // Ignore malformed or unknown realtime events.
+        }
+      };
+      socket.onclose = () => {
+        if (!stopped)
+          timer = window.setTimeout(connect, Math.min(30000, 1000 * 2 ** retry++));
+      };
+      // The browser emits `close` after a failed connection; let that handler reconnect.
+      // Calling close() from `error` can recursively dispatch errors in test runtimes.
+    };
+    connect();
+    return () => {
+      stopped = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+      socket?.close();
+    };
+  }, [user?.id, qc]);
+  const unreadCount = notifications?.items.filter((n) => !n.read).length ?? 0;
   const clearNotifications = useMutation({
     mutationFn: () =>
       api("/notifications", { method: "DELETE", body: json({}) }),
@@ -145,6 +222,75 @@ export default function App() {
     },
     onError: (error) => toast(error.message, "error"),
   });
+  const enablePush = async () => {
+    let stage = "Проверка поддержки браузера";
+    setPushBusy(true);
+    try {
+      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window))
+        throw new Error("Этот браузер не поддерживает push-уведомления.");
+
+      stage = "Получение VAPID-ключа";
+      const status = await api<{ publicKey: string | null }>("/push/status");
+      if (!status.publicKey) throw new Error("Push-уведомления ещё не настроены на сервере.");
+
+      stage = "Проверка разрешения уведомлений";
+      let permission = Notification.permission;
+      if (permission === "default") {
+        permission = await Notification.requestPermission(); // webview-safe: reached only after Notification API support is checked
+      }
+      if (permission !== "granted")
+        throw new Error("Уведомления заблокированы. Разрешите их в настройках сайта Chrome.");
+
+      stage = "Регистрация Service Worker";
+      await navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
+      const registration = await navigator.serviceWorker.ready;
+
+      stage = "Подготовка VAPID-ключа";
+      const encodedKey = status.publicKey.replace(/-/g, "+").replace(/_/g, "/");
+      const paddedKey = encodedKey + "=".repeat((4 - (encodedKey.length % 4)) % 4);
+      const applicationServerKey = Uint8Array.from(
+        atob(paddedKey),
+        (char) => char.charCodeAt(0),
+      );
+      if (applicationServerKey.length !== 65)
+        throw new Error("Сервер передал некорректный публичный VAPID-ключ.");
+
+      stage = "Проверка существующей подписки";
+      let subscription = await registration.pushManager.getSubscription();
+      if (subscription?.options.applicationServerKey) {
+        const existingKey = new Uint8Array(subscription.options.applicationServerKey);
+        const sameKey =
+          existingKey.length === applicationServerKey.length &&
+          existingKey.every((value, index) => value === applicationServerKey[index]);
+        if (!sameKey) {
+          await subscription.unsubscribe();
+          subscription = null;
+        }
+      }
+
+      if (!subscription) {
+        stage = "Создание push-подписки";
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: applicationServerKey as BufferSource,
+        });
+      }
+
+      stage = "Сохранение подписки на сервере";
+      const payload = subscription.toJSON();
+      if (!payload.endpoint || !payload.keys?.p256dh || !payload.keys?.auth)
+        throw new Error("Браузер вернул неполную push-подписку.");
+      await api("/push/subscribe", { method: "POST", body: json(payload) });
+      await qc.invalidateQueries({ queryKey: ["push-status", user?.id] });
+      toast("Push-уведомления включены на этом устройстве.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Неизвестная ошибка.";
+      console.error("[Blizu push]", stage, error);
+      toast(stage + ": " + message, "error");
+    } finally {
+      setPushBusy(false);
+    }
+  };
   const authorize = (action: () => void) => {
     if (user) action();
     else {
@@ -154,6 +300,10 @@ export default function App() {
   };
   const createAction: CreateAction = (kind, preset) => {
     if (kind === "delivery" && !deliveryEnabled) return;
+    if (authLoading) {
+      pendingCreate.current = { kind, preset };
+      return;
+    }
     if (!user) {
       intent.current = () => setCreate({ kind, preset });
       setAuthOpen(true);
@@ -174,8 +324,28 @@ export default function App() {
     setReport(null);
   }, [location.pathname]);
   useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const auth = params.get("auth");
+    const authError = params.get("auth_error");
+    if (!auth && !authError) return;
+    if (auth === "linked")
+      toast(tr("Способ входа успешно подключён."), "success");
+    if (authError === "google_email_exists") {
+      setGoogleEmailExists(true);
+      setAuthOpen(true);
+    }
+    params.delete("auth");
+    params.delete("auth_error");
+    navigate(
+      { pathname: location.pathname, search: params.toString() },
+      { replace: true },
+    );
+  }, [location.pathname, location.search]);
+  useEffect(() => {
     const close = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (mobileNotificationsRef.current?.contains(target)) return;
+      if (menuRef.current && !menuRef.current.contains(target)) {
         setUserMenu(false);
         setNotificationsOpen(false);
       }
@@ -183,6 +353,86 @@ export default function App() {
     document.addEventListener("click", close);
     return () => document.removeEventListener("click", close);
   }, []);
+  // Shown in the site header and, on phones, in the home page's own header.
+  const notificationsButton = user && (
+    <button
+      className="icon-button notifications-button"
+      aria-label={
+        unreadCount > 0
+          ? `${tr("Уведомления")} (${unreadCount})`
+          : tr("Уведомления")
+      }
+      aria-expanded={notificationsOpen}
+      onClick={() => {
+        setNotificationsOpen((v) => !v);
+        setUserMenu(false);
+        if (!notificationsOpen) {
+          api("/notifications/read", { method: "POST" })
+            .then(() =>
+              qc.invalidateQueries({
+                queryKey: ["notifications"],
+              }),
+            )
+            .catch((e) => toast(e.message, "error"));
+        }
+      }}
+    >
+      <Bell size={19} />
+      {unreadCount > 0 && (
+        <span className="notification-badge" aria-hidden="true">
+          {unreadCount > 9 ? "9+" : unreadCount}
+        </span>
+      )}
+    </button>
+  );
+  const notificationsPanel = user && notificationsOpen && (
+    <div className="dropdown notifications-dropdown">
+      <strong>
+        <BrandSpark />
+        {tr("Уведомления")}
+      </strong>
+      <button
+        type="button"
+        className="notification-clear"
+        disabled={pushBusy || !pushStatus?.publicKey || pushStatus?.subscribed === true}
+        onClick={() => void enablePush()}
+      >
+        <Bell size={15} />
+        {pushBusy
+          ? tr("Подключаем…")
+          : pushStatus?.subscribed
+            ? tr("Push-уведомления включены")
+            : tr("Включить push-уведомления")}
+      </button>
+      {!!notifications?.items.length && (
+        <button
+          type="button"
+          className="notification-clear"
+          disabled={clearNotifications.isPending}
+          onClick={() => clearNotifications.mutate()}
+        >
+          <Trash2 size={15} /> {tr("Очистить уведомления")}
+        </button>
+      )}
+      {notifications?.items.length ? (
+        notifications.items.map((n) => (
+          <Link key={n.id} to={n.href}>
+            <span className="notification-symbol">
+              <Bell size={15} />
+            </span>
+            <span>{tr(n.text)}</span>
+            <ArrowUpRight size={14} />
+          </Link>
+        ))
+      ) : (
+        <p className="muted">
+          {tr(
+            "Здесь появятся отклики и новости ваших заказов.",
+          )}
+        </p>
+      )}
+    </div>
+  );
   return (
     <>
       <a className="skip-link" href="#main-content">
@@ -214,29 +464,7 @@ export default function App() {
               </Link>
               {user ? (
                 <>
-                  <button
-                    className="icon-button notifications-button"
-                    aria-label={tr("Уведомления")}
-                    aria-expanded={notificationsOpen}
-                    onClick={() => {
-                      setNotificationsOpen((v) => !v);
-                      setUserMenu(false);
-                      if (!notificationsOpen) {
-                        api("/notifications/read", { method: "POST" })
-                          .then(() =>
-                            qc.invalidateQueries({
-                              queryKey: ["notifications"],
-                            }),
-                          )
-                          .catch((e) => toast(e.message, "error"));
-                      }
-                    }}
-                  >
-                    <Bell size={19} />
-                    {notifications?.items.some((n) => !n.read) && (
-                      <span className="notification-dot" />
-                    )}
-                  </button>
+                  {notificationsButton}
                   <button
                     className="avatar-button"
                     aria-label={tr("Меню аккаунта")}
@@ -298,41 +526,7 @@ export default function App() {
                       </button>
                     </div>
                   )}
-                  {notificationsOpen && (
-                    <div className="dropdown notifications-dropdown">
-                      <strong>
-                        <BrandSpark />
-                        {tr("Уведомления")}
-                      </strong>
-                      {!!notifications?.items.length && (
-                        <button
-                          type="button"
-                          className="notification-clear"
-                          disabled={clearNotifications.isPending}
-                          onClick={() => clearNotifications.mutate()}
-                        >
-                          <Trash2 size={15} /> {tr("Очистить уведомления")}
-                        </button>
-                      )}
-                      {notifications?.items.length ? (
-                        notifications.items.map((n) => (
-                          <Link key={n.id} to={n.href}>
-                            <span className="notification-symbol">
-                              <Bell size={15} />
-                            </span>
-                            <span>{tr(n.text)}</span>
-                            <ArrowUpRight size={14} />
-                          </Link>
-                        ))
-                      ) : (
-                        <p className="muted">
-                          {tr(
-                            "Здесь появятся отклики и новости ваших заказов.",
-                          )}
-                        </p>
-                      )}
-                    </div>
-                  )}
+                  {notificationsPanel}
                 </>
               ) : (
                 <button
@@ -392,10 +586,24 @@ export default function App() {
         )}
       </header>
       <main id="main-content" tabIndex={-1}>
+        <Suspense fallback={<Loading />}>
         <Routes>
           <Route
             path="/"
-            element={<DiscoverPage create={createAction} meta={meta} />}
+            element={
+              <DiscoverPage
+                create={createAction}
+                meta={meta}
+                notifications={
+                  user && (
+                    <div className="mobile-notifications" ref={mobileNotificationsRef}>
+                      {notificationsButton}
+                      {notificationsPanel}
+                    </div>
+                  )
+                }
+              />
+            }
           />
           <Route
             path="/requests"
@@ -428,13 +636,14 @@ export default function App() {
             path={orderHelpPath}
             element={<OrderHelpPage create={createAction} />}
           />
-          <Route path="/providers/:id" element={<PublicProviderPage />} />
+          <Route path="/providers/:id" element={<PublicProviderPage authorize={authorize} />} />
           <Route
             path="/listings/:id"
             element={
               <ListingPage authorize={authorize} report={reportAction} />
             }
           />
+          <Route path="/login/telegram" element={<TelegramLoginPage />} />
           <Route
             path="/dashboard"
             element={
@@ -479,7 +688,9 @@ export default function App() {
           {meta?.assistantEnabled && (
             <Route
               path="/assistant"
-              element={<Navigate to="/" replace state={{ openAssistant: true }} />}
+              element={
+                <Navigate to="/" replace state={{ openAssistant: true }} />
+              }
             />
           )}
           <Route
@@ -500,6 +711,7 @@ export default function App() {
             }
           />
         </Routes>
+        </Suspense>
       </main>
       <nav className="bottom-navigation" aria-label={t.mobileNav}>
         <NavLink to="/" end>
@@ -525,13 +737,26 @@ export default function App() {
           <Heart size={20} />
           <span>{t.favorites}</span>
         </NavLink>
-        <NavLink to="/dashboard">
-          <UserRound size={20} />
+        <NavLink
+          to="/dashboard"
+          aria-label={
+            unreadCount > 0 ? `${t.orders} (${unreadCount})` : undefined
+          }
+        >
+          <span className="bottom-nav-icon">
+            <UserRound size={20} />
+            {unreadCount > 0 && (
+              <span className="notification-badge" aria-hidden="true">
+                {unreadCount > 9 ? "9+" : unreadCount}
+              </span>
+            )}
+          </span>
           <span>{t.orders}</span>
         </NavLink>
       </nav>
       <CompareTray />
       {meta?.assistantEnabled && (
+        <Suspense fallback={null}>
         <AssistantWidget
           openOnLoad={location.state?.openAssistant === true}
           editDraft={(action) => {
@@ -543,6 +768,7 @@ export default function App() {
             }
           }}
         />
+        </Suspense>
       )}
       <footer className="site-footer">
         <div className="footer-main">
@@ -589,15 +815,19 @@ export default function App() {
           <span className="footer-coordinates">42°25′ N &nbsp; 18°46′ E</span>
         </div>
       </footer>
+      {user && user.charterAccepted === false && <CharterConsent />}
       {authOpen && (
         <AuthModal
           demo={!!meta?.demo}
+          googleEmailExists={googleEmailExists}
           onClose={() => {
             setAuthOpen(false);
+            setGoogleEmailExists(false);
             intent.current = null;
           }}
           onSuccess={() => {
             setAuthOpen(false);
+            setGoogleEmailExists(false);
             intent.current?.();
             intent.current = null;
           }}

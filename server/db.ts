@@ -1,14 +1,22 @@
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, resolve } from "node:path";
 import { randomUUID, randomBytes, scryptSync } from "node:crypto";
 import { createCatalogMatcher } from "./catalog-keywords.js";
+import { migrateUnifiedConversations } from "./conversation-migration.js";
+import { describeError, LogStore, toRecord, type LogInput, type LogRecord } from "./logs.js";
 
 export class Store {
   db: DatabaseSync;
+  logs: LogStore;
+  // Records made inside an open transaction: written only if it is committed.
+  private pendingLogs: LogRecord[] | null = null;
+  private notificationListeners = new Set<(userId: string, text: string, href: string, notificationId: string) => void>();
+  private refreshListeners = new Set<(userId: string) => void>();
   constructor(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
+    this.logs = new LogStore(path === ":memory:" ? path : resolve(dirname(path), "logs.sqlite"));
     this.db.exec(
       "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;",
     );
@@ -27,9 +35,32 @@ export class Store {
         createdAt TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expiresAt TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS charter_acceptances (userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, version TEXT NOT NULL, acceptedAt TEXT NOT NULL, PRIMARY KEY(userId, version));
+      CREATE TABLE IF NOT EXISTS email_login_codes (email TEXT PRIMARY KEY COLLATE NOCASE, codeHash TEXT NOT NULL, expiresAt TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, createdAt TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS auth_identities (
+        provider TEXT NOT NULL CHECK(provider IN ('telegram','google')),
+        providerUserId TEXT NOT NULL,
+        userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        createdAt TEXT NOT NULL,
+        PRIMARY KEY(provider,providerUserId)
+      );
+      CREATE INDEX IF NOT EXISTS auth_identities_user ON auth_identities(userId);
+      CREATE UNIQUE INDEX IF NOT EXISTS auth_identities_user_provider ON auth_identities(userId,provider);
+      CREATE TABLE IF NOT EXISTS oauth_states (
+        stateHash TEXT PRIMARY KEY,
+        provider TEXT NOT NULL CHECK(provider IN ('telegram','google')),
+        nonce TEXT NOT NULL,
+        verifier TEXT NOT NULL,
+        userId TEXT REFERENCES users(id) ON DELETE CASCADE,
+        expiresAt TEXT NOT NULL,
+        createdAt TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS oauth_states_expiry ON oauth_states(expiresAt);
+      CREATE INDEX IF NOT EXISTS email_login_codes_expiry ON email_login_codes(expiresAt);
+      CREATE INDEX IF NOT EXISTS charter_acceptances_version ON charter_acceptances(version);
       CREATE TABLE IF NOT EXISTS listings (
         id TEXT PRIMARY KEY, providerId TEXT NOT NULL REFERENCES users(id), title TEXT NOT NULL, description TEXT NOT NULL,
-        category TEXT NOT NULL, city TEXT NOT NULL, price REAL NOT NULL CHECK(price>=0), unit TEXT NOT NULL,
+        category TEXT NOT NULL, city TEXT NOT NULL, price REAL NOT NULL CHECK(price>=0), negotiablePrice INTEGER NOT NULL DEFAULT 0 CHECK(negotiablePrice IN (0,1)), unit TEXT NOT NULL,
         image TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '[]', reviewCount INTEGER NOT NULL DEFAULT 0, createdAt TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS requests (
@@ -37,7 +68,19 @@ export class Store {
         category TEXT NOT NULL, city TEXT NOT NULL, budget REAL NOT NULL CHECK(budget>=0), kind TEXT NOT NULL,
         productUrl TEXT NOT NULL DEFAULT '', origin TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', createdAt TEXT NOT NULL
       );
-      CREATE TABLE IF NOT EXISTS offers (
+      CREATE TABLE IF NOT EXISTS listing_service_cities (
+        listingId TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+        city TEXT NOT NULL,
+        PRIMARY KEY(listingId,city)
+      );
+      CREATE INDEX IF NOT EXISTS listing_service_cities_city ON listing_service_cities(city,listingId);
+      CREATE TABLE IF NOT EXISTS request_service_cities (
+        requestId TEXT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+        city TEXT NOT NULL,
+        PRIMARY KEY(requestId,city)
+      );
+      CREATE INDEX IF NOT EXISTS request_service_cities_city ON request_service_cities(city,requestId);
+            CREATE TABLE IF NOT EXISTS offers (
         id TEXT PRIMARY KEY, requestId TEXT NOT NULL REFERENCES requests(id), providerId TEXT NOT NULL REFERENCES users(id),
         price REAL NOT NULL CHECK(price>0), message TEXT NOT NULL, eta TEXT NOT NULL, createdAt TEXT NOT NULL,
         UNIQUE(requestId, providerId)
@@ -56,12 +99,17 @@ export class Store {
       );
       CREATE TABLE IF NOT EXISTS favorites (userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, listingId TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE, PRIMARY KEY(userId,listingId));
       CREATE TABLE IF NOT EXISTS notifications (id TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id), text TEXT NOT NULL, href TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0, createdAt TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS push_subscriptions (id TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, createdAt TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS push_subscriptions_user ON push_subscriptions(userId);
       CREATE INDEX IF NOT EXISTS listings_filter ON listings(category,city);
       CREATE INDEX IF NOT EXISTS listings_provider ON listings(providerId,createdAt);
       CREATE INDEX IF NOT EXISTS requests_filter ON requests(status,city);
       CREATE INDEX IF NOT EXISTS orders_parties ON orders(customerId,providerId);
       CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expiresAt);
     `);
+    const listingColumns = this.db.prepare("PRAGMA table_info(listings)").all() as { name: string }[];
+    if (!listingColumns.some((column) => column.name === "negotiablePrice"))
+      this.db.exec("ALTER TABLE listings ADD COLUMN negotiablePrice INTEGER NOT NULL DEFAULT 0 CHECK(negotiablePrice IN (0,1))");
     this.transaction(() =>
       this.db.exec(`
       CREATE TABLE IF NOT EXISTS operator_access (userId TEXT PRIMARY KEY REFERENCES users(id), createdAt TEXT NOT NULL);
@@ -102,6 +150,10 @@ export class Store {
         viber TEXT NOT NULL DEFAULT '', showListingContacts INTEGER NOT NULL DEFAULT 0
           CHECK(showListingContacts IN (0,1))
       );
+      CREATE TABLE IF NOT EXISTS user_notification_preferences (
+        userId TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        emailMessages INTEGER NOT NULL DEFAULT 1 CHECK(emailMessages IN (0,1))
+      );
       CREATE TABLE IF NOT EXISTS listing_conversations (
         id TEXT PRIMARY KEY, listingId TEXT NOT NULL REFERENCES listings(id),
         customerId TEXT NOT NULL REFERENCES users(id), providerId TEXT NOT NULL REFERENCES users(id),
@@ -114,9 +166,9 @@ export class Store {
         authorId TEXT NOT NULL REFERENCES users(id), text TEXT NOT NULL, createdAt TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS listing_messages_thread ON listing_messages(conversationId,createdAt);
-      PRAGMA user_version=7;
     `),
     );
+    migrateUnifiedConversations(this.db);
   }
   all<T>(sql: string, ...params: SQLInputValue[]): T[] {
     return this.db.prepare(sql).all(...params) as T[];
@@ -129,24 +181,51 @@ export class Store {
   }
   transaction<T>(fn: () => T): T {
     this.db.exec("BEGIN IMMEDIATE");
+    const logs: LogRecord[] = (this.pendingLogs = []);
     try {
       const result = fn();
       this.db.exec("COMMIT");
+      this.pendingLogs = null;
+      for (const record of logs) this.logs.write(record);
       return result;
     } catch (error) {
+      this.pendingLogs = null;
       this.db.exec("ROLLBACK");
       throw error;
     }
   }
+  log(input: LogInput) {
+    const record = toRecord(input);
+    if (this.pendingLogs) this.pendingLogs.push(record);
+    else this.logs.write(record);
+  }
+  logError(error: unknown, input: Partial<LogInput> = {}) {
+    const { reason, place } = describeError(error);
+    this.log({ action: "server.error", result: "failed", ...input, reason, details: { ...input.details, ...(place ? { place } : {}) } });
+  }
+  subscribeNotifications(listener: (userId: string, text: string, href: string, notificationId: string) => void) {
+    this.notificationListeners.add(listener);
+    return () => this.notificationListeners.delete(listener);
+  }
+  subscribeRefresh(listener: (userId: string) => void) {
+    this.refreshListeners.add(listener);
+    return () => this.refreshListeners.delete(listener);
+  }
+  refresh(userId: string) {
+    queueMicrotask(() => {
+      for (const listener of this.refreshListeners) listener(userId);
+    });
+  }
   notify(userId: string, text: string, href: string) {
+    const notificationId = randomUUID();
     this.run(
       "INSERT INTO notifications VALUES (?,?,?,?,0,?)",
-      randomUUID(),
-      userId,
-      text,
-      href,
-      now(),
+      notificationId, userId, text, href, now(),
     );
+    queueMicrotask(() => {
+      for (const listener of this.notificationListeners)
+        listener(userId, text, href, notificationId);
+    });
   }
   event(orderId: string, status: string, note: string) {
     this.run(
@@ -159,6 +238,7 @@ export class Store {
     );
   }
   close() {
+    this.logs.close();
     this.db.close();
   }
 }
@@ -427,7 +507,7 @@ export function seedDemo(store: Store) {
       reviews,
     ] of listings)
       store.run(
-        "INSERT INTO listings VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO listings (id,providerId,title,description,category,city,price,unit,image,tags,reviewCount,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
         String(id),
         String(provider),
         String(title),

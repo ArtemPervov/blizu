@@ -7,10 +7,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { createHash, createHmac } from "node:crypto";
 import { createApp, type AppOptions } from "./app.js";
 import { assistantConfig, preloadAssistant } from "./assistant.js";
 import { Store } from "./db.js";
+import { attachConversationEmailNotifications } from "./email-notifications.js";
 import { chatStreamType, readJsonLines } from "../shared/assistant-stream.js";
+
 
 test("catalog filters are applied before pagination and include a stable total", async () => {
   const f = fixture();
@@ -78,7 +81,7 @@ test("catalog filters are applied before pagination and include a stable total",
   }
 });
 
-function fixture(demo = true, deliveryEnabled = true, assistant?: AppOptions["assistant"]) {
+function fixture(demo = true, deliveryEnabled = true, assistant?: AppOptions["assistant"], requireCharter = false, extra: Partial<AppOptions> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "blizu-test-"));
   const store = new Store(":memory:");
   const result = createApp({
@@ -86,6 +89,8 @@ function fixture(demo = true, deliveryEnabled = true, assistant?: AppOptions["as
     demo,
     deliveryEnabled,
     assistant,
+    requireCharter,
+    ...extra,
     dataDir: dir,
     origin: "https://blizu.test",
   });
@@ -98,11 +103,405 @@ function fixture(demo = true, deliveryEnabled = true, assistant?: AppOptions["as
     },
   };
 }
+
+test("providers can upload multiple photos when creating a listing", async () => {
+  const f = fixture();
+  try {
+    const agent = request.agent(f.app);
+    await agent.post("/api/auth/demo").send({ role: "provider" }).expect(200);
+    const photo = await sharp({
+      create: { width: 2, height: 2, channels: 3, background: "#d94b4b" },
+    }).png().toBuffer();
+    const secondPhoto = await sharp({
+      create: { width: 2, height: 2, channels: 3, background: "#3974c6" },
+    }).png().toBuffer();
+    const created = await agent
+      .post("/api/listings")
+      .field("data", JSON.stringify({
+        title: "Photo upload test listing",
+        description: "A sufficiently detailed description for the uploaded photo test.",
+        category: "repair",
+        city: "Будва",
+        price: 25,
+        unit: "услуга",
+        image: "repair",
+      }))
+      .attach("photos", photo, "listing.png")
+      .attach("photos", secondPhoto, "listing-second.png")
+      .expect(201);
+    const editor = await agent
+      .get(`/api/listings/${created.body.id}/edit`)
+      .expect(200);
+    assert.equal(editor.body.photos.length, 2);
+    for (const photoUrl of editor.body.photos) {
+      const file = String(photoUrl).split("/").at(-1);
+      assert.match(file, /^edit-[a-f0-9]{32}\.webp$/);
+      await agent.get(`/api/listing-images/${created.body.id}/${file}`).expect(200);
+    }
+  } finally {
+    f.cleanup();
+  }
+});
+test("charter acceptance is required before member API access and is versioned", async () => {
+  const f = fixture(true, true, undefined, true);
+  f.store.run(
+    "INSERT INTO requests VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+    "charter-private-request",
+    "demo-customer",
+    "Private request",
+    "This request is used to test consent-gated offers.",
+    "repair",
+    "Будва",
+    20,
+    "service",
+    "",
+    "",
+    "open",
+    new Date().toISOString(),
+  );
+  f.store.run(
+    "INSERT INTO offers VALUES (?,?,?,?,?,?,?)",
+    "charter-private-offer",
+    "charter-private-request",
+    "demo-provider",
+    15,
+    "Private offer message",
+    "Tomorrow",
+    new Date().toISOString(),
+  );
+  try {
+    const agent = request.agent(f.app);
+    await agent.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+    const me = await agent.get("/api/auth/me").expect(200);
+    assert.equal(me.body.user.charterAccepted, false);
+    await agent.get("/api/profile").expect(428);
+    const privateBefore = await agent.get("/api/requests/charter-private-request").expect(200);
+    assert.deepEqual(privateBefore.body.offers, []);
+    const charter = await agent.get("/api/auth/charter").expect(200);
+    assert.equal(typeof charter.body.version, "string");
+    await agent.post("/api/auth/charter/accept")
+      .send({ version: "outdated-version" }).expect(409);
+    await agent.post("/api/auth/charter/accept")
+      .send({ version: charter.body.version }).expect(200, {
+        ok: true,
+        version: charter.body.version,
+        accepted: true,
+      });
+    await agent.post("/api/auth/charter/accept")
+      .send({ version: charter.body.version }).expect(200);
+    assert.equal(
+      f.store.get<{ count: number }>(
+        "SELECT COUNT(*) count FROM charter_acceptances WHERE userId='demo-customer'",
+      )?.count,
+      1,
+    );
+    assert.equal(
+      (await agent.get("/api/auth/me").expect(200)).body.user.charterAccepted,
+      true,
+    );
+    await agent.get("/api/profile").expect(200);
+    const privateAfter = await agent.get("/api/requests/charter-private-request").expect(200);
+    assert.equal(privateAfter.body.offers.length, 1);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("passwordless email code is hashed, expires and can only be used once", async () => {
+  const sent: { email: string; code: string }[] = [];
+  const f = fixture(false, true, undefined, false, {
+    emailCodePepper: "test-only-pepper",
+    sendEmailCode: async (email, code) => { sent.push({ email, code }); },
+  });
+  try {
+    const agent = request.agent(f.app);
+    const email = "new.user@example.com";
+    await agent.post("/api/auth/email/start").send({ email }).expect(200);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].email, email);
+    assert.match(sent[0].code, /^\d{6}$/);
+    const stored = f.store.get<{ codeHash: string }>(
+      "SELECT codeHash FROM email_login_codes WHERE email=?",
+      email,
+    );
+    assert.ok(stored);
+    assert.notEqual(stored.codeHash, sent[0].code);
+    await agent.post("/api/auth/email/verify")
+      .send({ email, code: "000000" }).expect(401);
+    const verified = await agent.post("/api/auth/email/verify")
+      .send({ email, code: sent[0].code }).expect(200);
+    assert.equal(verified.body.user.email, email);
+    assert.equal(verified.body.user.verified, true);
+    await agent.post("/api/auth/email/verify")
+      .send({ email, code: sent[0].code }).expect(401);
+    await agent.post("/api/auth/email/start").send({ email }).expect(200);
+    f.store.run(
+      "UPDATE email_login_codes SET expiresAt=? WHERE email=?",
+      new Date(Date.now() - 1000).toISOString(),
+      email,
+    );
+    await agent.post("/api/auth/email/verify")
+      .send({ email, code: sent[1].code }).expect(401);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("email-code recovery lets an existing password user set a new password", async () => {
+  const sent: { email: string; code: string }[] = [];
+  const f = fixture(false, true, undefined, false, {
+    emailCodePepper: "test-only-recovery-pepper",
+    sendEmailCode: async (email, code) => { sent.push({ email, code }); },
+  });
+  try {
+    const agent = request.agent(f.app);
+    const email = "recovery@example.com";
+    await agent.post("/api/auth/register").send({
+      name: "Recovery User",
+      email,
+      password: "old-password-2026",
+      city: "Бар",
+      role: "customer",
+      contact: "recovery@example.com",
+    }).expect(201);
+    await agent.post("/api/auth/logout").send({}).expect(200);
+    await agent.post("/api/auth/email/start").send({ email }).expect(200);
+    await agent.post("/api/auth/email/verify")
+      .send({ email, code: sent[0].code }).expect(200);
+    await agent.post("/api/profile/password")
+      .send({ password: "new-password-2026" }).expect(200);
+    await agent.post("/api/auth/logout").send({}).expect(200);
+    await agent.post("/api/auth/login").send({
+      email,
+      password: "new-password-2026",
+    }).expect(200);
+    await agent.post("/api/auth/login").send({
+      email,
+      password: "old-password-2026",
+    }).expect(401);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("Telegram login creates a verified account and can link to an authenticated account", async () => {
+  const botToken = "123456:blizu-test-token";
+  const f = fixture(true, true, undefined, false, {
+    telegramBotToken: botToken,
+    telegramBotUsername: "blizu_test_bot",
+    origin: "https://blizu.test",
+  });
+  function signedPayload(id: string, state: string) {
+    const data: Record<string, string> = {
+      id,
+      first_name: "Telegram",
+      last_name: "Tester",
+      auth_date: String(Math.floor(Date.now() / 1000)),
+    };
+    const check = Object.entries(data)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, value]) => key + "=" + value)
+      .join("\n");
+    const secret = createHash("sha256").update(botToken).digest();
+    const hash = createHmac("sha256", secret).update(check).digest("hex");
+    return { ...data, state, hash };
+  }
+  const originalFetch = globalThis.fetch;
+  const greeted: string[] = [];
+  let botMayWrite = false;
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  globalThis.fetch = async (_url, init) => {
+    greeted.push(JSON.parse(String(init?.body)).chat_id);
+    return new Response(JSON.stringify({ ok: botMayWrite }), { status: botMayWrite ? 200 : 403 });
+  };
+  try {
+    const guest = request.agent(f.app);
+    const prepared = await guest.post("/api/auth/telegram/prepare").send({}).expect(200);
+    const state = new URL(prepared.body.authUrl).searchParams.get("state");
+    assert.ok(state);
+    await guest.get("/api/auth/telegram/callback")
+      .query(signedPayload("123456789", state!)).expect(302);
+    const me = await guest.get("/api/auth/me").expect(200);
+    assert.equal(me.body.user.name, "Telegram Tester");
+    assert.equal(me.body.user.verified, true);
+    assert.equal(
+      f.store.get<{ userId: string }>(
+        "SELECT userId FROM auth_identities WHERE provider='telegram' AND providerUserId='123456789'",
+      )?.userId,
+      me.body.user.id,
+    );
+    // PM-129: the bot greets the user on login. Without permission to write, the profile
+    // must not say that the chat is connected.
+    await settle();
+    assert.deepEqual(greeted, ["123456789"]);
+    assert.equal((await guest.get("/api/messaging/telegram/status").expect(200)).body.connected, false);
+
+    botMayWrite = true;
+    for (let i = 0; i < 2; i++) {
+      const retry = await guest.post("/api/auth/telegram/prepare").send({}).expect(200);
+      await guest.get("/api/auth/telegram/callback")
+        .query(signedPayload("123456789", new URL(retry.body.authUrl).searchParams.get("state")!)).expect(302);
+      await settle();
+    }
+    assert.equal((await guest.get("/api/messaging/telegram/status").expect(200)).body.connected, true);
+    assert.deepEqual(greeted, ["123456789", "123456789"], "a connected chat is greeted only once");
+    assert.equal(
+      f.store.get<{ userId: string }>("SELECT userId FROM telegram_chat_links WHERE chatId='123456789' AND revokedAt IS NULL")?.userId,
+      me.body.user.id,
+    );
+    await guest.delete("/api/messaging/telegram/link").expect(200);
+    const again = await guest.post("/api/auth/telegram/prepare").send({}).expect(200);
+    await guest.get("/api/auth/telegram/callback")
+      .query(signedPayload("123456789", new URL(again.body.authUrl).searchParams.get("state")!)).expect(302);
+    await settle();
+    assert.equal(
+      f.store.get("SELECT userId FROM telegram_chat_links WHERE chatId='123456789'"),
+      undefined,
+      "a chat the user switched off is not connected again on the next login",
+    );
+
+    const member = request.agent(f.app);
+    await member.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+    const linkPrep = await member.post("/api/auth/telegram/prepare").send({}).expect(200);
+    const linkState = new URL(linkPrep.body.authUrl).searchParams.get("state");
+    assert.ok(linkState);
+    await member.get("/api/auth/telegram/callback")
+      .query(signedPayload("987654321", linkState!)).expect(302);
+    await settle();
+    assert.equal(
+      f.store.get<{ userId: string }>(
+        "SELECT userId FROM auth_identities WHERE provider='telegram' AND providerUserId='987654321'",
+      )?.userId,
+      "demo-customer",
+    );
+    assert.equal(
+      f.store.get<{ userId: string }>("SELECT userId FROM telegram_chat_links WHERE chatId='987654321'")?.userId,
+      "demo-customer",
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    f.cleanup();
+  }
+});
+
+test("Google OAuth start creates a short-lived PKCE state and supports account linking", async () => {
+  const f = fixture(true, true, undefined, false, {
+    googleClientId: "test-google-client",
+    googleClientSecret: "test-google-secret",
+    googleRedirectUri: "https://blizu.test/api/auth/google/callback",
+    origin: "https://blizu.test",
+  });
+  try {
+    const guest = request.agent(f.app);
+    const providers = await guest.get("/api/auth/providers").expect(200);
+    assert.equal(providers.body.google, true);
+    const login = await guest.get("/api/auth/google/start").expect(302);
+    const loginUrl = new URL(login.headers.location);
+    const state = loginUrl.searchParams.get("state");
+    assert.ok(state);
+    assert.equal(loginUrl.searchParams.get("code_challenge_method"), "S256");
+    assert.ok(loginUrl.searchParams.get("code_challenge"));
+    const loginState = f.store.get<{ provider: string; userId: string | null; verifier: string }>(
+      "SELECT provider,userId,verifier FROM oauth_states WHERE stateHash=?",
+      createHash("sha256").update(state!).digest("hex"),
+    );
+    assert.equal(loginState?.provider, "google");
+    assert.equal(loginState?.userId, null);
+    assert.ok(loginState?.verifier);
+
+    const member = request.agent(f.app);
+    await member.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+    const link = await member.post("/api/auth/google/link").send({}).expect(200);
+    const linkState = new URL(link.body.url).searchParams.get("state");
+    assert.ok(linkState);
+    assert.equal(
+      f.store.get<{ userId: string }>(
+        "SELECT userId FROM oauth_states WHERE stateHash=?",
+        createHash("sha256").update(linkState!).digest("hex"),
+      )?.userId,
+      "demo-customer",
+    );
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("Google OAuth callback validates the one-time server state without requiring a browser cookie", async () => {
+  const f = fixture(true, true, undefined, false, {
+    googleClientId: "test-google-client",
+    googleClientSecret: "test-google-secret",
+    googleRedirectUri: "https://blizu.test/api/auth/google/callback",
+    origin: "https://blizu.test",
+  });
+  try {
+    const start = await request(f.app).get("/api/auth/google/start").expect(302);
+    const state = new URL(start.headers.location).searchParams.get("state");
+    assert.ok(state);
+    const callback = await request(f.app)
+      .get("/api/auth/google/callback")
+      .query({ state })
+      .expect(401);
+    assert.match(callback.body.error, /Вход через Google был отменён или не завершён/);
+    assert.equal(
+      f.store.get("SELECT stateHash FROM oauth_states WHERE stateHash=?", createHash("sha256").update(state).digest("hex")),
+      undefined,
+    );
+  } finally {
+    f.cleanup();
+  }
+});
+
 async function login(app: ReturnType<typeof createApp>["app"], role: string) {
   const agent = request.agent(app);
   await agent.post("/api/auth/demo").send({ role }).expect(200);
   return agent;
 }
+
+test("providers can publish and edit listings with a negotiable price", async () => {
+  const f = fixture();
+  try {
+    const provider = await login(f.app, "provider");
+    const guest = request(f.app);
+    const base = {
+      title: "Помощь по дому",
+      description: "Мелкий ремонт и разные работы по дому в удобное время.",
+      category: "repair",
+      city: "Бар",
+      unit: "услуга",
+    };
+    await provider.post("/api/listings").send(base).expect(400);
+    const created = await provider.post("/api/listings").send({
+      ...base,
+      price: null,
+      negotiablePrice: true,
+    }).expect(201);
+    const path = `/api/listings/${created.body.id}`;
+    const detail = (await guest.get(path).expect(200)).body.item;
+    assert.equal(detail.negotiablePrice, true);
+    assert.equal(detail.price, 0);
+
+    const editor = (await provider.get(`${path}/edit`).expect(200)).body;
+    assert.equal(editor.negotiablePrice, true);
+    assert.equal(editor.price, null);
+    const { id: listingId, imported, ...fields } = editor;
+    assert.equal(listingId, created.body.id);
+    assert.equal(imported, false);
+    await provider.patch(path).send({
+      ...fields,
+      revision: fields.revision,
+      price: 32,
+      negotiablePrice: false,
+    }).expect(200);
+    const updated = (await guest.get(path).expect(200)).body.item;
+    assert.equal(updated.negotiablePrice, false);
+    assert.equal(updated.price, 32);
+    const refreshed = (await provider.get(`${path}/edit`).expect(200)).body;
+    assert.equal(refreshed.negotiablePrice, false);
+    assert.equal(refreshed.price, 32);
+  } finally {
+    f.cleanup();
+  }
+});
 
 test("Ollama chat works for guests, answers greetings locally and streams model text", async () => {
   const disabled = fixture();
@@ -691,6 +1090,13 @@ test("listing conversations notify the author and only participants can read or 
         (item: { href: string }) => item.href.endsWith(id),
       ),
     );
+    // PM-134: the listing page asks for the buyer's own chat so it can open it.
+    const chatFor = async (who: typeof buyer) =>
+      (await who.get("/api/listings/l-repair/conversation").expect(200)).body.id;
+    assert.equal(await chatFor(buyer), id);
+    assert.equal(await chatFor(outsider), null);
+    assert.equal(await chatFor(author), null);
+    await request(f.app).get("/api/listings/l-repair/conversation").expect(401);
     await outsider.get(`/api/conversations/${id}`).expect(404);
     await outsider
       .post(`/api/conversations/${id}/messages`)
@@ -932,9 +1338,30 @@ test("request → private offer → atomic selection → order, contacts and ser
       .post(`/api/orders/${orderId}/messages`)
       .send({ text: "Спасибо, буду ждать мастера к 12." })
       .expect(201);
-    assert.equal(
-      (await arbiter.get(`/api/orders/${orderId}`)).body.messages[0].text,
-      "Спасибо, буду ждать мастера к 12.",
+    assert.ok(
+      (await arbiter.get(`/api/orders/${orderId}`)).body.messages.some(
+        (entry: { text: string }) => entry.text === "Спасибо, буду ждать мастера к 12.",
+      ),
+    );
+    const unifiedThreads = (await customer.get("/api/conversations").expect(200)).body.items;
+    const selectedThread = unifiedThreads.find(
+      (thread: { id: string }) => thread.id === `request:${id}:${"demo-provider"}`,
+    );
+    assert.ok(selectedThread, "accepted offer continues its own request conversation");
+    const unifiedHistory = (
+      await customer.get(`/api/conversations/${selectedThread.id}`).expect(200)
+    ).body.messages;
+    assert.ok(
+      unifiedHistory.some((entry: { text: string }) =>
+        entry.text === "Спасибо, буду ждать мастера к 12.",
+      ),
+      "order messages must appear in the unified conversation history",
+    );
+    assert.ok(
+      unifiedHistory.some((entry: { text: string }) =>
+        entry.text === "Заменю смеситель, инструменты привезу с собой.",
+      ),
+      "the original offer text must be retained in the same conversation",
     );
     await customer
       .patch(`/api/orders/${orderId}/status`)
@@ -1189,6 +1616,116 @@ test("cross-site writes are blocked and all API responses disable caching", asyn
       .expect("Cache-Control", "no-store")
       .expect(200);
   } finally {
+    f.cleanup();
+  }
+});
+
+
+test("service areas include listings and requests in every selected city", async () => {
+  const f = fixture();
+  try {
+    const provider = request.agent(f.app);
+    await provider.post("/api/auth/demo").send({ role: "provider" }).expect(200);
+    const listing = await provider.post("/api/listings").send({
+      title: "Мастер работает по всему побережью",
+      description: "Ремонт бытовой техники с выездом по городам побережья Черногории.",
+      category: "repair",
+      city: "Бар",
+      serviceAreaType: "coast",
+      serviceCities: ["Бар"],
+      price: 35,
+      unit: "услуга",
+    }).expect(201);
+    const editor = (await provider.get(`/api/listings/${listing.body.id}/edit`).expect(200)).body;
+    assert.equal(editor.serviceAreaType, "coast");
+    assert.ok(editor.serviceCities.includes("Будва"));
+    const budvaListings = (await request(f.app).get("/api/listings?city=Будва").expect(200)).body.items;
+    const podgoricaListings = (await request(f.app).get("/api/listings?city=Подгорица").expect(200)).body.items;
+    assert.ok(budvaListings.some((item: { id: string }) => item.id === listing.body.id));
+    assert.ok(!podgoricaListings.some((item: { id: string }) => item.id === listing.body.id));
+
+    const customer = request.agent(f.app);
+    await customer.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+    const serviceRequest = await customer.post("/api/requests").send({
+      title: "Нужен мастер в двух городах",
+      description: "Ищу мастера, который может приехать в Бар или Будву на этой неделе.",
+      category: "repair",
+      city: "Бар",
+      serviceAreaType: "selected",
+      serviceCities: ["Бар", "Будва"],
+      budget: 60,
+      kind: "service",
+    }).expect(201);
+    const budvaRequests = (await request(f.app).get("/api/requests?city=Будва").expect(200)).body.items;
+    const podgoricaRequests = (await request(f.app).get("/api/requests?city=Подгорица").expect(200)).body.items;
+    assert.ok(budvaRequests.some((item: { id: string }) => item.id === serviceRequest.body.id));
+    assert.ok(!podgoricaRequests.some((item: { id: string }) => item.id === serviceRequest.body.id));
+  } finally {
+    f.cleanup();
+  }
+});
+
+
+test("conversation email notifications batch messages and require a verified real email", async () => {
+  const f = fixture();
+  const sent: Array<{ to: string; subject: string; text: string }> = [];
+  // Two requests must fit into one batch even on a slow machine.
+  const batchMs = 250;
+  const settle = () => new Promise((resolve) => setTimeout(resolve, batchMs * 2));
+  const detach = attachConversationEmailNotifications(
+    f.store,
+    async (to, subject, text) => { sent.push({ to, subject, text }); },
+    "https://test.blizu.club",
+    batchMs,
+  );
+  try {
+    f.store.run(
+      "UPDATE users SET email=?,verified=1 WHERE id='demo-customer'",
+      "customer@example.test",
+    );
+    const buyer = await login(f.app, "customer");
+    const author = await login(f.app, "provider");
+    const { id } = (
+      await buyer.post("/api/listings/l-repair/conversations")
+        .send({ text: "Первое сообщение" }).expect(201)
+    ).body;
+    await buyer.post(`/api/conversations/${id}/active`)
+      .send({ active: true }).expect(200);
+    await author.post(`/api/conversations/${id}/messages`)
+      .send({ text: "Сообщение при открытом чате" }).expect(201);
+    await settle();
+    assert.equal(sent.length, 0);
+
+    await buyer.post(`/api/conversations/${id}/active`)
+      .send({ active: false }).expect(200);
+    await author.post(`/api/conversations/${id}/messages`)
+      .send({ text: "Первый ответ мастера" }).expect(201);
+    await author.post(`/api/conversations/${id}/messages`)
+      .send({ text: "Последний ответ мастера" }).expect(201);
+    await settle();
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].to, "customer@example.test");
+    assert.match(sent[0].subject, /Кондиционер снова как новый/);
+    assert.match(sent[0].text, /Последний ответ мастера/);
+    assert.match(sent[0].text, /https:\/\/test\.blizu\.club\/dashboard\/messages\//);
+    assert.doesNotMatch(sent[0].text, /Первый ответ мастера/);
+
+    await buyer.patch("/api/notification-preferences")
+      .send({ emailMessages: false }).expect(200);
+    await author.post(`/api/conversations/${id}/messages`)
+      .send({ text: "Уведомления отключены" }).expect(201);
+    await settle();
+    assert.equal(sent.length, 1);
+
+    await buyer.patch("/api/notification-preferences")
+      .send({ emailMessages: true }).expect(200);
+    f.store.run("UPDATE users SET verified=0 WHERE id='demo-customer'");
+    await author.post(`/api/conversations/${id}/messages`)
+      .send({ text: "Неподтверждённый адрес" }).expect(201);
+    await settle();
+    assert.equal(sent.length, 1);
+  } finally {
+    detach();
     f.cleanup();
   }
 });
