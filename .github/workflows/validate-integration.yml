@@ -1,0 +1,26 @@
+name: Validate Test integration
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - integration/pm-41-into-test
+      - pm-42-social-auth
+      - pm-46-auth-provider-compose-env
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run check:webview
+      - run: npm test

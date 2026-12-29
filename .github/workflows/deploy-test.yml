@@ -1,0 +1,134 @@
+name: Deploy Blizu Test
+
+on:
+  push:
+    branches:
+      - Test
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blizu-test-deploy
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Checks before deploy
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Build and publish ${{ matrix.target }} image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        target: [api, web]
+    steps:
+      - name: Check out tested commit
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push immutable image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          target: ${{ matrix.target }}
+          push: true
+          tags: ghcr.io/${{ github.repository }}-${{ matrix.target }}:${{ github.sha }}
+          cache-from: type=gha,scope=blizu-${{ matrix.target }}
+          cache-to: type=gha,scope=blizu-${{ matrix.target }},mode=max
+
+  deploy:
+    if: vars.BLIZU_GHCR_DEPLOY_ENABLED == 'true'
+    name: Deploy tested images to test VPS
+    needs: [verify, publish]
+    environment: blizu-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check that the tested commit is still the newest
+        id: head
+        env:
+          TESTED_SHA: ${{ github.sha }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+        run: |
+          set -eu
+          newest="$(git ls-remote "$REPO_URL" refs/heads/Test | cut -f1)"
+          test -n "$newest"
+          if [ "$newest" = "$TESTED_SHA" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipped: Test is already at $newest, tested $TESTED_SHA"
+          fi
+
+      - name: Configure SSH
+        if: steps.head.outputs.current == 'true'
+        env:
+          BLIZU_TEST_SSH_KEY_B64: ${{ secrets.BLIZU_TEST_SSH_KEY_B64 }}
+          BLIZU_TEST_KNOWN_HOSTS: ${{ secrets.BLIZU_TEST_KNOWN_HOSTS }}
+        run: |
+          set -eu
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s' "$BLIZU_TEST_SSH_KEY_B64" | base64 --decode > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
+          ssh-keygen -y -f "$HOME/.ssh/id_ed25519" >/dev/null
+          fingerprint="$(ssh-keygen -lf "$HOME/.ssh/id_ed25519" | awk '{print $2}')"
+          echo "Decoded deployment key fingerprint: $fingerprint"
+          printf '%s\n' "$BLIZU_TEST_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+
+      - name: Validate SSH target
+        if: steps.head.outputs.current == 'true'
+        env:
+          BLIZU_TEST_HOST: ${{ secrets.BLIZU_TEST_HOST }}
+          BLIZU_TEST_USER: ${{ secrets.BLIZU_TEST_USER }}
+        run: |
+          set -eu
+          host="$(printf '%s' "$BLIZU_TEST_HOST" | tr -d '[:space:]')"
+          user="$(printf '%s' "$BLIZU_TEST_USER" | tr -d '[:space:]')"
+          if [ -z "$host" ] || ! printf '%s' "$host" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9.-]*$'; then
+            echo "::error::BLIZU_TEST_HOST must be a hostname or IP only (no scheme, user, port, or whitespace)."
+            exit 1
+          fi
+          if [ -z "$user" ] || ! printf '%s' "$user" | grep -Eq '^[a-z_][a-z0-9_-]*$'; then
+            echo "::error::BLIZU_TEST_USER must contain only a valid SSH username."
+            exit 1
+          fi
+          echo "SSH target format is valid (host and username values are not displayed)."
+          {
+            echo "host=$host"
+            echo "user=$user"
+          } >> "$GITHUB_OUTPUT"
+        id: target
+
+      - name: Deploy immutable image tags
+        if: steps.head.outputs.current == 'true'
+        env:
+          SSH_HOST: ${{ steps.target.outputs.host }}
+          SSH_USER: ${{ steps.target.outputs.user }}
+        run: |
+          set -eu
+          ssh_args=(
+            -i "$HOME/.ssh/id_ed25519"
+            -o IdentitiesOnly=yes
+            -o BatchMode=yes
+            -o StrictHostKeyChecking=yes
+          )
+          ssh "${ssh_args[@]}" "$SSH_USER@$SSH_HOST" deploy

@@ -1,4 +1,5 @@
 import { useUiText } from "./lib";
+import { LinkifiedText } from "./components/LinkifiedText";
 import {
   useEffect,
   useState,
@@ -67,13 +68,16 @@ import { useMarket } from "./market-state";
 import { OrderProgress } from "./components/OrderProgress";
 import { BrandIllustration } from "./components/BrandIllustration";
 import { getOrderAction } from "./order-state";
+import { RequestAuthorActions } from "./components/RequestAuthorActions";
 import { ReportButton, type ReportTarget } from "./components/ReportButton";
 import { ListingGallery } from "./components/ListingGallery";
 import { ListingEditor } from "./components/ListingEditor";
 import { ListingConversationForm } from "./components/ListingConversationForm";
-import { listingAuthor, listingCity } from "./listing-format";
+import { ListingDealForm } from "./components/ListingDealForm";
+import { useListingConversation } from "./listing-conversation";
+import { listingAuthor, listingCity, listingPriceLabel } from "./listing-format";
 import { useListingFavorite } from "./listing-favorite";
-import { categoryName, cityName } from "./market-copy";
+import { categoryName, cityName, serviceAreaName } from "./market-copy";
 
 function LoginRequired({ onLogin }: { onLogin: () => void }) {
   const tr = useUiText();
@@ -115,7 +119,7 @@ export function RequestCard({
         <div className="request-meta">
           <span>
             <MapPin size={12} />
-            {cityName(item.city, language)}
+            {serviceAreaName(item.serviceCities, item.city, language)}
           </span>
           <span>
             {item.kind === "delivery"
@@ -410,10 +414,12 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
                 : tr("Заявка закрыта")}
           </span>
           <h1 className="detail-title">{item.title}</h1>
+          <p className="muted small">{tr("Выбрано исполнителей")}: {item.selectedPerformers ?? 0} / {item.requestedPerformers ?? 1}</p>
+          {owner && item.status === "open" && <RequestAuthorActions item={item} />}
           <div className="detail-meta">
             <span>
               <MapPin size={15} />
-              {cityName(item.city, language)}
+              {serviceAreaName(item.serviceCities, item.city, language)}
             </span>
             <span>
               <Clock3 size={15} />
@@ -426,7 +432,7 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
           </div>
           <section className="content-card">
             <h2>{tr("О задаче")}</h2>
-            <p className="preserve-lines">{item.description}</p>
+            <LinkifiedText className="preserve-lines" >{item.description}</LinkifiedText>
             {item.kind === "delivery" && (
               <div className="delivery-details">
                 <span>
@@ -468,12 +474,8 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
                   <div className="offer-top">
                     <span className="large-avatar">{o.providerName[0]}</span>
                     <div>
-                      <strong>{o.providerName}</strong>
-                      <span className="offer-rating">
-                        <Star size={12} fill="currentColor" />
-                        {o.providerRating.toFixed(1)}
-                        <span>{tr("Исполнитель")}</span>
-                      </span>
+                      <strong>{o.providerName} · {o.providerReviewCount ? `⭐ ${o.providerRating.toFixed(1)} (${o.providerReviewCount})` : tr("Нет отзывов")}</strong>
+                      <span className="offer-rating">{tr("Исполнитель")}</span>
                     </div>
                     <strong className="offer-price">{euro(o.price)}</strong>
                   </div>
@@ -577,10 +579,10 @@ export function RequestPage({ requireLogin }: { requireLogin: () => void }) {
                 <p>
                   {owner
                     ? tr("Сравните предложения и выберите подходящее.")
-                    : already
+                    : already && item.status === "open"
                       ? tr("Ваш отклик отправлен. Ждём решения заказчика.")
                       : isMarketplaceUser(user.role)
-                        ? tr("По заявке уже выбран исполнитель.")
+                        ? tr("Набор исполнителей закрыт.")
                         : tr("Откликаться могут аккаунты исполнителей.")}
                 </p>
               </div>
@@ -645,6 +647,18 @@ function ListingDetail({
   const [params, setParams] = useSearchParams();
   const [shareUrl, setShareUrl] = useState("");
   const [messageOpen, setMessageOpen] = useState(false);
+  const [dealOpen, setDealOpen] = useState(false);
+  const conversationId = useListingConversation(
+    listing.id,
+    user?.id !== listing.providerId,
+  ).data?.id;
+  const messageAuthor = () =>
+    conversationId
+      ? navigate(`/dashboard/messages/${conversationId}`)
+      : authorize(() => setMessageOpen(true));
+  const messageLabel = tr(
+    conversationId ? "Открыть переписку" : "Написать автору",
+  );
   const from =
     typeof state?.from === "string" &&
     /^\/(?:favorites|dashboard|operator|order-help|providers\/[^/?#]+|listings\/[^/?#]+)?(?:[?#]|$)/.test(
@@ -658,7 +672,8 @@ function ListingDetail({
   const author = listingAuthor(listing);
   const category = categoryName(listing.category, language);
   const contact = listing.publicContact;
-  const price = source ? tr(source.priceLabel) : euro(listing.price);
+  const priceLabel = listingPriceLabel(listing);
+  const price = priceLabel ? tr(priceLabel) : source ? tr(source.priceLabel) : euro(listing.price);
   const tags = listing.tags.filter((tag) => !source || tag !== "Из Telegram");
   const visible = !listing.hidden && !listing.ownerBlocked;
   const owner = user?.id === listing.providerId;
@@ -678,11 +693,11 @@ function ListingDetail({
     disabled: favorite.busy,
     onClick: favorite.toggle,
   };
-  const priceClass = `listing-detail-price${source && !source.priceKnown ? " is-text" : ""}`;
+  const priceClass = `listing-detail-price${(priceLabel || source && !source.priceKnown) ? " is-text" : ""}`;
   const priceContent = (
     <>
       {price}
-      {!source && <small> / {tr(listing.unit)}</small>}
+      {!source && !priceLabel && <small> / {tr(listing.unit)}</small>}
     </>
   );
   async function shareListing() {
@@ -691,9 +706,9 @@ function ListingDetail({
       window.location.origin,
     ).href;
     try {
-      if (navigator.share) await navigator.share({ title: listing.title, url });
-      else if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(url);
+      if (navigator.share) await navigator.share({ title: listing.title, url }); // webview-safe: capability check; catch below falls back to in-app URL
+      else if (navigator.clipboard?.writeText) { // webview-safe: capability check; final else falls back to in-app URL
+        await navigator.clipboard.writeText(url); // webview-safe: called only after clipboard capability check
         toast(t.linkCopied, "success");
       } else setShareUrl(url);
     } catch (error) {
@@ -779,7 +794,7 @@ function ListingDetail({
         <div className="listing-detail-meta">
           <span>
             <MapPin size={15} />
-            {cityName(listingCity(listing, t.searchCityUnknown), language)}
+            {serviceAreaName(listing.serviceCities, listingCity(listing, t.searchCityUnknown), language)}
           </span>
           {source ? (
             <span className="listing-detail-source">
@@ -787,13 +802,13 @@ function ListingDetail({
               Telegram
             </span>
           ) : (
-            listing.reviewCount > 0 && (
+            (listing.providerReviewCount ?? 0) > 0 ? (
               <span>
                 <Star size={14} fill="currentColor" />
-                {listing.providerRating.toFixed(1)} · {listing.reviewCount}{" "}
+                {listing.providerRating.toFixed(1)} · {listing.providerReviewCount}{" "}
                 {tr("оценок")}
               </span>
-            )
+            ) : <span>{tr("Нет отзывов")}</span>
           )}
           <time dateTime={listing.createdAt}>
             <Clock3 size={14} />
@@ -822,7 +837,7 @@ function ListingDetail({
           aria-label={tr("Цена и связь с автором")}
         >
           <p className="listing-detail-price-label">
-            {source ? tr("Условия автора") : tr("Стоимость от")}
+            {source || priceLabel ? tr("Условия автора") : tr("Стоимость от")}
           </p>
           <p className={priceClass}>{priceContent}</p>
           <div className="listing-detail-actions">
@@ -850,9 +865,9 @@ function ListingDetail({
               ) : visible ? (
                 <button
                   className="button primary full"
-                  onClick={() => authorize(() => setMessageOpen(true))}
+                  onClick={messageAuthor}
                 >
-                  {tr("Написать автору")} <MessageCircle size={17} />
+                  {messageLabel} <MessageCircle size={17} />
                 </button>
               ) : null}
             </div>
@@ -883,6 +898,15 @@ function ListingDetail({
                   </a>
                 )}
               </div>
+            )}
+            {visible && !owner && !source && (!user || isMarketplaceUser(user.role)) && (
+              <button
+                type="button"
+                className="button secondary full"
+                onClick={() => authorize(() => setDealOpen(true))}
+              >
+                <Handshake size={17} aria-hidden="true" /> {tr("Предложить сделку")}
+              </button>
             )}
             {visible && (
               <button
@@ -933,13 +957,25 @@ function ListingDetail({
           )}
           {!contact && (
             <p className="listing-detail-hint">
-              {source
-                ? tr(
-                    "Наличие и условия можно уточнить у автора в оригинальной публикации.",
-                  )
-                : tr(
-                    "Уточните наличие, цену или детали услуги в личном диалоге.",
-                  )}
+              {source ? (
+                tr(
+                  "Наличие и условия можно уточнить у автора в оригинальной публикации.",
+                )
+              ) : visible && !owner ? (
+                <>
+                  {tr("Наличие, цену и детали уточните у автора в личных сообщениях.")}{" "}
+                  <button
+                    type="button"
+                    className="listing-detail-hint-action"
+                    onClick={messageAuthor}
+                  >
+                    <MessageCircle size={15} aria-hidden="true" />
+                    {messageLabel}
+                  </button>
+                </>
+              ) : (
+                tr("Уточните наличие, цену или детали услуги в личном диалоге.")
+              )}
             </p>
           )}
           {!source && (
@@ -954,7 +990,7 @@ function ListingDetail({
         </aside>
         <section className="listing-detail-description">
           <h2>{source ? tr("Описание объявления") : tr("Чем могу помочь")}</h2>
-          <p className="preserve-lines">{listing.description}</p>
+          <LinkifiedText className="preserve-lines">{listing.description}</LinkifiedText>
           {!!tags.length && (
             <div className="tag-list">
               {tags.map((tag) => (
@@ -1009,6 +1045,12 @@ function ListingDetail({
         <ListingConversationForm
           listing={listing}
           onClose={() => setMessageOpen(false)}
+        />
+      )}
+      {dealOpen && (
+        <ListingDealForm
+          listing={{ id: listing.id, title: listing.title, price: listing.negotiablePrice ? undefined : listing.price }}
+          onClose={() => setDealOpen(false)}
         />
       )}
       {shareUrl && (
@@ -1074,6 +1116,8 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
   const toast = useToast();
   const [incidentOpen, setIncidentOpen] = useState(false);
   const [message, setMessage] = useState("");
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewText, setReviewText] = useState("");
   const { data, isPending, error, refetch } = useQuery({
     queryKey: ["order", id, user?.id],
     queryFn: () => api<OrderDetail>(`/orders/${id}`),
@@ -1093,6 +1137,16 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
     onSuccess: () => {
       refresh();
       toast(tr("Статус заказа обновлён"));
+    },
+  });
+  const review = useMutation({
+    mutationFn: () => api(`/orders/${id}/review`, { method: "POST", body: json({ rating: reviewRating, text: reviewText }) }),
+    onSuccess: () => {
+      refresh();
+      qc.invalidateQueries({ queryKey: ["account-profile"] });
+      qc.invalidateQueries({ queryKey: ["provider"] });
+      qc.invalidateQueries({ queryKey: ["listings"] });
+      toast(tr("Отзыв опубликован"));
     },
   });
   const send = useMutation({
@@ -1195,11 +1249,26 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
                 disabled={status.isPending}
                 onClick={() => status.mutate(action.status)}
               >
-                {status.isPending ? tr("Сохраняем…") : action.label}
+                {status.isPending ? tr("Сохраняем…") : tr(action.label)}
                 <Check size={17} />
               </button>
             )}
             <FormError message={status.error?.message} />
+            {order.status === "completed" && !data.myReview && (owner || order.providerId === user.id) && (
+              <form className="review-form" onSubmit={(event) => { event.preventDefault(); review.mutate(); }}>
+                <h3>{tr("Оцените участника сделки")}</h3>
+                <label>{tr("Оценка")}
+                  <select value={reviewRating} onChange={(event) => setReviewRating(Number(event.target.value))}>
+                    {[5,4,3,2,1].map((value) => <option key={value} value={value}>{value} ⭐</option>)}
+                  </select>
+                </label>
+                <textarea value={reviewText} onChange={(event) => setReviewText(event.target.value)} maxLength={1500} placeholder={tr("Расскажите о сотрудничестве (необязательно)")} />
+                <button className="button primary" disabled={review.isPending}>{review.isPending ? tr("Публикуем…") : tr("Опубликовать отзыв")}</button>
+                <FormError message={review.error?.message} />
+              </form>
+            )}
+            {data.myReview && <p className="muted small">{tr("Вы уже оставили отзыв по этой сделке")}: ⭐ {data.myReview.rating}</p>}
+            {!!data.reviews?.length && <div className="order-reviews"><h3>{tr("Отзывы по сделке")}</h3>{data.reviews.map((item) => <article key={item.id}><strong>{item.reviewerName} {item.reviewerReviewCount ? `· ⭐ ${Number(item.reviewerRating ?? 0).toFixed(1)} (${item.reviewerReviewCount})` : `· ${tr("Нет отзывов")}`} → {item.revieweeName} · ⭐ {item.rating}</strong>{item.text && <p>{item.text}</p>}<small>{date(item.createdAt)}</small></article>)}</div>}
           </section>
           {incident && (
             <section className="content-card incident-card">
@@ -1314,17 +1383,19 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
             <span className="section-kicker">
               {tr("СОГЛАСОВАННАЯ СТОИМОСТЬ")}
             </span>
-            <div className="big-price">{euro(order.price)}</div>
-            <div className="payment-note">
-              <Handshake size={18} />
-              <span>{tr("Наличными при личной встрече")}</span>
-            </div>
+            <div className="big-price">{order.price ? euro(order.price) : tr("Без оплаты")}</div>
+            {order.price > 0 && (
+              <div className="payment-note">
+                <Handshake size={18} />
+                <span>{tr("Наличными при личной встрече")}</span>
+              </div>
+            )}
             <div className="price-divider" />
             <h3>{tr("Ваши контакты")}</h3>
             <div className="contact-block">
               <span className="mini-avatar">{order.providerName[0]}</span>
               <div>
-                <strong>{order.providerName}</strong>
+                <strong>{order.providerName} · {order.providerReviewCount ? `⭐ ${Number(order.providerRating ?? 0).toFixed(1)} (${order.providerReviewCount})` : tr("Нет отзывов")}</strong>
                 <span>{tr("Исполнитель")}</span>
                 <p>{order.providerContact}</p>
               </div>
@@ -1332,7 +1403,7 @@ export function OrderPage({ requireLogin }: { requireLogin: () => void }) {
             <div className="contact-block">
               <span className="mini-avatar">{order.customerName[0]}</span>
               <div>
-                <strong>{order.customerName}</strong>
+                <strong>{order.customerName} · {order.customerReviewCount ? `⭐ ${Number(order.customerRating ?? 0).toFixed(1)} (${order.customerReviewCount})` : tr("Нет отзывов")}</strong>
                 <span>{tr("Заказчик")}</span>
                 <p>{order.customerContact}</p>
               </div>

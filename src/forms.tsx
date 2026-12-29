@@ -1,6 +1,6 @@
 import { useUiText } from "./lib";
-import { useState, type FormEvent } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
@@ -17,8 +17,15 @@ import {
 import { CATEGORIES, CITIES, type Listing } from "../shared/types";
 import { api, json, useAuth, useI18n, useToast } from "./lib";
 import { Field, FormError, Modal } from "./components/ui";
+import { AuthProviders } from "./components/AuthProviders";
+import { PriceTypePicker } from "./components/PriceTypePicker";
+import { ServiceAreaPicker } from "./components/ServiceAreaPicker";
+import type { ServiceAreaType } from "../shared/service-area";
 import { categoryName, cityName } from "./market-copy";
+import { priceFields, priceTypeLabel, type PriceType } from "../shared/listing-price";
 import type { RequestDraft } from "../shared/assistant-stream";
+import { maxListingPhotos } from "../shared/listing-edit";
+import { prepareListingPhotos, validateListingPhotos } from "./listing-photos";
 
 export type CreateKind = "request" | "delivery" | "listing";
 export type CreatePreset = Partial<Listing> & {
@@ -26,12 +33,22 @@ export type CreatePreset = Partial<Listing> & {
   origin?: string;
   request?: Pick<RequestDraft, "description" | "budget">;
 };
+function savedServiceCities(value: string | undefined, fallback: string) {
+  try {
+    const parsed = JSON.parse(value ?? "[]");
+    return Array.isArray(parsed) && parsed.length ? parsed.filter((city): city is string => typeof city === "string") : [fallback];
+  } catch {
+    return [fallback];
+  }
+}
+
 const categoryImage: Record<string, string> = {
   repair: "repair",
   food: "food",
   auto: "auto",
   beauty: "wellness",
   business: "business",
+  education: "education",
   goods: "market",
   delivery: "delivery",
 };
@@ -40,23 +57,65 @@ export function AuthModal({
   demo,
   onClose,
   onSuccess,
+  googleEmailExists = false,
+  googleAccountBlocked = false,
 }: {
   demo: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  googleEmailExists?: boolean;
+  googleAccountBlocked?: boolean;
 }) {
   const tr = useUiText();
+  const toast = useToast();
   const { language } = useI18n();
   const [mode, setMode] = useState<"login" | "register">("login");
+  const [emailCodeMode, setEmailCodeMode] = useState(false);
+  const [emailForCode, setEmailForCode] = useState("");
+  const [emailCode, setEmailCode] = useState("");
+  const [codeSent, setCodeSent] = useState(false);
+  const providers = useQuery({
+    queryKey: ["auth-providers"],
+    queryFn: () => api<{
+      emailCode: boolean;
+      telegram: boolean;
+      telegramBotUsername: string | null;
+      google: boolean;
+    }>("/auth/providers"),
+    retry: false,
+  });
   const [error, setError] = useState("");
+  const [blockedReason, setBlockedReason] = useState("");
+  const [blockedCredentials, setBlockedCredentials] = useState<{ email: string; password: string } | null>(null);
+  const [appealText, setAppealText] = useState("");
+  const [appealStatus, setAppealStatus] = useState<{ status: string; resolution: string; updatedAt: string } | null>(null);
   const [pending, setPending] = useState(false);
   const auth = useAuth();
   const qc = useQueryClient();
+  function applyBlocked(result: { blocked: true; reason: string; appeal?: { status: string; resolution: string; updatedAt: string } | null }) {
+    setError("");
+    setBlockedReason(result.reason);
+    setBlockedCredentials(null);
+    setAppealStatus(result.appeal ?? null);
+  }
+  useEffect(() => {
+    if (!googleAccountBlocked) return;
+    void setAuthOpenForBlocked();
+  }, [googleAccountBlocked]);
+  async function setAuthOpenForBlocked() {
+    try {
+      const status = await api<{ blocked: boolean; reason: string; appeal: { status: string; resolution: string; updatedAt: string } | null }>("/auth/appeals/status", { method: "POST", body: json({}) });
+      if (status.blocked) applyBlocked({ blocked: true, reason: status.reason, appeal: status.appeal });
+    } catch {
+      setError("Не удалось проверить статус блокировки. Повторите вход.");
+    }
+  }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
     setPending(true);
     const f = new FormData(e.currentTarget);
+    const loginCredentials = { email: String(f.get("email") ?? ""), password: String(f.get("password") ?? "") };
     try {
       if (mode === "login")
         await auth.login(String(f.get("email")), String(f.get("password")));
@@ -71,7 +130,24 @@ export function AuthModal({
       }
       onSuccess();
     } catch (e) {
-      setError((e as Error).message);
+      const message = (e as Error).message;
+      setError(message);
+      const blocked = message.match(/^Аккаунт заблокирован\. Причина: ([\s\S]+)$/);
+      if (blocked && mode === "login") {
+        setError("");
+        setBlockedReason(blocked[1]);
+        setBlockedCredentials(loginCredentials);
+        try {
+          const status = await api<{ blocked: boolean; reason: string; appeal: { status: string; resolution: string; updatedAt: string } | null }>("/auth/appeals/status", {
+            method: "POST",
+            body: json(loginCredentials),
+          });
+          setBlockedReason(status.reason || blocked[1]);
+          setAppealStatus(status.appeal);
+        } catch {
+          setAppealStatus(null);
+        }
+      }
     } finally {
       setPending(false);
     }
@@ -86,7 +162,12 @@ export function AuthModal({
           ? tr("Ваши заказы, любимые мастера и полезные находки — здесь.")
           : tr("Присоединяйтесь к своим людям в Черногории.")}
       </p>
-      <div className="segmented">
+      {googleEmailExists && mode === "login" && (
+        <div className="form-error" role="alert">
+          {tr("Этот email уже зарегистрирован. Войдите по паролю или по коду из письма, затем привяжите Google в профиле.")}
+        </div>
+      )}
+      {!emailCodeMode && <div className="segmented">
         <button
           className={mode === "login" ? "active" : ""}
           aria-pressed={mode === "login"}
@@ -107,7 +188,123 @@ export function AuthModal({
         >
           {tr("Создать аккаунт")}
         </button>
-      </div>
+      </div>}
+      {emailCodeMode ? (
+        <form
+          className="form-stack"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            setError("");
+            setPending(true);
+            try {
+              const result = await auth.emailCodeLogin(emailForCode, emailCode);
+              if (result?.blocked) applyBlocked(result);
+              else onSuccess();
+            } catch (e) {
+              setError((e as Error).message);
+            } finally {
+              setPending(false);
+            }
+          }}
+        >
+          <Field label="Email">
+            <input
+              type="email"
+              required
+              maxLength={254}
+              autoComplete="email"
+              value={emailForCode}
+              onChange={(event) => setEmailForCode(event.target.value)}
+              placeholder="you@example.com"
+            />
+          </Field>
+          {codeSent && (
+            <Field label={tr("Код из письма")}>
+              <input
+                required
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                minLength={6}
+                maxLength={6}
+                value={emailCode}
+                onChange={(event) => setEmailCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                placeholder="000000"
+              />
+            </Field>
+          )}
+          <FormError message={error} />
+          {!codeSent ? (
+            <button
+              type="button"
+              className="button primary full"
+              disabled={pending || !emailForCode}
+              onClick={async () => {
+                setPending(true);
+                setError("");
+                try {
+                  await api("/auth/email/start", {
+                    method: "POST",
+                    body: json({ email: emailForCode }),
+                  });
+                  setCodeSent(true);
+                  toast(tr("Если адрес доступен, код отправлен на почту."));
+                } catch (e) {
+                  setError((e as Error).message);
+                } finally {
+                  setPending(false);
+                }
+              }}
+            >
+              {pending ? tr("Отправляем…") : tr("Получить код")}
+              <ArrowRight size={17} />
+            </button>
+          ) : (
+            <>
+              <button className="button primary full" disabled={pending || emailCode.length !== 6}>
+                {pending ? tr("Проверяем…") : tr("Войти по коду")}
+                <ArrowRight size={17} />
+              </button>
+              <button
+                type="button"
+                className="button secondary full"
+                disabled={pending}
+                onClick={async () => {
+                  setPending(true);
+                  setError("");
+                  try {
+                    await api("/auth/email/start", {
+                      method: "POST",
+                      body: json({ email: emailForCode }),
+                    });
+                    setEmailCode("");
+                    toast(tr("Если адрес доступен, новый код отправлен."));
+                  } catch (e) {
+                    setError((e as Error).message);
+                  } finally {
+                    setPending(false);
+                  }
+                }}
+              >
+                {tr("Отправить код ещё раз")}
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            className="button secondary full"
+            disabled={pending}
+            onClick={() => {
+              setEmailCodeMode(false);
+              setCodeSent(false);
+              setEmailCode("");
+              setError("");
+            }}
+          >
+            {tr("Назад ко входу с паролем")}
+          </button>
+        </form>
+      ) : (
       <form className="form-stack" onSubmit={submit}>
         {mode === "register" && (
           <>
@@ -185,7 +382,71 @@ export function AuthModal({
           <ArrowRight size={17} />
         </button>
       </form>
-      {demo && (
+      )}
+      {blockedReason && (
+        <section className="form-stack" aria-label={tr("Апелляция на блокировку")}>
+          <div className="form-error" role="alert">
+            <strong>{tr("Доступ к аккаунту ограничен")}</strong>
+            <p>{blockedReason}</p>
+          </div>
+          {appealStatus?.status === "open" ? (
+            <div className="form-success" role="status">
+              <strong>{tr("Апелляция уже отправлена")}</strong>
+              <p>{tr("Оператор рассматривает обращение. Повторно отправить апелляцию можно после ответа.")}</p>
+            </div>
+          ) : appealStatus ? (
+            <div className="form-note" role="status">
+              <strong>{tr(appealStatus.status === "resolved" ? "Апелляция рассмотрена" : "Апелляция отклонена")}</strong>
+              <p>{appealStatus.resolution}</p>
+            </div>
+          ) : null}
+          {appealStatus?.status !== "open" && (
+            <form className="form-stack" onSubmit={async (event) => {
+              event.preventDefault();
+              setPending(true);
+              setError("");
+              try {
+                await api("/auth/appeals", {
+                  method: "POST",
+                  body: json({ ...(blockedCredentials ?? {}), description: appealText }),
+                });
+                setAppealStatus({ status: "open", resolution: "", updatedAt: new Date().toISOString() });
+                toast(tr("Апелляция отправлена"), "success");
+              } catch (e) {
+                setError((e as Error).message);
+              } finally {
+                setPending(false);
+              }
+            }}>
+              <Field label={tr("Почему вы считаете блокировку ошибочной?")}>
+                <textarea
+                  required
+                  minLength={10}
+                  maxLength={2000}
+                  rows={4}
+                  value={appealText}
+                  onChange={(event) => setAppealText(event.target.value)}
+                  placeholder={tr("Опишите ситуацию и приложите необходимые пояснения.")}
+                />
+              </Field>
+              <FormError message={error} />
+              <button className="button primary full" disabled={pending || appealText.trim().length < 10}>
+                {pending ? tr("Отправляем…") : tr("Отправить апелляцию")}
+                <ArrowRight size={17} />
+              </button>
+            </form>
+          )}
+        </section>
+      )}
+      {!emailCodeMode && mode === "login" && providers.data?.emailCode && (
+        <div className="social-auth-options">
+          <button type="button" className="button secondary full" onClick={() => { setEmailCodeMode(true); setError(""); }}>
+            {tr("Забыли пароль?")}
+          </button>
+        </div>
+      )}
+      {!emailCodeMode && mode === "login" && <AuthProviders mode="login" onSuccess={onSuccess} onBlocked={applyBlocked} />}
+      {demo && !emailCodeMode && (
         <div className="demo-login">
           <span>{tr("ПОЗНАКОМИТЬСЯ БЕЗ РЕГИСТРАЦИИ")}</span>
           <div>
@@ -226,6 +487,95 @@ export function AuthModal({
   );
 }
 
+export function CharterConsent() {
+  const tr = useUiText();
+  const auth = useAuth();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [accepted, setAccepted] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const charter = useQuery({
+    queryKey: ["charter"],
+    queryFn: () => api<{
+      version: string;
+      title: string;
+      summary: string[];
+      notice: string;
+    }>("/auth/charter"),
+    retry: false,
+  });
+  async function decline() {
+    if (pending) return;
+    setPending(true);
+    try {
+      await auth.logout();
+      navigate("/", { replace: true });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPending(false);
+    }
+  }
+  async function submit() {
+    if (!charter.data || !accepted || pending) return;
+    setPending(true);
+    setError("");
+    try {
+      await api("/auth/charter/accept", {
+        method: "POST",
+        body: json({ version: charter.data.version }),
+      });
+      await auth.refresh();
+      await qc.invalidateQueries();
+      toast(tr("Правила приняты"), "success");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <Modal title={tr("Правила использования Blizu")} onClose={() => void decline()} className="charter-modal">
+      <div className="form-stack">
+        <p className="modal-description">
+          {tr("Перед использованием аккаунта ознакомьтесь с основными правилами и подтвердите согласие.")}
+        </p>
+        {charter.isPending ? (
+          <p>{tr("Загружаем правила…")}</p>
+        ) : charter.error || !charter.data ? (
+          <FormError message={(charter.error as Error | null)?.message ?? tr("Не удалось загрузить правила.")} />
+        ) : (
+          <>
+            <h3>{tr(charter.data.title)}</h3>
+            <ul className="charter-summary">
+              {charter.data.summary.map((item) => <li key={item}>{tr(item)}</li>)}
+            </ul>
+            <p className="form-hint">{tr(charter.data.notice)}</p>
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={accepted}
+                onChange={(event) => setAccepted(event.target.checked)}
+              />
+              <span>{tr("Я ознакомился(-ась) с правилами использования Blizu и принимаю их.")}</span>
+            </label>
+          </>
+        )}
+        <FormError message={error} />
+        <button type="button" className="button secondary full" disabled={pending} onClick={() => void decline()}>
+          {tr("Не принимаю и выйти")}
+        </button>
+        <button className="button primary full" disabled={!charter.data || !accepted || pending} onClick={() => void submit()}>
+          {pending ? tr("Сохраняем…") : tr("Принять и продолжить")}
+          <ArrowRight size={17} />
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 export function CreateModal({
   kind: initialKind,
   preset,
@@ -259,28 +609,71 @@ export function CreateModal({
   const [selectedCategory, setSelectedCategory] = useState(
     drafts[initialKind]?.category ?? preset?.category ?? "repair",
   );
+  const [priceType, setPriceType] = useState<PriceType>(
+    (drafts.listing?.priceType as PriceType | undefined) ?? "price",
+  );
+  const [listingPhotos, setListingPhotos] = useState<File[]>([]);
+  const [listingPhotoError, setListingPhotoError] = useState("");
+  const [listingStep, setListingStep] = useState(0);
+  const [draftRevision, setDraftRevision] = useState(0);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState("");
+  const aiStatus = useQuery({
+    queryKey: ["meta"],
+    queryFn: () => api<{ listingAiEnabled?: boolean }>("/meta"),
+  });
+  const listingForm = useRef<HTMLFormElement>(null);
+  const descriptionTextarea = useRef<HTMLTextAreaElement>(null);
   const qc = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
   const mutation = useMutation({
     mutationFn: async (f: FormData) => {
-      const body = {
+      const values: Record<string, string> = {
+        ...(kind === "listing"
+          ? {
+              title: preset?.title ?? "",
+              description: preset?.description ?? "",
+              category: preset?.category ?? selectedCategory,
+              city: preset?.city ?? user?.city ?? "Будва",
+              price: String(preset?.price ?? ""),
+              unit: preset?.unit ?? "услуга",
+              telegram: "",
+              viber: "",
+            }
+          : {}),
+        ...draft,
         ...Object.fromEntries(f),
+      };
+      const body = {
+        ...values,
         kind: kind === "delivery" ? "delivery" : "service",
         category: kind === "delivery" ? "delivery" : selectedCategory,
       };
-      if (kind === "listing")
+      if (kind === "listing") {
+        const listing = {
+          ...body,
+          ...priceFields(priceType, values.price),
+          image: categoryImage[selectedCategory] ?? "home",
+        };
+        if (!listingPhotos.length) {
+          return api<{ id: string }>("/listings", {
+            method: "POST",
+            body: json(listing),
+          });
+        }
+        const payload = new FormData();
+        payload.append("data", JSON.stringify(listing));
+        const preparedPhotos = await prepareListingPhotos(listingPhotos);
+        for (const photo of preparedPhotos) payload.append("photos", photo, photo.name);
         return api<{ id: string }>("/listings", {
           method: "POST",
-          body: json({
-            ...body,
-            price: Number(f.get("price")),
-            image: categoryImage[selectedCategory] ?? "home",
-          }),
+          body: payload,
         });
+      }
       return api<{ id: string }>("/requests", {
         method: "POST",
-        body: json({ ...body, budget: Number(f.get("budget") || 0) }),
+        body: json({ ...body, budget: Number(values.budget || 0), requestedPerformers: Number(values.requestedPerformers || 1) }),
       });
     },
     onSuccess: (result) => {
@@ -306,6 +699,14 @@ export function CreateModal({
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     mutation.mutate(new FormData(e.currentTarget));
+  }
+  // Зону выбирают кнопками, они не вызывают onChange формы: забираем поля перед уходом с шага.
+  function openListingStep(step: number) {
+    if (listingForm.current) {
+      const values = Object.fromEntries(new FormData(listingForm.current)) as Record<string, string>;
+      setDrafts((current) => ({ ...current, listing: { ...current.listing, ...values } }));
+    }
+    setListingStep(step);
   }
   return (
     <Modal
@@ -373,14 +774,16 @@ export function CreateModal({
         </button>
       </div>
       <form
-        key={kind}
+        ref={listingForm}
+        key={`${kind}-${draftRevision}`}
         className="form-stack"
         onSubmit={submit}
         onChange={(event) => {
           const values = Object.fromEntries(
             new FormData(event.currentTarget),
           ) as Record<string, string>;
-          const next = { ...drafts, [kind]: values };
+          const currentDraft = { ...drafts[kind], ...values };
+          const next = { ...drafts, [kind]: currentDraft };
           setDrafts(next);
           try {
             sessionStorage.setItem(draftKey, JSON.stringify(next));
@@ -393,6 +796,8 @@ export function CreateModal({
             {tr("Черновик сохранён в этой вкладке")}
           </p>
         )}
+        {(kind !== "listing" || listingStep === 0) && (
+          <>
         <Field
           label={
             kind === "listing"
@@ -453,13 +858,14 @@ export function CreateModal({
           }
         >
           <textarea
+            ref={descriptionTextarea}
             name="description"
             defaultValue={
               draft.description ??
               (kind === "listing" ? preset?.description : requestPreset?.description) ??
               ""
             }
-            required
+            required={kind !== "listing" || !aiStatus.data?.listingAiEnabled}
             minLength={kind === "listing" ? 20 : 15}
             maxLength={5000}
             rows={4}
@@ -470,6 +876,116 @@ export function CreateModal({
             }
           />
         </Field>
+        {kind === "listing" && (
+          <div className="form-stack">
+            {aiStatus.data?.listingAiEnabled ? (
+              <>
+              <button
+                type="button"
+                className="button secondary full"
+                disabled={aiBusy}
+                onClick={async () => {
+                  const formValues: Record<string, string> = {};
+                  for (const [key, value] of new FormData(listingForm.current ?? undefined)) {
+                    formValues[key] = String(value);
+                  }
+                  const values = { ...draft, ...formValues };
+                  const title = String(values.title ?? "").trim();
+                  if (title.length < 5) {
+                    setAiError(tr("Сначала укажите название предложения."));
+                    return;
+                  }
+                  setAiBusy(true);
+                  setAiError("");
+                  try {
+                    // The service-area step comes after the AI description step.
+                    // For a new listing, never infer its city from profile/default form values.
+                    const serviceArea = String(preset?.city ?? "").trim();
+                    const response = await api<{ description: string }>("/listings/ai-description", {
+                      method: "POST",
+                      body: json({
+                        language,
+                        title,
+                        description: String(values.description ?? ""),
+                        category: String(values.category ?? selectedCategory),
+                        city: serviceArea,
+                        price: priceTypeLabel[priceType] ?? String(values.price ?? ""),
+                        unit: String(values.unit ?? "услуга"),
+                      }),
+                    });
+                    const description = response.description.trim();
+                    if (description.length < 20) {
+                      throw new Error(tr("ИИ не смог подготовить описание. Добавьте подробности вручную."));
+                    }
+                    if (descriptionTextarea.current) descriptionTextarea.current.value = description;
+                    const next = { ...drafts, listing: { ...values, description } };
+                    setDrafts(next);
+                    try {
+                      sessionStorage.setItem(draftKey, JSON.stringify(next));
+                    } catch {}
+                    setDraftRevision((version) => version + 1);
+                  } catch (error) {
+                    setAiError((error as Error).message);
+                  } finally {
+                    setAiBusy(false);
+                  }
+                }}
+              >
+                {aiBusy ? tr("ИИ готовит описание…") : tr("Составить описание с ИИ")}
+              </button>
+
+              <button
+                type="button"
+                className="button secondary full"
+                disabled={aiBusy}
+                onClick={async () => {
+                  const currentText = descriptionTextarea.current?.value.trim()
+                    || String(draft.description ?? preset?.description ?? "").trim();
+                  if (currentText.length < 20) {
+                    setAiError(tr("Сначала добавьте текст объявления — не менее 20 символов."));
+                    return;
+                  }
+                  setAiBusy(true);
+                  setAiError("");
+                  try {
+                    const response = await api<{ description: string }>("/listings/ai-improve", {
+                      method: "POST",
+                      body: json({ language, text: currentText }),
+                    });
+                    const improved = response.description.trim();
+                    if (improved.length < 20) {
+                      throw new Error(tr("ИИ не смог улучшить текст. Попробуйте ещё раз."));
+                    }
+                    if (descriptionTextarea.current) descriptionTextarea.current.value = improved;
+                    const formValues: Record<string, string> = {};
+                    for (const [key, value] of new FormData(listingForm.current ?? undefined)) {
+                      formValues[key] = String(value);
+                    }
+                    const next = { ...drafts, listing: { ...draft, ...formValues, description: improved } };
+                    setDrafts(next);
+                    try { sessionStorage.setItem(draftKey, JSON.stringify(next)); } catch {}
+                  } catch (error) {
+                    setAiError((error as Error).message);
+                  } finally {
+                    setAiBusy(false);
+                  }
+                }}
+              >
+                {aiBusy ? tr("ИИ улучшает текст…") : tr("Улучшить объявление с помощью AI")}
+              </button>
+              </>
+            ) : (
+              <p className="form-hint">
+                {tr("ИИ-помощник пока не подключён на сервере. Можно заполнить описание самостоятельно.")}
+              </p>
+            )}
+            {aiError && <FormError message={aiError} />}
+          </div>
+        )}
+          </>
+        )}
+        {(kind !== "listing" || listingStep === 1) && (
+          <>
         <div className="form-row">
           {kind !== "delivery" && (
             <Field label={tr("Категория")}>
@@ -486,19 +1002,25 @@ export function CreateModal({
               </select>
             </Field>
           )}
-          <Field label={tr("Город")}>
-            <select
-              name="city"
-              defaultValue={draft.city ?? preset?.city ?? user?.city ?? "Будва"}
-            >
-              {CITIES.filter((c) => c !== "Вся Черногория").map((c) => (
-                <option key={c} value={c}>
-                  {cityName(c, language)}
-                </option>
-              ))}
-            </select>
-          </Field>
+          <ServiceAreaPicker
+            defaultCities={savedServiceCities(draft.serviceCities, draft.city ?? preset?.city ?? user?.city ?? "Будва")}
+            defaultType={(draft.serviceAreaType as ServiceAreaType) ?? "selected"}
+            allowOnline={kind === "listing"}
+          />
         </div>
+          </>
+        )}
+        {(kind !== "listing" || listingStep === 2) && (
+          <>
+        {kind === "request" && (
+          <Field label={tr("Сколько исполнителей нужно")} hint={tr("Заявка останется открытой, пока не будут выбраны все исполнители.")}>
+            <input name="requestedPerformers" type="number" min={1} max={100} step={1} defaultValue={draft.requestedPerformers ?? "1"} required />
+          </Field>
+        )}
+        {kind === "listing" && (
+          <PriceTypePicker value={priceType} onChange={setPriceType} />
+        )}
+        {(kind !== "listing" || priceType === "price") && (
         <div className="form-row">
           <Field
             label={kind === "listing" ? tr("Стоимость от, €") : tr("Бюджет, €")}
@@ -521,7 +1043,7 @@ export function CreateModal({
                 ""
               }
               required={kind === "listing"}
-              placeholder={tr("По договорённости")}
+              placeholder={kind === "listing" ? undefined : tr("По договорённости")}
             />
           </Field>
           {kind === "listing" && (
@@ -540,6 +1062,48 @@ export function CreateModal({
             </Field>
           )}
         </div>
+        )}
+        {kind === "listing" && (
+          <Field
+            label={tr("Фотографии объявления")}
+            hint={tr("Можно выбрать до 12 фотографий. Если их нет, останется стандартная иллюстрация категории.")}
+          >
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              multiple
+              onChange={(event) => {
+                const selected = Array.from(event.target.files ?? []);
+                event.target.value = "";
+                if (!selected.length) return;
+                const validationError = validateListingPhotos(selected);
+                if (validationError) {
+                  setListingPhotoError(validationError);
+                  return;
+                }
+                if (listingPhotos.length + selected.length > maxListingPhotos) {
+                  setListingPhotoError(tr("Можно добавить не больше {0} фотографий.", maxListingPhotos));
+                  return;
+                }
+                setListingPhotos((current) => [...current, ...selected]);
+                setListingPhotoError("");
+              }}
+            />
+            <FormError message={listingPhotoError} />
+            {listingPhotos.map((photo, index) => (
+              <p className="form-hint" key={`${photo.name}-${photo.lastModified}-${index}`}>
+                {photo.name} · {Math.ceil(photo.size / 1024)} КБ
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => { setListingPhotos((current) => current.filter((_, i) => i !== index)); setListingPhotoError(""); }}
+                >
+                  {tr("Убрать фото")}
+                </button>
+              </p>
+            ))}
+          </Field>
+        )}
         {kind === "listing" && (
           <details
             className="listing-contact-fields"
@@ -577,6 +1141,52 @@ export function CreateModal({
             </div>
           </details>
         )}
+          </>
+        )}
+        {kind === "listing" && (
+          <div className="form-hint">
+            {tr("Шаг")} {listingStep + 1} {tr("из")} 3
+            <div className="create-tabs" aria-label={tr("Этапы публикации")}>
+              {[
+                tr("Описание"),
+                tr("Категория и город"),
+                tr("Цена и фото"),
+              ].map((label, index) => (
+                <button
+                  key={label}
+                  type="button"
+                  className={listingStep === index ? "active" : ""}
+                  aria-current={listingStep === index ? "step" : undefined}
+                  disabled={mutation.isPending || index > listingStep}
+                  onClick={() => openListingStep(index)}
+                >
+                  {index + 1}. {label}
+                </button>
+              ))}
+            </div>
+            {listingStep < 2 ? (
+              <button
+                type="button"
+                className="button primary full"
+                onClick={() => {
+                  if (listingForm.current?.reportValidity()) {
+                    openListingStep(Math.min(2, listingStep + 1));
+                  }
+                }}
+              >
+                {tr("Продолжить")}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="button secondary full"
+                onClick={() => openListingStep(0)}
+              >
+                {tr("Вернуться к описанию")}
+              </button>
+            )}
+          </div>
+        )}
         <div className="form-note">
           <ShieldCheck size={19} />
           <p>
@@ -586,17 +1196,19 @@ export function CreateModal({
           </p>
         </div>
         <FormError message={mutation.error?.message} />
-        <button
-          className="button primary full publication-submit"
-          disabled={mutation.isPending}
-        >
-          {mutation.isPending
-            ? tr("Публикуем…")
-            : kind === "listing"
-              ? tr("Опубликовать предложение")
-              : tr("Создать заявку")}
-          <Plus size={18} />
-        </button>
+        {(kind !== "listing" || listingStep === 2) && (
+          <button
+            className="button primary full publication-submit"
+            disabled={mutation.isPending}
+          >
+            {mutation.isPending
+              ? tr("Публикуем…")
+              : kind === "listing"
+                ? tr("Опубликовать предложение")
+                : tr("Создать заявку")}
+            <Plus size={18} />
+          </button>
+        )}
       </form>
     </Modal>
   );

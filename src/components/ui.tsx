@@ -28,11 +28,12 @@ import {
 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import type { Listing } from "../../shared/types";
+import { LinkifiedText } from "./LinkifiedText";
 import { date, euro, useI18n } from "../lib";
 const ParticleScene = lazy(() => import("./Particles"));
 import { BrandIllustration, type IllustrationKind } from "./BrandIllustration";
-import { listingAuthor, listingCity } from "../listing-format";
-import { categoryName, cityName } from "../market-copy";
+import { listingAuthor, listingCity, listingPriceLabel } from "../listing-format";
+import { categoryName, serviceAreaName } from "../market-copy";
 import { useListingFavorite } from "../listing-favorite";
 import { ListingPhoto, listingPhotos } from "./ListingPhoto";
 
@@ -196,6 +197,7 @@ export function ListingCard({
   const activeIndex = Math.min(photoIndex, photos.length - 1);
   const image = photos[activeIndex];
   const author = listingAuthor(listing);
+  const priceLabel = listingPriceLabel(listing);
   const initial =
     [...author].find((character) => /[\p{L}\p{N}]/u.test(character)) ?? "·";
   const { language, t } = useI18n();
@@ -318,7 +320,9 @@ export function ListingCard({
         </h3>
         <div className="listing-bottom">
           <div>
-            {listing.source ? (
+            {priceLabel ? (
+              <strong className="source-price">{tr(priceLabel)}</strong>
+            ) : listing.source ? (
               <>
                 <strong
                   className={`source-price${listing.source.priceKnown ? "" : " source-price-unlisted"}`}
@@ -342,7 +346,7 @@ export function ListingCard({
             )}
           </div>
         </div>
-        <p className="listing-excerpt">{listing.description}</p>
+        <LinkifiedText className="listing-excerpt">{listing.description}</LinkifiedText>
         <div
           className={
             listing.source && listing.city === "Вся Черногория"
@@ -352,7 +356,7 @@ export function ListingCard({
         >
           <span>
             <MapPin size={13} />
-            {cityName(listingCity(listing, t.searchCityUnknown), language)}
+            {serviceAreaName(listing.serviceCities, listingCity(listing, t.searchCityUnknown), language)}
           </span>
           {listing.source && (
             <time
@@ -378,22 +382,22 @@ export function ListingCard({
               aria-label={tr("Профиль с отметкой")}
             />
           )}
-          {!listing.source && listing.reviewCount > 0 && (
+          {!listing.source && (listing.providerReviewCount ?? 0) > 0 && (
             <span
               className="listing-provider-rating"
               aria-label={tr(
                 "Рейтинг {0}, отзывов: {1}",
                 listing.providerRating.toFixed(1),
-                listing.reviewCount,
+                listing.providerReviewCount ?? 0,
               )}
             >
               <Star size={12} fill="currentColor" />
               {listing.providerRating.toFixed(1)}
-              <span>({listing.reviewCount})</span>
+              <span>({listing.providerReviewCount ?? 0})</span>
             </span>
           )}
-          {!listing.source && listing.reviewCount === 0 && (
-            <span className="listing-no-reviews">{tr("Без отзывов")}</span>
+          {!listing.source && (listing.providerReviewCount ?? 0) === 0 && (
+            <span className="listing-no-reviews">{tr("Нет отзывов")}</span>
           )}
         </div>
       </div>

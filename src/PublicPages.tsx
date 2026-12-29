@@ -1,11 +1,13 @@
 import { useUiText } from "./lib";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { BadgeCheck, MapPin, Package, Plus } from "lucide-react";
+import { BadgeCheck, MapPin, MessageCircle, Package, Plus } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import type { Listing } from "../shared/types";
 import type { CreateAction } from "./App";
 import { Empty, ErrorState, ListingCard, Loading } from "./components/ui";
-import { api, useI18n } from "./lib";
+import { api, useAuth, useI18n } from "./lib";
+import { ListingConversationForm } from "./components/ListingConversationForm";
 import { cityName } from "./market-copy";
 
 export function OrderHelpPage({ create }: { create: CreateAction }) {
@@ -69,16 +71,25 @@ type Provider = {
   city: string;
   verified: boolean;
   bio: string;
+  rating: number;
+  reviewCount: number;
 };
+type PublicReview = { id: string; rating: number; text: string; createdAt: string; reviewerName: string; reviewerRating: number; reviewerReviewCount: number; orderTitle: string };
 
-export function PublicProviderPage() {
+export function PublicProviderPage({
+  authorize,
+}: {
+  authorize: (action: () => void) => void;
+}) {
   const tr = useUiText();
   const { id } = useParams();
   const { language, t } = useI18n();
+  const { user } = useAuth();
+  const [messageOpen, setMessageOpen] = useState(false);
   const query = useQuery({
     queryKey: ["provider", id],
     queryFn: ({ signal }) =>
-      api<{ provider: Provider; items: Listing[] }>(`/providers/${id}`, {
+      api<{ provider: Provider; items: Listing[]; reviews: PublicReview[] }>(`/providers/${id}`, {
         signal,
       }),
   });
@@ -99,7 +110,7 @@ export function PublicProviderPage() {
             </span>
             <div>
               <h1>
-                {query.data.provider.name}
+                {query.data.provider.name} · {query.data.provider.reviewCount > 0 ? `⭐ ${query.data.provider.rating.toFixed(1)} (${query.data.provider.reviewCount})` : tr("Нет отзывов")}
                 {query.data.provider.verified && (
                   <BadgeCheck size={22} aria-label={tr("Профиль с отметкой")} />
                 )}
@@ -112,6 +123,32 @@ export function PublicProviderPage() {
                 <p className="preserve-lines">{query.data.provider.bio}</p>
               )}
             </div>
+            {query.data.items.length > 0 && user?.id !== id && (
+              <button
+                type="button"
+                className="button primary public-provider-message"
+                onClick={() => authorize(() => setMessageOpen(true))}
+              >
+                <MessageCircle size={17} /> {tr("Написать")}
+              </button>
+            )}
+          </section>
+          {messageOpen && (
+            <ListingConversationForm
+              listing={query.data.items[0]}
+              choices={query.data.items}
+              onClose={() => setMessageOpen(false)}
+            />
+          )}
+          <section className="profile-panel glass-panel" aria-labelledby="public-reviews-title">
+            <h2 id="public-reviews-title">{tr("Отзывы")}</h2>
+            {query.data.reviews.length ? query.data.reviews.map((review) => (
+              <article className="profile-review" key={review.id}>
+                <strong>{review.reviewerName} {review.reviewerReviewCount ? `· ⭐ ${review.reviewerRating.toFixed(1)} (${review.reviewerReviewCount})` : `· ${tr("Нет отзывов")}`} · {tr("оценка")} ⭐ {review.rating}</strong>
+                <p>{review.orderTitle}</p>
+                {review.text && <p className="preserve-lines">{review.text}</p>}
+              </article>
+            )) : <p className="muted">{tr("Нет отзывов")}</p>}
           </section>
           <h2 className="public-provider-list-title">
             <Package size={20} /> {tr("Объявления автора")}

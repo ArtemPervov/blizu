@@ -8,6 +8,7 @@ import request from "supertest";
 import { createApp } from "../server/app";
 import { Store } from "../server/db";
 import { importTelegramAds } from "../server/import-telegram";
+import { confirmTelegramLogin } from "../server/telegram-app-login";
 import {
   selectTelegramAds,
   TELEGRAM_GROUP_ID,
@@ -177,8 +178,8 @@ function mount(path = "/") {
     </MemoryRouter>,
   );
 }
-async function cards() {
-  await waitFor(() => assert.equal(screen.getAllByRole("article").length, 12));
+async function cards(count = 12) {
+  await waitFor(() => assert.equal(screen.getAllByRole("article").length, count));
   return screen.getAllByRole("article");
 }
 function header() {
@@ -392,9 +393,19 @@ test("an arbiter can publish a listing prepared by the assistant", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Хочу разместить объявление" }));
   fireEvent.click(await screen.findByRole("button", { name: "Проверить и опубликовать" }));
   const form = await screen.findByRole("dialog");
-  for (const [key, value] of Object.entries(draft)) {
-    const field = form.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(`[name="${key}"]`);
-    assert.equal(field?.value, String(value));
+  for (const key of ["title", "description"]) {
+    const field = form.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${key}"]`);
+    assert.equal(field?.value, String(draft[key as keyof typeof draft]));
+  }
+  fireEvent.click(within(form).getByRole("button", { name: "Продолжить" }));
+  for (const key of ["category", "city"]) {
+    const field = form.querySelector<HTMLSelectElement | HTMLInputElement>(`[name="${key}"]`);
+    assert.equal(field?.value, String(draft[key as keyof typeof draft]));
+  }
+  fireEvent.click(within(form).getByRole("button", { name: "Продолжить" }));
+  for (const key of ["price", "unit"]) {
+    const field = form.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${key}"]`);
+    assert.equal(field?.value, String(draft[key as keyof typeof draft]));
   }
   assert.equal(fixture.store.get("SELECT id FROM listings WHERE title=?", draft.title), undefined);
   fireEvent.click(within(form).getByRole("button", { name: "Опубликовать предложение", exact: true }));
@@ -803,6 +814,32 @@ test("search history and real price validation help refine or recover a search",
   );
 });
 
+test("a listing keeps the service area picked by button and is published online", async () => {
+  await agent.post("/api/auth/demo").send({ role: "provider" }).expect(200);
+  mount("/");
+  fireEvent.click(await screen.findByRole("button", { name: "Добавить объявление" }));
+  const form = within(await screen.findByRole("dialog"));
+  fireEvent.change(form.getByLabelText("Название предложения"), {
+    target: { value: "Уроки сербского по видеосвязи" },
+  });
+  fireEvent.change(form.getByLabelText("Расскажите о своём предложении"), {
+    target: { value: "Занимаемся по видеосвязи в удобное время, материалы дам." },
+  });
+  fireEvent.click(form.getByRole("button", { name: "Продолжить" }));
+  fireEvent.click(form.getByRole("button", { name: "Онлайн" }));
+  fireEvent.click(form.getByRole("button", { name: "Продолжить" }));
+  fireEvent.change(form.getByLabelText("Стоимость от, €"), { target: { value: "15" } });
+  fireEvent.click(form.getByRole("button", { name: "Опубликовать предложение" }));
+  await screen.findByRole("heading", { name: "Уроки сербского по видеосвязи", level: 1 });
+  assert.equal(
+    fixture.store.get<{ city: string }>(
+      "SELECT city FROM listings WHERE title=?",
+      "Уроки сербского по видеосвязи",
+    )?.city,
+    "Онлайн",
+  );
+});
+
 test("mobile filters apply category and sort together and keep the selected city", async () => {
   mount("/?city=Бар");
   const categories = within(
@@ -939,6 +976,7 @@ test("a request draft survives closing and disappears only after successful publ
   await agent.post("/api/auth/demo").send({ role: "customer" }).expect(200);
   mount();
   await cards();
+  await screen.findByRole("button", { name: "Меню аккаунта" });
   function openRequestForm() {
     fireEvent.click(
       header().getByRole("button", { name: "Добавить объявление" }),
@@ -1139,7 +1177,7 @@ test("orders restore filters from a link, search real orders, sort prices and re
   );
   assert.ok(screen.getByRole("heading", { name: "Уборка квартиры" }));
   assert.ok(
-    screen.getByRole("img", { name: "Услуга: Завершён. Этап 3 из 3." }),
+    screen.getByRole("img", { name: "Услуга: Завершён. Этап 2 из 2." }),
   );
 });
 
@@ -1203,6 +1241,33 @@ test("workspace next steps come from real offers and a delivery awaiting the cus
   );
 });
 
+test("an author edits a request and closes it after confirming", async () => {
+  await agent.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+  const { id } = (await agent.post("/api/requests").send({
+    title: "Собрать шкаф", description: "Нужно собрать шкаф, инструкция есть.",
+    category: "repair", city: "Бар", budget: 40, kind: "service",
+  }).expect(201)).body;
+  mount(`/requests/${id}`);
+  fireEvent.click(await screen.findByRole("button", { name: "Изменить заявку" }));
+  const form = within(screen.getByRole("dialog", { name: "Изменить заявку" }));
+  fireEvent.change(form.getByLabelText(/^Бюджет, €/), { target: { value: "90" } });
+  fireEvent.click(form.getByRole("button", { name: "Сохранить изменения" }));
+  await waitFor(() => {
+    if (screen.queryByRole("dialog")) throw new Error("Dialog is still open");
+  });
+  const saved = (await agent.get(`/api/requests/${id}`).expect(200)).body.item;
+  assert.deepEqual([saved.budget, saved.title, saved.serviceCities], [90, "Собрать шкаф", ["Бар"]]);
+
+  fireEvent.click(screen.getByRole("button", { name: "Закрыть заявку" }));
+  const confirm = () => within(screen.getByRole("dialog", { name: "Закрыть заявку?" }));
+  fireEvent.click(confirm().getByRole("button", { name: "Отмена" }));
+  assert.equal((await agent.get(`/api/requests/${id}`).expect(200)).body.item.status, "open");
+  fireEvent.click(screen.getByRole("button", { name: "Закрыть заявку" }));
+  fireEvent.click(confirm().getByRole("button", { name: "Закрыть заявку" }));
+  await screen.findByText("Заявка закрыта");
+  assert.ok(!screen.queryByRole("button", { name: "Изменить заявку" }));
+});
+
 test("delivery answers expose their expanded state and closing a save notification keeps the favorite", async () => {
   mount("/delivery");
   const question = await screen.findByRole("button", {
@@ -1254,6 +1319,8 @@ test("an arbiter can open the listings tab and publish from the header", async (
       value: "Продаю настольную лампу, она исправна и готова к самовывозу.",
     },
   });
+  fireEvent.click(form.getByRole("button", { name: "Продолжить" }));
+  fireEvent.click(form.getByRole("button", { name: "Продолжить" }));
   fireEvent.change(form.getByLabelText("Стоимость от, €"), {
     target: { value: "25" },
   });
@@ -1261,6 +1328,33 @@ test("an arbiter can open the listings tab and publish from the header", async (
   await screen.findByRole("heading", { level: 1, name: title });
   const { listings } = (await agent.get("/api/dashboard").expect(200)).body;
   assert.ok(listings.some((item: { title: string }) => item.title === title));
+});
+
+test("a listing can be offered for exchange and found with the filter", async () => {
+  await agent.post("/api/auth/demo").send({ role: "arbiter" }).expect(200);
+  mount("/dashboard?tab=listings");
+  await screen.findByRole("region", { name: "Мои объявления" });
+  fireEvent.click(header().getByRole("button", { name: "Добавить объявление" }));
+  const form = within(screen.getByRole("dialog", { name: "Ваше предложение" }));
+  const title = "Велосипед в обмен на самокат";
+  fireEvent.change(form.getByLabelText("Название предложения"), { target: { value: title } });
+  fireEvent.change(form.getByLabelText("Расскажите о своём предложении"), {
+    target: { value: "Меняю исправный велосипед на взрослый самокат." },
+  });
+  fireEvent.click(form.getByRole("button", { name: "Продолжить" }));
+  fireEvent.click(form.getByRole("button", { name: "Продолжить" }));
+  fireEvent.click(form.getByRole("radio", { name: "Обмен" }));
+  assert.equal(form.queryByLabelText("Стоимость от, €"), null);
+  fireEvent.click(form.getByRole("button", { name: "Опубликовать предложение" }));
+  await screen.findByRole("heading", { level: 1, name: title });
+  assert.ok(screen.getAllByText("Обмен").length);
+
+  cleanup();
+  mount("/?exchange=1");
+  const items = await cards(1);
+  assert.deepEqual(items.map((item) => within(item).getByRole("heading").textContent), [title]);
+  assert.ok(within(items[0]).getByText("Обмен"));
+  assert.equal(within(items[0]).queryByText(/€/), null);
 });
 
 test("a registered author can edit a listing from its primary action", async () => {
@@ -1299,6 +1393,52 @@ test("a registered author can edit a listing from its primary action", async () 
   const { item } = (await agent.get(`/api/listings/${id}`).expect(200)).body;
   assert.equal(item.price, 35);
   assert.equal(item.providerId, registration.body.user.id);
+});
+
+test("a listing opens the chat already started with its author instead of a new message form", async () => {
+  await agent.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+  const first = mount("/listings/l-repair");
+  await screen.findByRole("button", { name: "Меню аккаунта" });
+  const [write] = await screen.findAllByRole("button", { name: "Написать автору" });
+  fireEvent.click(write);
+  fireEvent.change(await screen.findByLabelText("Ваше сообщение"), {
+    target: { value: "Здравствуйте! Ещё актуально?" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Отправить сообщение" }));
+  await screen.findByText("Здравствуйте! Ещё актуально?");
+  first.unmount();
+
+  mount("/listings/l-repair");
+  const [open] = await screen.findAllByRole("button", { name: "Открыть переписку" });
+  assert.equal(screen.queryByRole("button", { name: "Написать автору" }), null);
+  fireEvent.click(open);
+  await screen.findByText("Здравствуйте! Ещё актуально?");
+  assert.equal(screen.queryByRole("dialog"), null);
+});
+
+test("a buyer offers a deal from a listing and the author confirms it in the chat", async () => {
+  await agent.post("/api/auth/demo").send({ role: "customer" }).expect(200);
+  const buyerPage = mount("/listings/l-repair");
+  await screen.findByRole("button", { name: "Меню аккаунта" });
+  fireEvent.click(await screen.findByRole("button", { name: "Предложить сделку" }));
+  const form = within(await screen.findByRole("dialog"));
+  fireEvent.change(form.getByLabelText("Что нужно"), { target: { value: "Повесить три полки в спальне" } });
+  fireEvent.change(form.getByLabelText("Ваша цена, €"), { target: { value: "40" } });
+  fireEvent.change(form.getByLabelText("Срок"), { target: { value: "В субботу утром" } });
+  fireEvent.click(form.getByRole("button", { name: "Отправить автору" }));
+  await screen.findByText("Ждёт ответа автора");
+  await screen.findByRole("button", { name: "Отозвать предложение" });
+  assert.equal(screen.queryByRole("button", { name: "Подтвердить сделку" }), null);
+  assert.equal(screen.queryByRole("button", { name: "Предложить сделку" }), null);
+  buyerPage.unmount();
+  client.clear();
+
+  await agent.post("/api/auth/demo").send({ role: "provider" }).expect(200);
+  const { conversationId } = fixture.store.get<{ conversationId: string }>("SELECT conversationId FROM listing_deals")!;
+  mount(`/dashboard/messages/${conversationId}`);
+  fireEvent.click(await screen.findByRole("button", { name: "Подтвердить сделку" }));
+  fireEvent.click(await screen.findByRole("link", { name: "Открыть сделку" }));
+  await screen.findByRole("button", { name: /Отметить выполнение/ });
 });
 
 test("personal workspace links to the order list and shows listings", async () => {
@@ -1367,6 +1507,31 @@ test("signed-in users can return to their workspace from favorites", async () =>
   });
   fireEvent.click(back);
   await screen.findByRole("navigation", { name: "Личное пространство" });
+});
+
+test("the mobile home header shows unread messages and opens them", async () => {
+  const signedIn = await agent
+    .post("/api/auth/demo")
+    .send({ role: "provider" })
+    .expect(200);
+  fixture.store.notify(
+    signedIn.body.user.id,
+    "Новое сообщение: Ремонт",
+    "/dashboard/messages/pm-129",
+  );
+  const { container } = mount("/");
+  // The site header is hidden on the phone home page, so it needs its own bell.
+  const header = await waitFor(() => {
+    const element = container.querySelector<HTMLElement>(
+      ".mobile-discovery-brand .mobile-notifications",
+    );
+    // Not assert.ok: on Node 22 each failed attempt rereads this whole file to word its message.
+    if (!element?.querySelector(".notification-badge")) throw new Error("no unread badge yet");
+    return element;
+  });
+  fireEvent.click(within(header).getByRole("button", { name: /^Уведомления \(\d+\)$/ }));
+  const message = await within(header).findByRole("link", { name: /Новое сообщение/ });
+  assert.equal(message.getAttribute("href"), "/dashboard/messages/pm-129");
 });
 
 test("private orders require sign-in and arbiter workspace exposes disputes", async () => {
@@ -1600,4 +1765,156 @@ test("operator user controls block and unblock an account and the audit tab show
   assert.ok(audit.getByText("Аккаунт разблокирован"));
   assert.ok(audit.getAllByText("Блокировка: да").length > 0);
   assert.ok(audit.getAllByText("Блокировка: нет").length > 0);
+});
+
+function useBotFixture() {
+  fixture.store.close();
+  fixture = createApp({
+    store: new Store(":memory:"), demo: true, dataDir: dir, origin: "http://blizu.test",
+    telegramBotToken: "test-bot-token", telegramBotUsername: "RyadomMonBot", telegramWebhookSecret: "test-secret",
+  });
+  agent = request.agent(fixture.app);
+}
+function useUserAgent(value: string) {
+  Object.defineProperty(navigator, "userAgent", { value, configurable: true });
+  return () => Reflect.deleteProperty(navigator, "userAgent");
+}
+const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1";
+const maria = { id: "777010", name: "Мария", username: "maria" };
+
+test("PM-83: a phone offers the Telegram app, a code and the number login with a hint", async () => {
+  useBotFixture();
+  const restore = useUserAgent(iphone);
+  try {
+    mount();
+    fireEvent.click(await header().findByRole("button", { name: "Войти" }));
+    const link = await screen.findByRole("link", { name: "Войти через приложение Telegram" });
+    const url = new URL(link.getAttribute("href")!);
+    assert.equal(url.host + url.pathname, "t.me/RyadomMonBot");
+    // One button only; the number login waits behind a link.
+    assert.ok(!document.querySelector("script[data-telegram-login]"));
+    fireEvent.click(screen.getByRole("button", { name: "Нет Telegram на этом телефоне?" }));
+    assert.ok(screen.getByText("Кода не будет. Откройте Telegram и подтвердите вход."));
+    assert.ok(document.querySelector('script[data-telegram-login="RyadomMonBot"]'), "the number login stays");
+    assert.ok(!screen.queryByLabelText("Код от бота"));
+    link.addEventListener("click", (event) => event.preventDefault());
+    fireEvent.click(link);
+    const { code } = confirmTelegramLogin(fixture.store, url.searchParams.get("start")!, maria)!;
+    fireEvent.change(screen.getByLabelText("Код от бота"), { target: { value: code } });
+    fireEvent.click(screen.getByRole("button", { name: "Войти по коду" }));
+    await waitFor(() => assert.ok(!screen.queryByLabelText("Код от бота")));
+    assert.equal((await agent.get("/api/auth/me")).body.user.name, "Мария");
+  } finally {
+    restore();
+  }
+});
+
+test("PM-83: a computer also offers the Telegram app first and the number login behind a link", async () => {
+  useBotFixture();
+  mount();
+  fireEvent.click(await header().findByRole("button", { name: "Войти" }));
+  assert.ok(await screen.findByRole("link", { name: "Войти через приложение Telegram" }));
+  assert.ok(!document.querySelector("script[data-telegram-login]"));
+  fireEvent.click(screen.getByRole("button", { name: "Нет приложения Telegram?" }));
+  assert.ok(document.querySelector('script[data-telegram-login="RyadomMonBot"]'));
+
+  // The bot's button finishes the login in another tab of this browser; this tab follows.
+  const link = screen.getByRole("link", { name: "Войти через приложение Telegram" });
+  const start = new URL(link.getAttribute("href")!).searchParams.get("start")!;
+  link.addEventListener("click", (event) => event.preventDefault());
+  fireEvent.click(link);
+  const { linkToken } = confirmTelegramLogin(fixture.store, start, maria)!;
+  fireEvent.focus(window);
+  await Promise.allSettled([...inflight]);
+  assert.ok(screen.getByLabelText("Код от бота"), "not signed in yet, so the form stays");
+  await agent.post("/api/auth/telegram/app/finish").set("Origin", "http://blizu.test").send({ token: linkToken }).expect(200);
+  fireEvent.focus(window);
+  await waitFor(() => assert.ok(!screen.queryByLabelText("Код от бота")));
+});
+
+test("PM-81: the chats page links to the bot, with a QR code on a computer", async () => {
+  useBotFixture();
+  await agent.post("/api/auth/demo").set("Origin", "http://blizu.test").send({ role: "customer" });
+  const tokens = () => fixture.store.get<{ n: number }>("SELECT COUNT(*) n FROM telegram_link_tokens")!.n;
+  const first = mount("/dashboard/messages");
+  assert.ok(await screen.findByRole("button", { name: "Подключить Telegram" }));
+  assert.equal(tokens(), 0, "no link is made until it is needed");
+  fireEvent.click(screen.getByRole("button", { name: "QR-код для телефона" }));
+  assert.ok(await screen.findByRole("img", { name: "QR-код для входа в бота" }));
+  assert.equal(tokens(), 1);
+  assert.ok(screen.getByText("@RyadomMonBot"));
+  first.unmount();
+  client.clear();
+
+  const at = new Date().toISOString();
+  fixture.store.run(
+    "INSERT INTO telegram_chat_links (userId,chatId,telegramUserId,linkedAt,consentAt,greetedAt) VALUES ('demo-customer','777011','777011',?,?,?)",
+    at, at, at,
+  );
+  mount("/dashboard/messages");
+  const link = await screen.findByRole("link", { name: "Открыть бота" });
+  assert.equal(link.getAttribute("href"), "https://t.me/RyadomMonBot");
+  assert.ok(!screen.queryByRole("button", { name: "Подключить Telegram" }));
+});
+
+test("PM-83: the bot button signs in at once in the same browser and asks in another one", async () => {
+  useBotFixture();
+  const start = async () => {
+    const prepared = await agent.post("/api/auth/telegram/prepare").set("Origin", "http://blizu.test").send({});
+    return confirmTelegramLogin(fixture.store, new URL(prepared.body.appUrl).searchParams.get("start")!, maria)!.linkToken;
+  };
+  const first = mount("/login/telegram#" + (await start()));
+  await waitFor(async () => assert.equal((await agent.get("/api/auth/me")).body.user?.name, "Мария"));
+  first.unmount();
+  client.clear();
+
+  agent = request.agent(fixture.app);
+  const token = await start();
+  agent = request.agent(fixture.app);
+  mount("/login/telegram#" + token);
+  assert.ok(await screen.findByText("Вы входите в Blizu как Мария."));
+  assert.equal((await agent.get("/api/auth/me")).body.user, null);
+  fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Войти" }));
+  await waitFor(async () => assert.equal((await agent.get("/api/auth/me")).body.user?.name, "Мария"));
+  cleanup();
+  client.clear();
+
+  mount("/login/telegram#" + token);
+  assert.ok(await screen.findByText("Ссылка для входа устарела или уже использована. Начните вход заново."));
+});
+
+test("PM-86: the profile links Telegram through the app and offers the number behind a link", async () => {
+  useBotFixture();
+  await agent.post("/api/auth/demo").set("Origin", "http://blizu.test").send({ role: "customer" });
+  const page = mount("/dashboard/profile");
+  const link = await screen.findByRole("link", { name: "Привязать Telegram" });
+  assert.equal(new URL(link.getAttribute("href")!).host, "t.me");
+  assert.ok(!document.querySelector("script[data-telegram-login]"), "no phone number by default");
+  fireEvent.click(screen.getByRole("button", { name: "Нет приложения Telegram?" }));
+  assert.ok(document.querySelector('script[data-telegram-login="RyadomMonBot"]'));
+  assert.ok(screen.getByText("Подтвердите по номеру телефона."));
+
+  link.addEventListener("click", (event) => event.preventDefault());
+  fireEvent.click(link);
+  assert.equal(document.querySelectorAll("form form").length, 0);
+  const viber = screen.getByLabelText("Viber");
+  fireEvent.change(viber, { target: { value: "+38267000000" } });
+  const start = new URL(link.getAttribute("href")!).searchParams.get("start")!;
+  const { code } = confirmTelegramLogin(fixture.store, start, maria)!;
+  fireEvent.change(screen.getByLabelText("Код от бота"), { target: { value: code } });
+  fireEvent.click(screen.getByRole("button", { name: "Привязать по коду" }));
+  assert.ok(await screen.findByText("Вход через Telegram включён"));
+  assert.equal((screen.getByLabelText("Viber") as HTMLInputElement).value, "+38267000000", "unsaved fields stay");
+  page.unmount();
+  client.clear();
+});
+
+test("PM-86: the bot button finishes linking and returns to the profile", async () => {
+  useBotFixture();
+  await agent.post("/api/auth/demo").set("Origin", "http://blizu.test").send({ role: "customer" });
+  const prepared = await agent.post("/api/auth/telegram/prepare").set("Origin", "http://blizu.test").send({});
+  const { linkToken } = confirmTelegramLogin(fixture.store, new URL(prepared.body.appUrl).searchParams.get("start")!, maria)!;
+  mount("/login/telegram#" + linkToken);
+  assert.ok(await screen.findByText("Вход через Telegram включён"));
+  assert.equal((await agent.get("/api/auth/me")).body.user.id, "demo-customer");
 });

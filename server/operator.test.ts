@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import assert from "node:assert/strict";
 import request from "supertest";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -9,13 +10,14 @@ import { Store } from "./db.js";
 import { provisionOperator } from "./provision-operator.js";
 
 const reason = "Проверено командой: обнаружено нарушение правил сервиса.";
-function fixture() {
+function fixture(extra: Partial<import("./app.js").AppOptions> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "blizu-operator-"));
   const f = createApp({
     store: new Store(":memory:"),
     demo: true,
     dataDir: dir,
     origin: "https://blizu.test",
+    ...extra,
   });
   return {
     ...f,
@@ -236,10 +238,11 @@ test("blocking revokes sessions and prevents new orders with the provider withou
       null,
     );
     await provider.get("/api/dashboard").expect(401);
-    await request(f.app)
+    const blockedLogin = await request(f.app)
       .post("/api/auth/login")
       .send({ email: "provider@demo.blizu.local", password: "demo-blizu-2026" })
       .expect(403);
+    assert.match(blockedLogin.body.error, /Аккаунт заблокирован\. Причина:/);
     await request(f.app)
       .post("/api/auth/demo")
       .send({ role: "provider" })
@@ -487,7 +490,7 @@ test("schema upgrade preserves existing data and sessions; operator provisioning
     store = new Store(path);
     assert.equal(
       store.get<{ user_version: number }>("PRAGMA user_version")!.user_version,
-      7,
+      8,
     );
     assert.ok(store.get("SELECT id FROM users WHERE id=?", session));
     assert.ok(store.get("SELECT token FROM sessions WHERE userId=?", session));
@@ -549,5 +552,176 @@ test("schema upgrade preserves existing data and sessions; operator provisioning
   } finally {
     store.close();
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test("blocked account owners can submit one authenticated appeal and operators can answer and restore access", async () => {
+  const f = fixture();
+  try {
+    const op = await login(f.app, "operator");
+    const provider = await login(f.app, "provider");
+    await op
+      .patch("/api/operator/users/demo-provider")
+      .send({ action: "block", reason })
+      .expect(200);
+
+    const credentials = {
+      email: "provider@demo.blizu.local",
+      password: "demo-blizu-2026",
+    };
+    await request(f.app)
+      .post("/api/auth/appeals")
+       .send({ email: credentials.email, password: "wrong-password", description: "Я считаю блокировку ошибочной, прошу повторно проверить обстоятельства." })
+      .expect(401);
+    const beforeAppeal = await request(f.app)
+      .post("/api/auth/appeals/status")
+      .send(credentials)
+      .expect(200);
+    assert.equal(beforeAppeal.body.blocked, true);
+    assert.equal(beforeAppeal.body.appeal, null);
+
+    const appeal = await request(f.app)
+      .post("/api/auth/appeals")
+      .send({ ...credentials, description: "Я считаю блокировку ошибочной, прошу повторно проверить обстоятельства." })
+      .expect(201);
+    assert.ok(appeal.body.id);
+    assert.match(appeal.body.message, /Апелляция отправлена/);
+    const openStatus = await request(f.app)
+      .post("/api/auth/appeals/status")
+      .send(credentials)
+      .expect(200);
+    assert.equal(openStatus.body.appeal.status, "open");
+
+    await request(f.app)
+      .post("/api/auth/appeals")
+      .send({ ...credentials, description: "Повторная апелляция с дополнительными пояснениями." })
+      .expect(409);
+
+    const queue = (await op.get("/api/operator/reports?state=open").expect(200)).body;
+    const item = queue.items.find((entry: { id: string }) => entry.id === appeal.body.id);
+    assert.ok(item);
+    assert.equal(item.category, "appeal");
+    assert.equal(item.reporterId, "demo-provider");
+    assert.equal(item.targetId, "demo-provider");
+
+    await op
+      .patch(`/api/operator/reports/${appeal.body.id}`)
+      .send({ status: "resolved", action: "unblock", resolution: "Проверка завершена. Блокировка снята, доступ к аккаунту восстановлен." })
+      .expect(200);
+
+    const reviewedStatus = await request(f.app)
+      .post("/api/auth/appeals/status")
+      .send(credentials)
+      .expect(200);
+    assert.equal(reviewedStatus.body.blocked, false);
+    assert.equal(reviewedStatus.body.appeal.status, "resolved");
+    assert.match(reviewedStatus.body.appeal.resolution, /доступ к аккаунту восстановлен/);
+
+    assert.equal(
+      f.store.get<{ n: number }>("SELECT COUNT(*) n FROM account_restrictions WHERE userId='demo-provider'")!.n,
+      0,
+    );
+    assert.equal((await provider.get("/api/auth/me").expect(200)).body.user, null);
+    const restored = request.agent(f.app);
+    await restored.post("/api/auth/login").send(credentials).expect(200);
+    await restored.get("/api/dashboard").expect(200);
+    await restored.get("/api/listings/l-repair").expect(200);
+    const notifications = (await restored.get("/api/notifications").expect(200)).body.items;
+    assert.ok(notifications.some((entry: { text: string }) => entry.text.includes("Ваша апелляция рассмотрена:") && entry.text.includes("доступ к аккаунту восстановлен")));
+    const audit = (await op.get("/api/operator/audit").expect(200)).body.items;
+    assert.ok(audit.some((entry: { action: string }) => entry.action === "appeal.resolved"));
+    assert.ok(audit.some((entry: { action: string }) => entry.action === "user.unblock"));
+  } finally {
+    f.cleanup();
+  }
+});
+
+
+test("blocked account can use verified email-code session for appeal only", async () => {
+  const sent: { email: string; code: string }[] = [];
+  const f = fixture({
+    emailCodePepper: "appeal-test-pepper",
+    sendEmailCode: async (email, code) => { sent.push({ email, code }); },
+  });
+  try {
+    const op = await login(f.app, "operator");
+    await op.patch("/api/operator/users/demo-provider").send({ action: "block", reason }).expect(200);
+    const agent = request.agent(f.app);
+    await agent.post("/api/auth/email/start").send({ email: "provider@demo.blizu.local" }).expect(200);
+    const verified = await agent.post("/api/auth/email/verify")
+      .send({ email: "provider@demo.blizu.local", code: sent[0].code }).expect(200);
+    assert.equal(verified.body.blocked, true);
+    assert.equal(verified.body.reason, reason);
+    assert.equal((await agent.post("/api/auth/appeals/status").send({}).expect(200)).body.blocked, true);
+    await agent.post("/api/auth/appeals").send({
+      description: "Прошу повторно проверить блокировку моего аккаунта.",
+    }).expect(201);
+    await agent.post("/api/auth/appeals").send({
+      description: "Повторно прошу проверить блокировку моего аккаунта.",
+    }).expect(409);
+    assert.equal((await agent.get("/api/auth/me").expect(200)).body.user, null);
+    await agent.get("/api/dashboard").expect(401);
+    await agent.get("/api/listings").expect(200);
+    await agent.post("/api/auth/logout").send({}).expect(200);
+    await agent.post("/api/auth/appeals/status").send({}).expect(400);
+  } finally {
+    f.cleanup();
+  }
+});
+
+
+test("blocked Google account receives appeal-only session after verified OAuth callback", async () => {
+  const f = fixture({ googleClientId: "test-google-client", googleClientSecret: "test-google-secret", googleRedirectUri: "https://blizu.test/api/auth/google/callback" });
+  const originalFetch = globalThis.fetch;
+  try {
+    const op = await login(f.app, "operator");
+    await op.patch("/api/operator/users/demo-provider").send({ action: "block", reason }).expect(200);
+    f.store.run(
+      "INSERT INTO auth_identities (provider,providerUserId,userId,createdAt) VALUES ('google','google-blocked-sub','demo-provider',?)",
+      new Date().toISOString(),
+    );
+    const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const jwk = publicKey.export({ format: "jwk" });
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const header = Buffer.from(JSON.stringify({ alg: "RS256", kid: "blocked-test-key" })).toString("base64url");
+    const claims = Buffer.from(JSON.stringify({
+      iss: "https://accounts.google.com",
+      aud: "test-google-client",
+      exp: nowSeconds + 300,
+      iat: nowSeconds,
+      nonce: "blocked-google-nonce",
+      sub: "google-blocked-sub",
+      email: "provider@demo.blizu.local",
+      email_verified: true,
+      name: "Blocked Provider",
+    })).toString("base64url");
+    const input = header + "." + claims;
+    const token = input + "." + sign("RSA-SHA256", Buffer.from(input), privateKey).toString("base64url");
+    globalThis.fetch = async (url) => {
+      if (String(url) === "https://oauth2.googleapis.com/token")
+        return new Response(JSON.stringify({ id_token: token }), { status: 200 });
+      return new Response(JSON.stringify({ keys: [{ ...jwk, kid: "blocked-test-key", alg: "RS256", use: "sig" }] }), { status: 200 });
+    };
+    const state = "google-state-for-blocked-test";
+    f.store.run(
+      "INSERT INTO oauth_states (stateHash,provider,nonce,verifier,userId,expiresAt,createdAt) VALUES (?,?,?,?,?,?,?)",
+      createHash("sha256").update(state).digest("hex"),
+      "google", "blocked-google-nonce", "test-verifier", null,
+      new Date(Date.now() + 60_000).toISOString(), new Date().toISOString(),
+    );
+    const browser = request.agent(f.app);
+    const callback = await browser.get("/api/auth/google/callback")
+      .query({ state, code: "mock-google-code" }).expect(302);
+    assert.match(callback.headers.location, /auth_error=account_blocked/);
+    assert.equal((await browser.post("/api/auth/appeals/status").send({}).expect(200)).body.blocked, true);
+    await browser.post("/api/auth/appeals").send({
+      description: "Прошу повторно проверить блокировку моего аккаунта.",
+    }).expect(201);
+    assert.equal((await browser.get("/api/auth/me").expect(200)).body.user, null);
+    await browser.get("/api/dashboard").expect(401);
+  } finally {
+    globalThis.fetch = originalFetch;
+    f.cleanup();
   }
 });

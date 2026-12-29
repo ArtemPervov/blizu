@@ -57,6 +57,13 @@ export const CATEGORIES = [
     icon: "briefcase",
   },
   {
+    id: "education",
+    name: "Обучение и курсы",
+    en: "Learning & courses",
+    sr: "Obrazovanje i kursevi",
+    icon: "graduation",
+  },
+  {
     id: "goods",
     name: "Товары и магазины",
     en: "Goods & shops",
@@ -82,8 +89,10 @@ export type User = {
   role: Role;
   contact: string;
   rating: number;
+  reviewCount?: number;
   verified: boolean;
   isOperator: boolean;
+  charterAccepted?: boolean;
 };
 export type AccountProfile = Pick<User, "name" | "city" | "contact"> & {
   bio: string;
@@ -98,17 +107,23 @@ export type Listing = {
   description: string;
   category: string;
   city: string;
+  serviceCities?: string[];
+  serviceAreaType?: "selected" | "coast" | "country" | "online";
   price: number;
+  negotiablePrice: boolean;
+  exchange: boolean;
   unit: string;
   image: string;
   tags: string[];
   providerName: string;
   providerRating: number;
+  providerReviewCount?: number;
   providerVerified: boolean;
   providerBio?: string;
   reviewCount: number;
   createdAt: string;
   hidden?: boolean;
+  responseSuspended?: boolean;
   moderationReason?: string;
   ownerBlocked?: boolean;
   photos?: string[];
@@ -135,6 +150,8 @@ export type ServiceRequest = {
   description: string;
   category: string;
   city: string;
+  serviceCities?: string[];
+  serviceAreaType?: "selected" | "coast" | "country";
   budget: number;
   kind: "service" | "delivery";
   productUrl: string;
@@ -142,6 +159,8 @@ export type ServiceRequest = {
   status: "open" | "assigned" | "closed";
   createdAt: string;
   offerCount: number;
+  requestedPerformers: number;
+  selectedPerformers: number;
 };
 export type Offer = {
   id: string;
@@ -149,6 +168,7 @@ export type Offer = {
   providerId: string;
   providerName: string;
   providerRating: number;
+  providerReviewCount?: number;
   price: number;
   message: string;
   eta: string;
@@ -187,6 +207,10 @@ export type Order = {
   updatedAt: string;
   createdAt: string;
   requestId: string | null;
+  customerRating?: number;
+  providerRating?: number;
+  customerReviewCount?: number;
+  providerReviewCount?: number;
 };
 export type OrderEvent = {
   id: string;
@@ -238,10 +262,28 @@ export type ListingMessage = {
   authorName: string;
   text: string;
   createdAt: string;
+  attachmentUrl?: string | null;
+};
+/** Предложение сделки по объявлению. В чате стоит на месте сообщения messageId. */
+export type ListingDeal = {
+  id: string;
+  listingId: string;
+  conversationId: string;
+  messageId: string;
+  customerId: string;
+  providerId: string;
+  description: string;
+  price: number;
+  eta: string;
+  status: "pending" | "accepted" | "declined" | "withdrawn";
+  orderId: string | null;
 };
 export type OrderDetail = {
   order: Order;
   events: OrderEvent[];
   messages: Message[];
   incident: Incident | null;
+  reviews?: OrderReview[];
+  myReview?: OrderReview | null;
 };
+export type OrderReview = { id: string; orderId: string; reviewerId?: string; revieweeId?: string; rating: number; text: string; createdAt: string; reviewerName?: string; reviewerRating?: number; reviewerReviewCount?: number; revieweeName?: string };

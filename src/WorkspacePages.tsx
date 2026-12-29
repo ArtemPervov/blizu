@@ -1,7 +1,7 @@
 import { useUiText } from "./lib";
 import { useState, type ReactNode } from "react";
 import { Link, NavLink, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -31,7 +31,7 @@ import {
   type ServiceRequest,
   type User,
 } from "../shared/types";
-import { api, date, euro, plural, useAuth, useI18n } from "./lib";
+import { api, date, euro, json, plural, useAuth, useI18n, useToast } from "./lib";
 import { Empty, ErrorState, ListingCard, Loading } from "./components/ui";
 import { RequestCard } from "./pages";
 import type { CreateAction } from "./App";
@@ -39,7 +39,7 @@ import { OrderProgress } from "./components/OrderProgress";
 import { getOrderAction } from "./order-state";
 import { BrandSpark } from "./components/BrandIllustration";
 import { cityName, orderHelpPath } from "./market-copy";
-import { ProfileEditor } from "./components/ProfileEditor";
+import { ProfileEditor, TelegramNotifyHint } from "./components/ProfileEditor";
 
 type WorkspaceData = {
   orders: Order[];
@@ -108,7 +108,7 @@ export function WorkspaceFrame({
                 .map((n) => n[0])
                 .join("")}
             </span>
-            <strong>{user.name}</strong>
+            <strong>{user.name} · {user.reviewCount ? `⭐ ${user.rating.toFixed(1)} (${user.reviewCount})` : tr("Нет отзывов")}</strong>
             <span className="profile-role">
               {tr(roleNames[user.role])}
               {user.isOperator && tr(" · Оператор")}
@@ -156,10 +156,6 @@ export function WorkspaceFrame({
               <MapPin size={14} />
               {cityName(user.city, language)}
             </span>
-            <span className="profile-rating">
-              <ShieldCheck size={14} />
-              {tr("Рейтинг")} {user.rating.toFixed(1)}
-            </span>
           </div>
         </aside>
         <div className="workspace-content">{children}</div>
@@ -187,6 +183,8 @@ function OrderRow({ order, user }: { order: Order; user: User }) {
       : order.customerId === user.id
         ? order.providerName
         : order.customerName;
+  const personRating = user.role === "arbiter" ? null : order.customerId === user.id ? order.providerRating : order.customerRating;
+  const personReviewCount = user.role === "arbiter" ? 0 : order.customerId === user.id ? order.providerReviewCount ?? 0 : order.customerReviewCount ?? 0;
   return (
     <li>
       <Link className="workspace-order-row" to={`/orders/${order.id}`}>
@@ -206,7 +204,7 @@ function OrderRow({ order, user }: { order: Order; user: User }) {
             {cityName(order.city, language)}
           </span>
           <h3>{order.title}</h3>
-          <span className="order-row-person">{person}</span>
+          <span className="order-row-person">{person}{user.role !== "arbiter" && (personReviewCount ? ` · ⭐ ${Number(personRating ?? 0).toFixed(1)} (${personReviewCount})` : ` · ${tr("Нет отзывов")}`)}</span>
           {action?.status === "completed" && (
             <span className="order-row-next">
               {tr(action.label)}
@@ -225,7 +223,7 @@ function OrderRow({ order, user }: { order: Order; user: User }) {
           </small>
         </div>
         <div className="workspace-order-price">
-          <strong>{euro(order.price)}</strong>
+          <strong>{order.price ? euro(order.price) : tr("Без оплаты")}</strong>
           <span>
             {tr("Заказ от")} {date(order.createdAt)}
           </span>
@@ -340,6 +338,18 @@ export function DashboardPage({
   const tr = useUiText();
   const { user, loading } = useAuth();
   const query = useWorkspace(user);
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const resumeListing = useMutation({
+    mutationFn: (listingId: string) =>
+      api("/listings/" + listingId + "/resume", { method: "POST", body: json({}) }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["dashboard", user?.id] });
+      queryClient.invalidateQueries({ queryKey: ["listings"] });
+      toast(tr("Объявление снова на витрине. Можно принимать новые заказы."));
+    },
+    onError: (error: Error) => toast(tr(error.message)),
+  });
   const [params, setParams] = useSearchParams();
   const available = [
     "overview",
@@ -446,6 +456,7 @@ export function DashboardPage({
         <ErrorState error={error} retry={refetch} />
       ) : tab === "overview" ? (
         <>
+          {data.listings.length > 0 && <TelegramNotifyHint />}
           <div className="workspace-metrics">
             <Link to="/orders?phase=active">
               <span>
@@ -625,7 +636,21 @@ export function DashboardPage({
           {data.listings.length ? (
             <div className="listing-grid workspace-listings">
               {data.listings.map((item) => (
-                <ListingCard key={item.id} listing={item} editable />
+                <div className="workspace-listing-item" key={item.id}>
+                  <ListingCard listing={item} editable />
+                  {item.responseSuspended && (
+                    <div className="workspace-listing-paused">
+                      <p>{tr("На паузе: объявление временно скрыто с витрины после пропусков ответа.")}</p>
+                      <button
+                        className="button primary"
+                        disabled={resumeListing.isPending || item.hidden}
+                        onClick={() => resumeListing.mutate(item.id)}
+                      >
+                        {tr("Возобновить объявление")}
+                      </button>
+                    </div>
+                  )}
+                </div>
               ))}
             </div>
           ) : (

@@ -2,17 +2,20 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "r
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ImagePlus, Pencil, Star, Trash2 } from "lucide-react";
 import {
-  maxListingPhotoBytes,
   maxListingPhotos,
   type ListingEditorData,
   type ListingPhotoSelection,
   type ListingUpdate,
 } from "../../shared/listing-edit";
 import { listingPriceUnits } from "../../shared/assistant-stream";
-import { CATEGORIES, CITIES } from "../../shared/types";
+import { listingPriceType, priceFields } from "../../shared/listing-price";
+import { CATEGORIES } from "../../shared/types";
 import { api, json, useI18n, useToast, useUiText } from "../lib";
-import { categoryName, cityName } from "../market-copy";
+import { categoryName } from "../market-copy";
 import { ListingPhoto } from "./ListingPhoto";
+import { PriceTypePicker } from "./PriceTypePicker";
+import { prepareListingPhotos, validateListingPhotos } from "../listing-photos";
+import { ServiceAreaPicker } from "./ServiceAreaPicker";
 import { ErrorState, Field, FormError, Loading, Modal } from "./ui";
 
 type Photo = { key: string } & ({ url: string } | { file: File });
@@ -31,47 +34,6 @@ function PhotoPreview({ photo, alt }: { photo: Photo; alt: string }) {
   return url && <ListingPhoto src={url} alt={alt} preview />;
 }
 
-async function preparePhotos(files: File[]) {
-  if (files.reduce((total, file) => total + file.size, 0) <= maxListingPhotoBytes) {
-    return files;
-  }
-  const target = Math.floor(maxListingPhotoBytes / files.length);
-  const result: Blob[] = [];
-  for (const file of files) {
-    if (file.size <= target) {
-      result.push(file);
-      continue;
-    }
-    try {
-      const image = await createImageBitmap(file);
-      const canvas = document.createElement("canvas");
-      const context = canvas.getContext("2d");
-      let blob: Blob | null = null;
-      try {
-        for (const size of [1600, 1200, 900, 640, 480, 320]) {
-          const scale = Math.min(1, size / Math.max(image.width, image.height));
-          canvas.width = Math.max(1, Math.round(image.width * scale));
-          canvas.height = Math.max(1, Math.round(image.height * scale));
-          context?.drawImage(image, 0, 0, canvas.width, canvas.height);
-          blob = await new Promise<Blob | null>((resolve) =>
-            canvas.toBlob(resolve, "image/webp", 0.84),
-          );
-          if (blob && blob.size <= target) break;
-        }
-      } finally {
-        image.close();
-      }
-      if (context && blob && blob.size <= target) {
-        result.push(blob);
-        continue;
-      }
-    } catch {
-      // The user can still save a smaller batch if browser compression fails.
-    }
-    throw new Error("Порог загрузки — 5 МБ. Выберите файлы меньшего размера.");
-  }
-  return result;
-}
 
 export function ListingEditor({ id, close }: { id: string; close: () => void }) {
   const tr = useUiText();
@@ -107,6 +69,7 @@ function ListingEditorForm({
     data.photos.map((url) => ({ key: url, url })),
   );
   const [photoError, setPhotoError] = useState("");
+  const [priceType, setPriceType] = useState(() => listingPriceType(data));
   const input = useRef<HTMLInputElement>(null);
   const replaceKey = useRef<string | null>(null);
   const nextKey = useRef(0);
@@ -125,8 +88,10 @@ function ListingEditorForm({
         description: value("description"),
         category: value("category"),
         city: value("city"),
-        price: value("price") === "" ? null : Number(value("price")),
-        unit: value("unit"),
+        serviceAreaType: value("serviceAreaType") as ListingUpdate["serviceAreaType"],
+        serviceCities: JSON.parse(value("serviceCities") || "[]") as string[],
+        ...priceFields(priceType, value("price")),
+        unit: value("unit") || data.unit,
         telegram: value("telegram"),
         viber: value("viber"),
         photos: selection,
@@ -135,8 +100,8 @@ function ListingEditorForm({
       if (files.length) {
         const upload = new FormData();
         upload.set("data", json(payload));
-        const prepared = await preparePhotos(files);
-        prepared.forEach((file, index) => upload.append("photos", file, files[index].name));
+        const prepared = await prepareListingPhotos(files);
+        prepared.forEach((file) => upload.append("photos", file, file.name));
         body = upload;
       }
       await api(path, { method: "PATCH", body });
@@ -157,10 +122,9 @@ function ListingEditorForm({
     const files = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = "";
     if (!files.length) return;
-    if (files.some((file) =>
-      file.type ? !imageTypes.includes(file.type) : !/\.(jpe?g|png|webp)$/i.test(file.name),
-    )) {
-      setPhotoError("Загрузите фотографии в формате JPEG, PNG или WebP.");
+    const validationError = validateListingPhotos(files);
+    if (validationError) {
+      setPhotoError(validationError);
       return;
     }
     if (replaceKey.current === null && photos.length + files.length > maxListingPhotos) {
@@ -200,20 +164,21 @@ function ListingEditorForm({
                 ))}
               </select>
             </Field>
-            <Field label={tr("Город")}>
-              <select name="city" defaultValue={data.city} required>
-                {CITIES.map((city) => <option key={city} value={city}>{cityName(city, language)}</option>)}
-              </select>
-            </Field>
-            <Field label={tr("Цена в евро")}>
-              <input name="price" type="number" inputMode="decimal" min={0} max={1000000}
-                step="0.01" defaultValue={data.price ?? ""} required={!data.imported} />
-            </Field>
-            <Field label={tr("Единица цены")}>
-              <select name="unit" defaultValue={data.unit}>
-                {units.map((unit) => <option key={unit} value={unit}>{tr(unit)}</option>)}
-              </select>
-            </Field>
+            <ServiceAreaPicker defaultCities={data.serviceCities} defaultType={data.serviceAreaType} />
+            <PriceTypePicker value={priceType} onChange={setPriceType} />
+            {priceType === "price" && (
+              <>
+                <Field label={tr("Цена в евро")}>
+                  <input name="price" type="number" inputMode="decimal" min={0} max={1000000}
+                    step="0.01" defaultValue={data.price || ""} required={!data.imported} />
+                </Field>
+                <Field label={tr("Единица цены")}>
+                  <select name="unit" defaultValue={data.unit}>
+                    {units.map((unit) => <option key={unit} value={unit}>{tr(unit)}</option>)}
+                  </select>
+                </Field>
+              </>
+            )}
           </div>
           <section className="listing-editor-media" aria-label={tr("Фотографии")}>
             <div className="listing-editor-media-head">

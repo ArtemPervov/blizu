@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, I18nProvider, ToastProvider } from "./lib";
 import App from "./App";
+import { reportRenderError, watchClientErrors } from "./client-log";
 import "./styles.css";
 import "./marketplace.css";
 import "./refined.css";
@@ -19,13 +20,20 @@ import "./interface.css";
 import "./assistant.css";
 import "./desktop-marketplace.css";
 import "./category-tiles.css";
+import "./mobile-readability.css";
 import { MarketProvider } from "./market-state";
+import { registerServiceWorker } from "./pwa";
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: { staleTime: 30000, retry: 1, refetchOnWindowFocus: false },
   },
 });
-ReactDOM.createRoot(document.getElementById("root")!).render(
+watchClientErrors();
+ReactDOM.createRoot(document.getElementById("root")!, {
+  // React still prints the error itself.
+  onUncaughtError: (error) => { console.error(error); reportRenderError(error); },
+  onCaughtError: (error) => { console.error(error); reportRenderError(error); },
+}).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
@@ -42,3 +50,4 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     </QueryClientProvider>
   </React.StrictMode>,
 );
+registerServiceWorker();

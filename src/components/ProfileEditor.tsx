@@ -1,11 +1,12 @@
 import { useUiText } from "../lib";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Globe2, Mail, MessageCircle, Save, UserRound } from "lucide-react";
+import { Globe2, Mail, MessageCircle, Save, UserRound, Send, Unlink } from "lucide-react";
 import { CITIES, type AccountProfile, type User } from "../../shared/types";
 import { api, json, useI18n, useToast, type Language } from "../lib";
 import { cityName } from "../market-copy";
 import { ErrorState, Field, FormError, Loading } from "./ui";
+import { AuthProviders } from "./AuthProviders";
 
 export function ProfileEditor({ user }: { user: User }) {
   const tr = useUiText();
@@ -13,7 +14,7 @@ export function ProfileEditor({ user }: { user: User }) {
   const query = useQuery({
     queryKey: ["account-profile", user.id],
     queryFn: ({ signal }) =>
-      api<{ profile: AccountProfile }>("/profile", { signal }),
+      api<{ profile: AccountProfile; rating: number; reviewCount: number; reviews: { id: string; rating: number; text: string; createdAt: string; reviewerName: string; reviewerRating: number; reviewerReviewCount: number; orderTitle: string }[] }>("/profile", { signal }),
   });
   return (
     <div className="profile-settings">
@@ -30,6 +31,19 @@ export function ProfileEditor({ user }: { user: User }) {
       ) : (
         <ProfileForm user={user} profile={query.data.profile} />
       )}
+      {!query.isPending && !query.error && (
+        <section className="profile-panel glass-panel" aria-labelledby="profile-reviews">
+          <h2 id="profile-reviews">{tr("Репутация")}</h2>
+          <p className="profile-rating">{query.data.reviewCount ? `⭐ ${query.data.rating.toFixed(1)} · ${query.data.reviewCount} ${tr("отзывов")}` : tr("Нет отзывов")}</p>
+          {query.data.reviews.map((review) => (
+            <article className="profile-review" key={review.id}>
+              <strong>{review.reviewerName} {review.reviewerReviewCount ? `· ⭐ ${review.reviewerRating.toFixed(1)} (${review.reviewerReviewCount})` : `· ${tr("Нет отзывов")}`} · {tr("оценка")} ⭐ {review.rating}</strong>
+              <p>{review.orderTitle}</p>
+              {review.text && <p className="preserve-lines">{review.text}</p>}
+            </article>
+          ))}
+        </section>
+      )}
       <section
         className="profile-panel glass-panel"
         aria-labelledby="profile-account"
@@ -42,8 +56,12 @@ export function ProfileEditor({ user }: { user: User }) {
             <span>
               <Mail size={15} /> {tr("Почта для входа")}
             </span>
-            <strong>{user.email}</strong>
+            <strong>{user.email.endsWith("@telegram.blizu.invalid") ? tr("Вход через Telegram") : user.email}</strong>
           </div>
+          <AuthProviders mode="profile" />
+          <TelegramChatLink />
+          <PasswordChange />
+          <EmailMessagePreferences />
           <Field label={tr("Язык на этом устройстве")}>
             <select
               value={language}
@@ -56,6 +74,166 @@ export function ProfileEditor({ user }: { user: User }) {
           </Field>
         </div>
       </section>
+    </div>
+  );
+}
+
+
+function EmailMessagePreferences() {
+  const tr = useUiText();
+  const toast = useToast();
+  const client = useQueryClient();
+  const query = useQuery({
+    queryKey: ["notification-preferences"],
+    queryFn: () => api<{ emailMessages: boolean; emailUpdates: boolean }>("/notification-preferences"),
+  });
+  const save = useMutation({
+    mutationFn: (value: { emailMessages?: boolean; emailUpdates?: boolean }) =>
+      api<{ emailMessages: boolean; emailUpdates: boolean }>("/notification-preferences", {
+        method: "PATCH",
+        body: json(value),
+      }),
+    onSuccess: (result) => {
+      client.setQueryData(["notification-preferences"], result);
+      toast(tr("Настройки уведомлений сохранены."), "success");
+    },
+    onError: (error) => toast(error.message, "error"),
+  });
+  return (
+    <div className="profile-linked-auth">
+      <strong>{tr("Уведомления по электронной почте")}</strong>
+      {query.isPending ? (
+        <span>{tr("Загружаем настройки…")}</span>
+      ) : query.error ? (
+        <span>{tr("Не удалось загрузить настройки уведомлений.")}</span>
+      ) : (
+        <>
+        <label className="profile-publication">
+          <input
+            type="checkbox"
+            checked={query.data.emailMessages}
+            disabled={save.isPending}
+            onChange={(event) => save.mutate({ emailMessages: event.target.checked })}
+          />
+          <span>
+            <strong>{tr("Письма о новых сообщениях")}</strong>
+            <small>{tr("Получать email, если вам написали в Blizu. Письма не отправляются, пока вы открыли этот диалог.")}</small>
+          </span>
+        </label>
+        <label className="profile-publication">
+          <input type="checkbox" checked={query.data.emailUpdates} disabled={save.isPending}
+            onChange={(event) => save.mutate({ emailUpdates: event.target.checked })} />
+          <span>
+            <strong>{tr("Важные уведомления о заявках и сделках")}</strong>
+            <small>{tr("Новая подходящая заявка, выбор исполнителем и изменение статуса сделки.")}</small>
+          </span>
+        </label>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function useTelegramChatStatus({ watch = false } = {}) {
+  return useQuery({
+    queryKey: ["telegram-chat-link"],
+    queryFn: () => api<{ connected: boolean; username: string | null; linkedAt: string | null; botUrl: string | null }>("/messaging/telegram/status"),
+    // The connection is made in Telegram, so check it when the user comes back.
+    refetchOnWindowFocus: "always",
+    refetchInterval: (query) => (watch && !query.state.data?.connected ? 3000 : false),
+    retry: false,
+  });
+}
+
+export function useTelegramConnect() {
+  const toast = useToast();
+  const [pending, setPending] = useState(false);
+  const connect = async () => {
+    setPending(true);
+    try {
+      const result = await api<{ url: string; expiresInSeconds: number }>("/messaging/telegram/link", {
+        method: "POST",
+        body: json({}),
+      });
+      window.location.assign(result.url);
+      // A phone opens the Telegram app and leaves this page as it is.
+      setTimeout(() => setPending(false), 3000);
+    } catch (error) {
+      toast((error as Error).message, "error");
+      setPending(false);
+    }
+  };
+  return { connect, pending };
+}
+
+// Shown in the dashboard to listing authors who would otherwise miss buyer messages.
+export function TelegramNotifyHint() {
+  const tr = useUiText();
+  const providers = useQuery({
+    queryKey: ["auth-providers"],
+    queryFn: () => api<{
+      emailCode: boolean;
+      telegram: boolean;
+      telegramBotUsername: string | null;
+      google: boolean;
+    }>("/auth/providers"),
+    retry: false,
+  });
+  const status = useTelegramChatStatus();
+  const { connect, pending } = useTelegramConnect();
+  if (!providers.data?.telegram || !status.data || status.data.connected) return null;
+  return (
+    <div className="profile-telegram-chat-link telegram-notify-hint">
+      <strong>{tr("Не пропускайте сообщения покупателей")}</strong>
+      <span>{tr("Подключите Telegram, и бот пришлёт сообщение, как только вам напишут по объявлению.")}</span>
+      <button type="button" className="button primary" disabled={pending} onClick={connect}>
+        <Send size={16} /> {pending ? tr("Создаём ссылку…") : tr("Подключить Telegram")}
+      </button>
+    </div>
+  );
+}
+
+function TelegramChatLink() {
+  const tr = useUiText();
+  const toast = useToast();
+  const client = useQueryClient();
+  const [pendingAction, setPendingAction] = useState(false);
+  const status = useTelegramChatStatus();
+  const { connect, pending } = useTelegramConnect();
+  const disconnect = async () => {
+    setPendingAction(true);
+    try {
+      await api("/messaging/telegram/link", { method: "DELETE" });
+      await client.invalidateQueries({ queryKey: ["telegram-chat-link"] });
+      toast(tr("Telegram отключён от переписок Blizu."), "success");
+    } catch (error) {
+      toast((error as Error).message, "error");
+    } finally {
+      setPendingAction(false);
+    }
+  };
+  return (
+    <div className="profile-linked-auth profile-telegram-chat-link">
+      <strong>{tr("Сообщения в Telegram")}</strong>
+      {status.isPending ? (
+        <span>{tr("Проверяем подключение…")}</span>
+      ) : status.error ? (
+        <span>{tr("Не удалось проверить подключение Telegram.")}</span>
+      ) : status.data?.connected ? (
+        <>
+          <span>{tr("Подключено: сообщения приходят от бота")}{status.data.username ? ` · @${status.data.username}` : ""}</span>
+          <button type="button" className="button secondary" disabled={pendingAction} onClick={disconnect}>
+            <Unlink size={16} /> {pendingAction ? tr("Отключаем…") : tr("Отключить сообщения")}
+          </button>
+        </>
+      ) : (
+        <>
+          <span>{tr("Не подключено: бот не присылает вам сообщения. Откройте бота и нажмите «Начать», чтобы получать сообщения Blizu в Telegram.")}</span>
+          <button type="button" className="button secondary" disabled={pending} onClick={connect}>
+            <Send size={16} /> {pending ? tr("Создаём ссылку…") : tr("Открыть бота")}
+          </button>
+        </>
+      )}
     </div>
   );
 }
@@ -79,7 +257,7 @@ function ProfileForm({
     mutationFn: () =>
       api<{ profile: AccountProfile; user: User }>("/profile", {
         method: "PATCH",
-        body: json(draft),
+        body: json({ name: draft.name, city: draft.city, contact: draft.contact, bio: draft.bio, telegram: draft.telegram, viber: draft.viber, showListingContacts: draft.showListingContacts }),
       }),
     onSuccess: async (result) => {
       await client.cancelQueries({ queryKey: ["me"] });
@@ -260,5 +438,53 @@ function ProfileForm({
         </button>
       </div>
     </form>
+  );
+}
+
+function PasswordChange() {
+  const tr = useUiText();
+  const toast = useToast();
+  const [password, setPassword] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <div className="profile-password-change">
+      <strong>{tr("Изменить пароль")}</strong>
+      <Field label={tr("Новый пароль")} hint={tr("Не меньше 10 символов.")}>
+        <input
+          type="password"
+          autoComplete="new-password"
+          minLength={10}
+          maxLength={128}
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          placeholder={tr("Новый пароль")}
+        />
+      </Field>
+      {error && <FormError message={error} />}
+      <button
+        type="button"
+        className="button secondary"
+        disabled={pending || password.length < 10}
+        onClick={async () => {
+          setPending(true);
+          setError("");
+          try {
+            await api("/profile/password", {
+              method: "POST",
+              body: json({ password }),
+            });
+            setPassword("");
+            toast(tr("Пароль обновлён."), "success");
+          } catch (e) {
+            setError((e as Error).message);
+          } finally {
+            setPending(false);
+          }
+        }}
+      >
+        {pending ? tr("Сохраняем…") : tr("Сохранить новый пароль")}
+      </button>
+    </div>
   );
 }

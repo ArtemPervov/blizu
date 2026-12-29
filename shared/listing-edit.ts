@@ -6,7 +6,11 @@ export type ListingEditFields = {
   description: string;
   category: string;
   city: string;
+  serviceAreaType: "selected" | "coast" | "country" | "online";
+  serviceCities: string[];
   price: number | null;
+  negotiablePrice: boolean;
+  exchange: boolean;
   unit: string;
   telegram: string;
   viber: string;

@@ -1,5 +1,11 @@
 import { useUiText } from "./lib";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
@@ -12,6 +18,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
+  GraduationCap,
   Grid2X2,
   LayoutGrid,
   List,
@@ -36,6 +43,7 @@ import type { CreateAction } from "./App";
 import { useAvailableListings } from "./available-listings";
 import { AdriaticLight } from "./components/AdriaticLight";
 import { MobileSearchPrompt } from "./components/MobileSearchPrompt";
+import { ONLINE } from "../shared/service-area";
 import { SearchCityPicker } from "./components/SearchCityPicker";
 import { LanguagePicker, ThemeToggle } from "./components/AppearanceControls";
 import { listingCity, listingPrice } from "./listing-format";
@@ -44,6 +52,7 @@ import {
   catalogCities,
   categoryName,
   cityName,
+  serviceAreaName,
   orderHelpPath,
 } from "./market-copy";
 
@@ -54,6 +63,7 @@ const icons = {
   auto: CarFront,
   beauty: Sparkles,
   business: BriefcaseBusiness,
+  education: GraduationCap,
   goods: ShoppingBag,
   delivery: Package,
 };
@@ -64,6 +74,7 @@ const shortNames: Record<string, string> = {
   auto: "Авто",
   beauty: "Красота",
   business: "Документы",
+  education: "Обучение",
   goods: "Магазины",
   delivery: "Помощь с заказами",
 };
@@ -74,6 +85,7 @@ const mobileCategoryNames = {
   auto: { ru: "Авто", en: "Cars", me: "Auto" },
   beauty: { ru: "Красота", en: "Beauty", me: "Ljepota" },
   business: { ru: "Документы", en: "Business", me: "Posao" },
+  education: { ru: "Обучение", en: "Learning", me: "Kursevi" },
   goods: { ru: "Товары", en: "Goods", me: "Roba" },
   delivery: { ru: "Заказы", en: "Orders", me: "Narudžbe" },
 };
@@ -114,8 +126,10 @@ function scrollResults() {
 export function DiscoverPage({
   create,
   meta,
+  notifications,
 }: {
   create: CreateAction;
+  notifications?: ReactNode;
   meta?: {
     demo: boolean;
     deliveryEnabled: boolean;
@@ -133,7 +147,9 @@ export function DiscoverPage({
   const [params, setParams] = useSearchParams();
   const cities = catalogCities(params);
   const selectedCities = cities.join(",");
-  const city = cities.length === 1 ? cities[0] : allMontenegro;
+  // В заявке нужен город, поэтому «Онлайн» в неё не подставляем.
+  const requestCities = cities.filter((item) => item !== ONLINE);
+  const city = requestCities.length === 1 ? requestCities[0] : allMontenegro;
   const citySummary = cities.length
     ? cities.map((item) => cityName(item, language)).join(", ")
     : t.everywhere;
@@ -158,7 +174,9 @@ export function DiscoverPage({
   const min = price(params.get("minPrice")),
     max = price(params.get("maxPrice"));
   const verified = params.get("verified") === "1",
-    rated = params.get("minRating") === "4.5";
+    rated = params.get("minRating") === "4.5",
+    free = params.get("free") === "1",
+    exchange = params.get("exchange") === "1";
   const page = Math.max(
     1,
     Math.min(8334, Math.floor(Number(params.get("page")) || 1)),
@@ -175,6 +193,8 @@ export function DiscoverPage({
     cities: string[];
     rated: boolean;
     verified: boolean;
+    free: boolean;
+    exchange: boolean;
     sort: string;
     source: string;
   } | null>(null);
@@ -212,6 +232,8 @@ export function DiscoverPage({
     ...(max ? { maxPrice: max } : {}),
     ...(verified ? { verified: "1" } : {}),
     ...(rated ? { minRating: "4.5" } : {}),
+    ...(free ? { free: "1" } : {}),
+    ...(exchange ? { exchange: "1" } : {}),
   });
   const { data, isPending, isFetching, error, refetch } = useQuery({
     queryKey: ["listings", query.toString()],
@@ -220,12 +242,15 @@ export function DiscoverPage({
         signal,
       }),
     placeholderData: keepPreviousData,
+    // Keep the public catalog fresh when another user publishes a listing.
+    refetchInterval: 2000,
+    refetchIntervalInBackground: false,
   });
   const requests = useQuery({
-    queryKey: ["discovery-requests", selectedCities],
+    queryKey: ["discovery-requests", requestCities.join(",")],
     queryFn: () =>
       api<{ items: ServiceRequest[] }>(
-        `/requests?${new URLSearchParams({ cities: selectedCities })}`,
+        `/requests?${new URLSearchParams({ cities: requestCities.join(",") })}`,
       ),
   });
   const update = (values: Record<string, string>) =>
@@ -275,10 +300,25 @@ export function DiscoverPage({
       minRating: "",
       source: "",
       verified: "",
+      free: "",
+      exchange: "",
     });
     setMinDraft("");
     setMaxDraft("");
     setPriceError("");
+  };
+  const toggleWithoutPayment = (key: "free" | "exchange", checked: boolean) => {
+    setMinDraft("");
+    setMaxDraft("");
+    setPriceError("");
+    if (mobileFilters) setMobileFilters({ ...mobileFilters, [key]: checked });
+    else update({ [key]: checked ? "1" : "", minPrice: "", maxPrice: "" });
+  };
+  const changePrice = (set: (value: string) => void, value: string) => {
+    set(value);
+    setPriceError("");
+    if (value && mobileFilters)
+      setMobileFilters({ ...mobileFilters, free: false, exchange: false });
   };
   const applyPrice = (event: FormEvent) => {
     event.preventDefault();
@@ -294,7 +334,11 @@ export function DiscoverPage({
     update({
       minPrice: minDraft,
       maxPrice: maxDraft,
+      // Диапазон цен и «Бесплатно»/«Обмен» исключают друг друга.
+      ...((minDraft || maxDraft) && { free: "", exchange: "" }),
       ...(mobileFilters && {
+        free: mobileFilters.free ? "1" : "",
+        exchange: mobileFilters.exchange ? "1" : "",
         category: mobileFilters.category,
         city: "",
         cities: mobileFilters.cities.join(","),
@@ -350,6 +394,12 @@ export function DiscoverPage({
             clear: () => update({ minPrice: "", maxPrice: "" }),
           },
         ]
+      : []),
+    ...(free
+      ? [{ label: tr("Бесплатно"), clear: () => update({ free: "" }) }]
+      : []),
+    ...(exchange
+      ? [{ label: tr("Обмен"), clear: () => update({ exchange: "" }) }]
       : []),
     ...(verified
       ? [
@@ -470,10 +520,7 @@ export function DiscoverPage({
                   min={0}
                   max={1000000}
                   value={minDraft}
-                  onChange={(event) => {
-                    setMinDraft(event.target.value);
-                    setPriceError("");
-                  }}
+                  onChange={(event) => changePrice(setMinDraft, event.target.value)}
                   placeholder="—"
                 />
                 <span aria-hidden="true">€</span>
@@ -491,10 +538,7 @@ export function DiscoverPage({
                   min={0}
                   max={1000000}
                   value={maxDraft}
-                  onChange={(event) => {
-                    setMaxDraft(event.target.value);
-                    setPriceError("");
-                  }}
+                  onChange={(event) => changePrice(setMaxDraft, event.target.value)}
                   placeholder="—"
                 />
                 <span aria-hidden="true">€</span>
@@ -509,6 +553,22 @@ export function DiscoverPage({
               {priceError}
             </p>
           )}
+          <label className="filter-check">
+            <input
+              type="checkbox"
+              checked={draft?.free ?? free}
+              onChange={(event) => toggleWithoutPayment("free", event.target.checked)}
+            />
+            <span>{tr("Бесплатно")}</span>
+          </label>
+          <label className="filter-check">
+            <input
+              type="checkbox"
+              checked={draft?.exchange ?? exchange}
+              onChange={(event) => toggleWithoutPayment("exchange", event.target.checked)}
+            />
+            <span>{tr("Обмен")}</span>
+          </label>
         </fieldset>
         <fieldset>
           <legend>{tr("Больше уверенности")}</legend>
@@ -596,6 +656,8 @@ export function DiscoverPage({
                   cities: [],
                   rated: false,
                   verified: false,
+                  free: false,
+                  exchange: false,
                   sort: "recommended",
                   source: "",
                 });
@@ -664,6 +726,7 @@ export function DiscoverPage({
               <LanguagePicker />
               <ThemeToggle />
             </div>
+            {notifications}
           </div>
           <form
             className="discovery-search glass-panel"
@@ -740,6 +803,8 @@ export function DiscoverPage({
                   cities,
                   rated,
                   verified,
+                  free,
+                  exchange,
                   sort,
                   source: filteredSource,
                 });
@@ -1122,7 +1187,7 @@ export function DiscoverPage({
                 <Link key={item.id} to={`/requests/${item.id}`}>
                   <span>
                     <MapPin size={13} />
-                    {item.city}
+                    {serviceAreaName(item.serviceCities, item.city, language)}
                     <i>{tr("Открыта")}</i>
                   </span>
                   <h3>{item.title}</h3>

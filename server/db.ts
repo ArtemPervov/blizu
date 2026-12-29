@@ -1,14 +1,25 @@
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, resolve } from "node:path";
 import { randomUUID, randomBytes, scryptSync } from "node:crypto";
 import { createCatalogMatcher } from "./catalog-keywords.js";
+import { migrateUnifiedConversations } from "./conversation-migration.js";
+import { initializePm104 } from "./pm104-response-timeout.js";
+import { describeError, LogStore, toRecord, type LogInput, type LogRecord } from "./logs.js";
+
+export type NotificationEventType = "request_match" | "executor_selected" | "executor_not_selected" | "deal_status";
 
 export class Store {
   db: DatabaseSync;
+  logs: LogStore;
+  // Records made inside an open transaction: written only if it is committed.
+  private pendingLogs: LogRecord[] | null = null;
+  private notificationListeners = new Set<(userId: string, text: string, href: string, notificationId: string, eventType?: NotificationEventType) => void>();
+  private refreshListeners = new Set<(userId: string) => void>();
   constructor(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
+    this.logs = new LogStore(path === ":memory:" ? path : resolve(dirname(path), "logs.sqlite"));
     this.db.exec(
       "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;",
     );
@@ -23,13 +34,36 @@ export class Store {
       CREATE TABLE IF NOT EXISTS users (
         id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE COLLATE NOCASE,
         password TEXT NOT NULL, city TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('customer','provider','arbiter')),
-        contact TEXT NOT NULL DEFAULT '', rating REAL NOT NULL DEFAULT 5, verified INTEGER NOT NULL DEFAULT 0,
+        contact TEXT NOT NULL DEFAULT '', rating REAL NOT NULL DEFAULT 0, verified INTEGER NOT NULL DEFAULT 0,
         createdAt TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expiresAt TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS charter_acceptances (userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, version TEXT NOT NULL, acceptedAt TEXT NOT NULL, PRIMARY KEY(userId, version));
+      CREATE TABLE IF NOT EXISTS email_login_codes (email TEXT PRIMARY KEY COLLATE NOCASE, codeHash TEXT NOT NULL, expiresAt TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, createdAt TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS auth_identities (
+        provider TEXT NOT NULL CHECK(provider IN ('telegram','google')),
+        providerUserId TEXT NOT NULL,
+        userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        createdAt TEXT NOT NULL,
+        PRIMARY KEY(provider,providerUserId)
+      );
+      CREATE INDEX IF NOT EXISTS auth_identities_user ON auth_identities(userId);
+      CREATE UNIQUE INDEX IF NOT EXISTS auth_identities_user_provider ON auth_identities(userId,provider);
+      CREATE TABLE IF NOT EXISTS oauth_states (
+        stateHash TEXT PRIMARY KEY,
+        provider TEXT NOT NULL CHECK(provider IN ('telegram','google')),
+        nonce TEXT NOT NULL,
+        verifier TEXT NOT NULL,
+        userId TEXT REFERENCES users(id) ON DELETE CASCADE,
+        expiresAt TEXT NOT NULL,
+        createdAt TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS oauth_states_expiry ON oauth_states(expiresAt);
+      CREATE INDEX IF NOT EXISTS email_login_codes_expiry ON email_login_codes(expiresAt);
+      CREATE INDEX IF NOT EXISTS charter_acceptances_version ON charter_acceptances(version);
       CREATE TABLE IF NOT EXISTS listings (
         id TEXT PRIMARY KEY, providerId TEXT NOT NULL REFERENCES users(id), title TEXT NOT NULL, description TEXT NOT NULL,
-        category TEXT NOT NULL, city TEXT NOT NULL, price REAL NOT NULL CHECK(price>=0), unit TEXT NOT NULL,
+        category TEXT NOT NULL, city TEXT NOT NULL, price REAL NOT NULL CHECK(price>=0), negotiablePrice INTEGER NOT NULL DEFAULT 0 CHECK(negotiablePrice IN (0,1)), exchange INTEGER NOT NULL DEFAULT 0 CHECK(exchange IN (0,1)), unit TEXT NOT NULL,
         image TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '[]', reviewCount INTEGER NOT NULL DEFAULT 0, createdAt TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS requests (
@@ -37,7 +71,19 @@ export class Store {
         category TEXT NOT NULL, city TEXT NOT NULL, budget REAL NOT NULL CHECK(budget>=0), kind TEXT NOT NULL,
         productUrl TEXT NOT NULL DEFAULT '', origin TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', createdAt TEXT NOT NULL
       );
-      CREATE TABLE IF NOT EXISTS offers (
+      CREATE TABLE IF NOT EXISTS listing_service_cities (
+        listingId TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+        city TEXT NOT NULL,
+        PRIMARY KEY(listingId,city)
+      );
+      CREATE INDEX IF NOT EXISTS listing_service_cities_city ON listing_service_cities(city,listingId);
+      CREATE TABLE IF NOT EXISTS request_service_cities (
+        requestId TEXT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+        city TEXT NOT NULL,
+        PRIMARY KEY(requestId,city)
+      );
+      CREATE INDEX IF NOT EXISTS request_service_cities_city ON request_service_cities(city,requestId);
+            CREATE TABLE IF NOT EXISTS offers (
         id TEXT PRIMARY KEY, requestId TEXT NOT NULL REFERENCES requests(id), providerId TEXT NOT NULL REFERENCES users(id),
         price REAL NOT NULL CHECK(price>0), message TEXT NOT NULL, eta TEXT NOT NULL, createdAt TEXT NOT NULL,
         UNIQUE(requestId, providerId)
@@ -49,6 +95,18 @@ export class Store {
       );
       CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, orderId TEXT NOT NULL REFERENCES orders(id), status TEXT NOT NULL, note TEXT NOT NULL, createdAt TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, orderId TEXT NOT NULL REFERENCES orders(id), authorId TEXT NOT NULL REFERENCES users(id), text TEXT NOT NULL, createdAt TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS order_reviews (
+        id TEXT PRIMARY KEY,
+        orderId TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+        reviewerId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        revieweeId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
+        text TEXT NOT NULL DEFAULT '',
+        createdAt TEXT NOT NULL,
+        UNIQUE(orderId,reviewerId),
+        CHECK(reviewerId<>revieweeId)
+      );
+      CREATE INDEX IF NOT EXISTS order_reviews_reviewee ON order_reviews(revieweeId,createdAt);
       CREATE TABLE IF NOT EXISTS incidents (
         id TEXT PRIMARY KEY, orderId TEXT NOT NULL UNIQUE REFERENCES orders(id), description TEXT NOT NULL, evidence TEXT NOT NULL DEFAULT '',
         previousStatus TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', resolution TEXT NOT NULL DEFAULT '',
@@ -56,12 +114,52 @@ export class Store {
       );
       CREATE TABLE IF NOT EXISTS favorites (userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, listingId TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE, PRIMARY KEY(userId,listingId));
       CREATE TABLE IF NOT EXISTS notifications (id TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id), text TEXT NOT NULL, href TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0, createdAt TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS push_subscriptions (id TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, createdAt TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS push_subscriptions_user ON push_subscriptions(userId);
       CREATE INDEX IF NOT EXISTS listings_filter ON listings(category,city);
       CREATE INDEX IF NOT EXISTS listings_provider ON listings(providerId,createdAt);
       CREATE INDEX IF NOT EXISTS requests_filter ON requests(status,city);
       CREATE INDEX IF NOT EXISTS orders_parties ON orders(customerId,providerId);
       CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expiresAt);
     `);
+    const requestColumns = this.db.prepare("PRAGMA table_info(requests)").all() as { name: string }[];
+    if (!requestColumns.some((column) => column.name === "requestedPerformers"))
+      this.db.exec("ALTER TABLE requests ADD COLUMN requestedPerformers INTEGER NOT NULL DEFAULT 1 CHECK(requestedPerformers BETWEEN 1 AND 100)");
+    const ordersSql = (this.db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='orders'").get() as { sql: string } | undefined)?.sql ?? "";
+    // Перестраиваем таблицу, если в ней остались старые ограничения: одна сделка на заявку (PM-96) и цена только больше нуля (PM-87).
+    if (/requestId TEXT UNIQUE|CHECK\(price>0\)/i.test(ordersSql)) {
+      this.db.exec("PRAGMA foreign_keys=OFF");
+      try {
+        this.db.exec(`
+          BEGIN;
+          CREATE TABLE orders_rebuilt (
+            id TEXT PRIMARY KEY, customerId TEXT NOT NULL REFERENCES users(id), providerId TEXT NOT NULL REFERENCES users(id),
+            requestId TEXT REFERENCES requests(id), title TEXT NOT NULL, kind TEXT NOT NULL, city TEXT NOT NULL,
+            price REAL NOT NULL CHECK(price>=0), status TEXT NOT NULL DEFAULT 'confirmed', createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL
+          );
+          INSERT INTO orders_rebuilt SELECT id,customerId,providerId,requestId,title,kind,city,price,status,createdAt,updatedAt FROM orders;
+          DROP TABLE orders;
+          ALTER TABLE orders_rebuilt RENAME TO orders;
+          CREATE INDEX IF NOT EXISTS orders_parties ON orders(customerId,providerId);
+          COMMIT;
+        `);
+      } finally {
+        this.db.exec("PRAGMA foreign_keys=ON");
+      }
+    }
+    this.db.exec(`
+      UPDATE users
+      SET rating = COALESCE((
+        SELECT ROUND(AVG(r.rating), 1)
+        FROM order_reviews r
+        WHERE r.revieweeId = users.id
+      ), 0)
+    `);
+    const listingColumns = this.db.prepare("PRAGMA table_info(listings)").all() as { name: string }[];
+    if (!listingColumns.some((column) => column.name === "negotiablePrice"))
+      this.db.exec("ALTER TABLE listings ADD COLUMN negotiablePrice INTEGER NOT NULL DEFAULT 0 CHECK(negotiablePrice IN (0,1))");
+    if (!listingColumns.some((column) => column.name === "exchange"))
+      this.db.exec("ALTER TABLE listings ADD COLUMN exchange INTEGER NOT NULL DEFAULT 0 CHECK(exchange IN (0,1))");
     this.transaction(() =>
       this.db.exec(`
       CREATE TABLE IF NOT EXISTS operator_access (userId TEXT PRIMARY KEY REFERENCES users(id), createdAt TEXT NOT NULL);
@@ -102,6 +200,11 @@ export class Store {
         viber TEXT NOT NULL DEFAULT '', showListingContacts INTEGER NOT NULL DEFAULT 0
           CHECK(showListingContacts IN (0,1))
       );
+      CREATE TABLE IF NOT EXISTS user_notification_preferences (
+        userId TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        emailMessages INTEGER NOT NULL DEFAULT 1 CHECK(emailMessages IN (0,1)),
+        emailUpdates INTEGER NOT NULL DEFAULT 1 CHECK(emailUpdates IN (0,1))
+      );
       CREATE TABLE IF NOT EXISTS listing_conversations (
         id TEXT PRIMARY KEY, listingId TEXT NOT NULL REFERENCES listings(id),
         customerId TEXT NOT NULL REFERENCES users(id), providerId TEXT NOT NULL REFERENCES users(id),
@@ -114,9 +217,13 @@ export class Store {
         authorId TEXT NOT NULL REFERENCES users(id), text TEXT NOT NULL, createdAt TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS listing_messages_thread ON listing_messages(conversationId,createdAt);
-      PRAGMA user_version=7;
     `),
     );
+    const notificationPreferenceColumns = this.db.prepare("PRAGMA table_info(user_notification_preferences)").all() as { name: string }[];
+    if (!notificationPreferenceColumns.some((column) => column.name === "emailUpdates"))
+      this.db.exec("ALTER TABLE user_notification_preferences ADD COLUMN emailUpdates INTEGER NOT NULL DEFAULT 1 CHECK(emailUpdates IN (0,1))");
+    migrateUnifiedConversations(this.db);
+    initializePm104(this);
   }
   all<T>(sql: string, ...params: SQLInputValue[]): T[] {
     return this.db.prepare(sql).all(...params) as T[];
@@ -129,24 +236,51 @@ export class Store {
   }
   transaction<T>(fn: () => T): T {
     this.db.exec("BEGIN IMMEDIATE");
+    const logs: LogRecord[] = (this.pendingLogs = []);
     try {
       const result = fn();
       this.db.exec("COMMIT");
+      this.pendingLogs = null;
+      for (const record of logs) this.logs.write(record);
       return result;
     } catch (error) {
+      this.pendingLogs = null;
       this.db.exec("ROLLBACK");
       throw error;
     }
   }
-  notify(userId: string, text: string, href: string) {
+  log(input: LogInput) {
+    const record = toRecord(input);
+    if (this.pendingLogs) this.pendingLogs.push(record);
+    else this.logs.write(record);
+  }
+  logError(error: unknown, input: Partial<LogInput> = {}) {
+    const { reason, place } = describeError(error);
+    this.log({ action: "server.error", result: "failed", ...input, reason, details: { ...input.details, ...(place ? { place } : {}) } });
+  }
+  subscribeNotifications(listener: (userId: string, text: string, href: string, notificationId: string, eventType?: NotificationEventType) => void) {
+    this.notificationListeners.add(listener);
+    return () => this.notificationListeners.delete(listener);
+  }
+  subscribeRefresh(listener: (userId: string) => void) {
+    this.refreshListeners.add(listener);
+    return () => this.refreshListeners.delete(listener);
+  }
+  refresh(userId: string) {
+    queueMicrotask(() => {
+      for (const listener of this.refreshListeners) listener(userId);
+    });
+  }
+  notify(userId: string, text: string, href: string, eventType?: NotificationEventType) {
+    const notificationId = randomUUID();
     this.run(
       "INSERT INTO notifications VALUES (?,?,?,?,0,?)",
-      randomUUID(),
-      userId,
-      text,
-      href,
-      now(),
+      notificationId, userId, text, href, now(),
     );
+    queueMicrotask(() => {
+      for (const listener of this.notificationListeners)
+        listener(userId, text, href, notificationId, eventType);
+    });
   }
   event(orderId: string, status: string, note: string) {
     this.run(
@@ -159,6 +293,7 @@ export class Store {
     );
   }
   close() {
+    this.logs.close();
     this.db.close();
   }
 }
@@ -171,7 +306,7 @@ export function seedDemoOperator(store: Store) {
   store.transaction(() => {
     if (!store.get("SELECT id FROM users WHERE id='demo-operator'"))
       store.run(
-        "INSERT INTO users (id,name,email,password,city,role,contact,createdAt) VALUES (?,?,?,?,?,?,?,?)",
+        "INSERT INTO users (id,name,email,password,city,role,contact,rating,createdAt) VALUES (?,?,?,?,?,?,?,0,?)",
         "demo-operator",
         "Оператор blizu",
         "operator@demo.blizu.local",
@@ -199,7 +334,7 @@ export function seedDemo(store: Store) {
       "Будва",
       "customer",
       "@anastasia_demo",
-      5,
+      0,
       0,
     ],
     [
@@ -209,7 +344,7 @@ export function seedDemo(store: Store) {
       "Бар",
       "provider",
       "@sergey_demo",
-      4.9,
+      0,
       1,
     ],
     [
@@ -219,7 +354,7 @@ export function seedDemo(store: Store) {
       "Будва",
       "arbiter",
       "@blizu_demo",
-      5,
+      0,
       1,
     ],
     [
@@ -229,7 +364,7 @@ export function seedDemo(store: Store) {
       "Будва",
       "provider",
       "@elena_demo",
-      4.9,
+      0,
       1,
     ],
     [
@@ -239,7 +374,7 @@ export function seedDemo(store: Store) {
       "Тиват",
       "provider",
       "@alex_demo",
-      4.8,
+      0,
       1,
     ],
     [
@@ -249,7 +384,7 @@ export function seedDemo(store: Store) {
       "Будва",
       "provider",
       "@marina_demo",
-      5,
+      0,
       1,
     ],
     [
@@ -259,7 +394,7 @@ export function seedDemo(store: Store) {
       "Подгорица",
       "provider",
       "@adriatic_demo",
-      4.9,
+      0,
       1,
     ],
     [
@@ -269,7 +404,7 @@ export function seedDemo(store: Store) {
       "Бар",
       "provider",
       "@maxmarkt_demo",
-      4.8,
+      0,
       1,
     ],
     [
@@ -279,7 +414,7 @@ export function seedDemo(store: Store) {
       "Бар",
       "provider",
       "@balkan_demo",
-      4.9,
+      0,
       1,
     ],
   ];
@@ -427,7 +562,7 @@ export function seedDemo(store: Store) {
       reviews,
     ] of listings)
       store.run(
-        "INSERT INTO listings VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO listings (id,providerId,title,description,category,city,price,unit,image,tags,reviewCount,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
         String(id),
         String(provider),
         String(title),
@@ -488,7 +623,7 @@ export function seedDemo(store: Store) {
       origin,
     ] of requests)
       store.run(
-        "INSERT INTO requests VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO requests (id,customerId,title,description,category,city,budget,kind,productUrl,origin,status,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
         id,
         "demo-customer",
         title,
